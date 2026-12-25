@@ -44,6 +44,11 @@ pub fn markers(store: Store) {
         });
         effect(move || {
             let typed = text.get();
+            // 清单还空着就直接打字，等于按了“新建”。
+            if !typed.is_empty() && draft.with_untracked(|d| d.list.is_empty()) {
+                draft.update(|d| d.list.push(fresh(0, typed.clone())));
+                return;
+            }
             if draft.with_untracked(|d| d.list.get(chosen.get_untracked()).is_some_and(|m| m.text != typed)) {
                 edit(&|m| m.text = typed.clone());
             }

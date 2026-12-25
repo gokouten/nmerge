@@ -89,7 +89,7 @@ fn markers_are_kept_until_deleted() {
     t.see("有 1 处差异");
     t.keys(&["mod+shift+m"]);
     t.see("启用标记");
-    t.app.press("role:button[新建]").unwrap();
+    // 清单空着时不用先按“新建”。
     t.app.type_text("查找内容", "to(").unwrap();
     t.app.press("role:checkbox[正则表达式]").unwrap();
     t.see("正则表达式有误");

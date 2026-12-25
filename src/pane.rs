@@ -1,8 +1,8 @@
 //! 一栏文本：路径栏和编辑器。差异底色用编辑器的装饰画，补的空行用编辑器的块占位。
 
-use std::ops::Range;
+use std::{ops::Range, time::Duration};
 
-use nmerge_core::{Comparison, Eol, Eols, InlineSpan, Marker, Side};
+use nmerge_core::{Comparison, Eol, Eols, InlineSpan, Marker, Side, Skip};
 use nsh_base::{
     button, editor,
     editor::{EditorBlock, EditorContextMenuEvent, EditorDecoration, EditorEvent, EditorFoldRange, EditorGutterMark, EditorPosition, EditorRange, EditorSearchResult, EditorSelection, EditorStyles},
@@ -50,6 +50,27 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
     let marked = computed(move || {
         let text = pane.text.get();
         markers.with(|m| if m.enabled { m.list.iter().flat_map(|m| marks(m, &text)).collect() } else { Vec::new() })
+    });
+    // 换行符只标在看得见的地方附近，否则几十万行的文件会卡住。标记变一次仍然不便宜，
+    // 所以等滚动停下来再标。
+    let nearby = signal(0..0);
+    effect(move || {
+        const MARGIN: f32 = 100.0;
+        if !store.view.with(|v| v.eol_marks) {
+            return;
+        }
+        let (top, bottom) = store.visible_rows();
+        let around = move |margin: f32| {
+            let line = |row: f32| store.compared.with(|c| c.comparison.line_at(side, row.max(0.0) as u32));
+            line(top - margin)..line(bottom + margin) + 1
+        };
+        let (seen, wanted) = (around(0.0), around(MARGIN));
+        let had: Range<u32> = nearby.get_untracked();
+        if had.start <= seen.start && seen.end <= had.end {
+            return;
+        }
+        // 再滚动时这个 effect 重来，没到时间的就取消了。
+        set_timeout(Duration::from_millis(80), move || nearby.set(wanted));
     });
     view()
         .flex_1()
@@ -119,7 +140,9 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .cursor_surrounding_lines(0)
                 .decorations(move || {
                     let look = Look { current: store.current.get(), hide_ignored: store.view.with(|v| v.hide_ignored), palette: store.palette.get() };
-                    let eols = store.view.with(|v| v.eol_marks).then(|| store.compared.with(|c| eol_marks(c, side)));
+                    let eols = store.view.with(|v| v.eol_marks).then(|| {
+                        store.compared.with(|c| store.skips.with(|s| eol_marks(c, side, nearby.get(), s)))
+                    });
                     let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, eols.unwrap_or_default()));
                     all.extend(marked.get());
                     all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
@@ -139,16 +162,21 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                     store.compared.with(|c| blocks(&c.comparison, side, height))
                 })
                 .render_block(move |block: &EditorBlock| ghost(store, block))
-                .styles(styles())
+                .styles(move || styles(store.view.with(|v| v.wrap)))
                 .flex_1()
                 .bg(rgb(theme::EDITOR)),
         )
 }
 
-fn styles() -> EditorStyles {
+fn styles(wrap: bool) -> EditorStyles {
     let style = |f: fn(StyleRefinement) -> StyleRefinement| Some(Style::from(f(StyleRefinement::default())).into());
     let mut styles = EditorStyles::default();
     styles.gutter = style(|s| s.bg(rgb(theme::MARGIN)));
+    // 自动换行时，行末的空格会让一行比算好的宽度略宽，界面库就把最后一个词裁掉了；
+    // 给每行右边多留一点放空格的地方。
+    if wrap {
+        styles.line = style(|s| s.right(px(-24.0)));
+    }
     styles.line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
     styles.active_line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
     styles
@@ -271,18 +299,26 @@ fn marks(marker: &Marker, text: &str) -> Vec<EditorDecoration> {
     marker.find(text, MARKS).into_iter().map(mark).collect()
 }
 
-/// 每行末尾标出是哪种换行符。最后一行没有换行，不标。
-fn eol_marks(compared: &Compared, side: Side) -> Vec<EditorDecoration> {
+/// 同时最多标这么多行的换行符。
+const EOL_MARKS: usize = 512;
+
+/// `lines` 里的每行末尾标出是哪种换行符。最后一行没有换行，不标；藏起来的行也不标。
+///
+/// 标记变一个，编辑器就要把所有行挪一遍，换了序号也算变。所以总是返回同样多个，
+/// 一行的标记总在固定的序号上，滚动时只有新露出来的行才变。
+fn eol_marks(compared: &Compared, side: Side, lines: Range<u32>, skips: &[Skip]) -> Vec<EditorDecoration> {
     let text = &compared.source.texts[side.index()];
     let eols: Eols = compared.source.eols()[side.index()].clone();
-    let mut lines: Vec<&str> = text.split('\n').collect();
-    lines.pop();
+    let hidden = |line: u32| {
+        let next = skips.partition_point(|s| s.range(side).end <= line);
+        skips.get(next).is_some_and(|s| s.range(side).contains(&line))
+    };
     let style = || StyleRefinement::default().text_size(px(9.0)).text_color(rgb(theme::EOL_MARK));
-    let mark = |(i, line): (usize, &str)| {
+    let mark = |(i, line): (u32, &str)| {
         let mut d = EditorDecoration::default();
         let end = line.encode_utf16().count() as u32;
-        d.range = range((i as u32, end), (i as u32, end));
-        d.label = Some(SharedString::from(match eols.of_line(i) {
+        d.range = range((i, end), (i, end));
+        d.label = Some(SharedString::from(match eols.of_line(i as usize) {
             Eol::CrLf => "CR LF",
             Eol::Lf => "LF",
             Eol::Cr => "CR",
@@ -290,7 +326,12 @@ fn eol_marks(compared: &Compared, side: Side) -> Vec<EditorDecoration> {
         d.label_style = Some(style().into());
         d
     };
-    lines.into_iter().enumerate().map(mark).collect()
+    let ended = text.split_inclusive('\n').skip(lines.start as usize).filter_map(|line| line.strip_suffix('\n'));
+    let mut all = vec![EditorDecoration::default(); EOL_MARKS];
+    for (i, line) in lines.zip(ended).filter(|(i, _)| !hidden(*i)).take(EOL_MARKS) {
+        all[i as usize % EOL_MARKS] = mark((i, line));
+    }
+    all
 }
 
 /// 为对齐而补的空行。
