@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nmerge_core::{Filter, FolderOptions, Item, Method, Options, Side, Status};
+use nmerge_core::{Filter, FolderOptions, Item, Method, Options, RenameKey, Renames, Side, Status};
 
 use super::columns;
 
@@ -57,6 +57,13 @@ pub struct FolderSettings {
     pub hidden: bool,
     pub empty_folders: bool,
     pub tree: bool,
+    pub filter_bar: bool,
+    /// 找改了名的、移了位置的文件。
+    pub renamed: bool,
+    pub moved: bool,
+    /// 凭什么找，写成 `Name;Size`。
+    pub rename_keys: String,
+    pub merge_renames: bool,
     /// 删除时放进回收站。
     pub recycle: bool,
     pub confirm_copy: bool,
@@ -90,6 +97,11 @@ impl Default for FolderSettings {
             hidden: false,
             empty_folders: true,
             tree: true,
+            filter_bar: false,
+            renamed: false,
+            moved: false,
+            rename_keys: String::new(),
+            merge_renames: false,
             recycle: true,
             confirm_copy: true,
             confirm_move: true,
@@ -117,7 +129,39 @@ pub const EXPANDS: [(Expand, &str, &str); 4] = [
     (Expand::Identical, "identical", "展开相同的子目录"),
 ];
 
+/// 改名检测可以看的东西：设置里的写法和菜单里的名字。
+pub const RENAME_KEYS: [(RenameKey, &str, &str); 6] = [
+    (RenameKey::Name, "Name", "名字"),
+    (RenameKey::BaseName, "BaseName", "名字，不管扩展名"),
+    (RenameKey::RelativePath, "RelativePath", "相对路径"),
+    (RenameKey::Size, "Size", "大小"),
+    (RenameKey::Date, "Date", "修改日期"),
+    (RenameKey::Content, "Content", "内容"),
+];
+
+/// 改名检测的几种：找改名的、找移动的。
+pub const DETECTIONS: [((bool, bool), &str, &str); 4] = [
+    ((false, false), "none", "不找"),
+    ((true, false), "renamed", "只找改了名的"),
+    ((false, true), "moved", "只找换了文件夹的"),
+    ((true, true), "both", "改名的和换了文件夹的都找"),
+];
+
 impl FolderSettings {
+    fn renames(&self) -> Renames {
+        let key = |word: &str| RENAME_KEYS.iter().find(|k| k.1.eq_ignore_ascii_case(word)).map(|k| k.0);
+        Renames {
+            renamed: self.renamed,
+            moved: self.moved,
+            keys: self.rename_keys.split([';', ',', ' ']).filter_map(key).collect(),
+            merge: self.merge_renames,
+        }
+    }
+
+    pub fn detection(&self) -> &'static str {
+        DETECTIONS.iter().find(|d| d.0 == (self.renamed, self.moved)).map_or("", |d| d.1)
+    }
+
     pub fn show(&mut self, what: Show) -> &mut bool {
         match what {
             Show::Identical => &mut self.identical,
@@ -159,6 +203,7 @@ impl FolderSettings {
             filter: Filter::new(&self.filter),
             images: None,
             content,
+            renames: self.renames(),
         }
     }
 
@@ -208,6 +253,10 @@ impl FolderSettings {
             ("folder_show_binaries", self.binaries.to_string()),
             ("folder_show_empty", self.empty_folders.to_string()),
             ("folder_tree", self.tree.to_string()),
+            ("folder_filter_bar", self.filter_bar.to_string()),
+            ("folder_detection", self.detection().to_owned()),
+            ("folder_rename_keys", self.rename_keys.clone()),
+            ("folder_merge_renames", self.merge_renames.to_string()),
             ("folder_recycle", self.recycle.to_string()),
             ("folder_confirm_copy", self.confirm_copy.to_string()),
             ("folder_confirm_move", self.confirm_move.to_string()),
@@ -243,6 +292,12 @@ impl FolderSettings {
             "folder_show_binaries" => self.binaries = on,
             "folder_show_empty" => self.empty_folders = on,
             "folder_tree" => self.tree = on,
+            "folder_filter_bar" => self.filter_bar = on,
+            "folder_detection" => {
+                (self.renamed, self.moved) = DETECTIONS.iter().find(|d| d.1 == value).map_or((self.renamed, self.moved), |d| d.0);
+            }
+            "folder_rename_keys" => self.rename_keys = value.to_owned(),
+            "folder_merge_renames" => self.merge_renames = on,
             "folder_recycle" => self.recycle = on,
             "folder_confirm_copy" => self.confirm_copy = on,
             "folder_confirm_move" => self.confirm_move = on,

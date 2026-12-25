@@ -2,13 +2,13 @@
 
 use nmerge_core::{DiffAlgorithm, Options, Whitespace};
 use nsh_base::button;
-use nsh_core::{element::AnyElement, prelude::*};
+use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::*};
 
 use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
     app::{FileSettings, Shared},
     binary::BinarySettings,
-    folder::{FolderSettings, settings::{EXPANDS, METHODS}},
+    folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     image::ImageSettings,
     settings::{ESC, RELOAD},
     store::ViewOptions,
@@ -62,6 +62,7 @@ struct Draft {
     tab: Signal<String>,
     quick: Signal<String>,
     binary: Signal<String>,
+    rename_keys: Signal<String>,
     table: TableDraft,
     binary_patterns: Signal<String>,
     image_patterns: Signal<String>,
@@ -132,6 +133,7 @@ pub fn options(shared: Shared) {
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
             binary: signal(shared.folder.with_untracked(|f| f.binary_limit).to_string()),
+            rename_keys: signal(shared.folder.with_untracked(|f| f.rename_keys.clone())),
             table: TableDraft::new(shared.table.get_untracked()),
             binary_patterns: signal(shared.binary.with_untracked(|b| b.patterns.clone())),
             image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
@@ -144,6 +146,7 @@ pub fn options(shared: Shared) {
                 view.tab_size = size.clamp(1, 64);
             }
             let mut folder = draft.folder.get_untracked();
+            folder.rename_keys = draft.rename_keys.get_untracked().trim().to_owned();
             // 填错的数字不改原来的。
             for (text, limit) in [(draft.quick, &mut folder.quick_limit), (draft.binary, &mut folder.binary_limit)] {
                 *limit = text.get_untracked().trim().parse().map_or(*limit, |n: u64| n.clamp(1, 1 << 20));
@@ -439,10 +442,36 @@ fn folder(d: Draft) -> Vec<AnyElement> {
         field((285.0, 138.0, 30.0, 14.0), "二进制比较的最小值", d.binary, false, || {}).into_element(),
         flag(172.0, "复制文件前先确认", |f| f.confirm_copy, |f, v| f.confirm_copy = v),
         flag(184.0, "移动文件前先确认", |f| f.confirm_move, |f, v| f.confirm_move = v),
+        label((6.0, 196.0, 279.0, 10.0), "找出改了名或换了文件夹的文件：").into_element(),
+        list((6.0, 208.0, 310.0, 14.0), "改名检测", titles(&DETECTIONS), move || f.with(|f| f.detection().to_owned()), move |v| {
+            f.update(|f| f.restore("folder_detection", v));
+        })
+        .into_element(),
+        label((6.0, 224.0, 279.0, 10.0), "哪些对得上才算同一个文件（不填时看内容）：").into_element(),
+        field((6.0, 236.0, 296.0, 14.0), "改名检测看什么", d.rename_keys, false, || {}).into_element(),
+        push((302.0, 236.0, 14.0, 14.0), "=", false, move || {
+            let add = move |word: &'static str| {
+                d.rename_keys.update(|k| {
+                    if !k.split(';').any(|w| w.trim() == word) {
+                        *k = if k.trim().is_empty() { word.to_owned() } else { format!("{};{word}", k.trim()) };
+                    }
+                });
+            };
+            let mut menu = vec![MenuItem::new("清掉").on_select(move || d.rename_keys.set(String::new())), MenuItem::separator()];
+            menu.extend(RENAME_KEYS.iter().map(|k| MenuItem::new(k.2).on_select(move || add(k.1))));
+            drop(popup_menu(menu));
+        })
+        .into_element(),
+        label((6.0, 252.0, 279.0, 10.0), "找到以后：").into_element(),
+        list((6.0, 264.0, 310.0, 14.0), "找到以后", vec![("false".to_owned(), "分开列，注明另一个在哪里".to_owned()), ("true".to_owned(), "合成一条来比较".to_owned())], move || f.with(|f| f.merge_renames.to_string()), move |v| {
+            f.update(|f| f.restore("folder_merge_renames", v));
+        })
+        .into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
             f.update(reset_compare_page);
             d.quick.set(f.with_untracked(|f| f.quick_limit).to_string());
             d.binary.set(f.with_untracked(|f| f.binary_limit).to_string());
+            d.rename_keys.set(String::new());
         })
         .into_element(),
     ]

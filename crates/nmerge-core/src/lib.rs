@@ -4,9 +4,11 @@
 //! 单元计数，与编辑器控件一致。
 
 mod align;
+mod archive;
 mod bytes;
 mod comments;
 mod compare;
+mod condition;
 mod file;
 mod files;
 mod filter;
@@ -17,13 +19,16 @@ mod mark;
 mod merge;
 mod moved;
 mod patch;
+mod renames;
 mod result;
 mod table;
 mod three;
 
+pub use archive::{is_archive, pack, unpack};
 pub use bytes::{ByteComparison, Bytes};
 pub use comments::CommentStyle;
 pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Odd, Options, Side, Skip, Whitespace, lines_of, usable_sync};
+pub use condition::Facts;
 pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile};
 pub use files::{Backup, copy, move_to, remove, rename};
 pub use filter::Filter;
@@ -34,6 +39,7 @@ pub use mark::{Marker, definition, word_at};
 pub use merge::{Edit, apply_edits, auto_merge, copy_all, copy_hunks};
 pub use moved::Move;
 pub use patch::{PatchFile, PatchStyle, html_report, patch};
+pub use renames::{RenameKey, Renames};
 pub use result::{Labels, Line, MergeResult, Origin, Output, Protected};
 pub use table::{Cell, Columns, Table};
 pub use three::{Conflicts, conflicts};

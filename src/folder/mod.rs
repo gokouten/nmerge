@@ -1,7 +1,7 @@
 //! 文件夹对比：状态和操作。界面在 `view`，对磁盘的改动在 `actions`。
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{MAIN_SEPARATOR_STR, PathBuf},
     sync::{Arc, atomic::Ordering::Relaxed},
     time::{Duration, Instant},
@@ -12,20 +12,23 @@ use nsh_base::{DataTable, data_table::DataTableApi};
 use nsh_core::prelude::*;
 
 use crate::{
-    app::{App, Origin, Shot},
+    app::{App, Kind, Origin, Shot},
     command::ToFile,
     settings as saved,
     store::{SIDES, side_name},
 };
 
 mod actions;
+mod archive;
 pub mod columns;
 mod command;
+pub mod filter;
 mod menu;
 mod rows;
 pub mod settings;
 mod view;
 
+pub use archive::Pack;
 pub use command::{BUTTONS, FolderCommand};
 pub use menu::menu_bar;
 use actions::Counts;
@@ -65,6 +68,15 @@ pub struct Folder {
     pub expanded: Signal<BTreeSet<String>>,
     /// 用户手工隐藏的条目。
     pub hidden: Signal<BTreeSet<Key>>,
+    /// 过滤器栏里用着的条件，空的是全都要。
+    pub wanted: Signal<String>,
+    /// 正在过滤器栏里打字，列表的快捷键要让开。
+    pub typing: Signal<bool>,
+    /// 按它算出来不要的条目；`true` 是写明了排除的。
+    unwanted: Signal<Option<Shot<BTreeMap<Key, bool>>>>,
+    narrowing: Stored<u64>,
+    /// 解开压缩包的文件夹，和它们原来的压缩包。
+    archives: Stored<Vec<(PathBuf, PathBuf)>>,
     /// 选中的条目。
     pub selected: Signal<BTreeSet<usize>>,
     /// 键盘所在的条目。
@@ -95,7 +107,8 @@ impl PartialEq for Folder {
 
 impl Folder {
     /// `all` 是两个或三个文件夹和是否只读，按画面从左到右。
-    pub fn new(app: App, all: Vec<(PathBuf, bool)>) -> Folder {
+    /// `archives` 是其中从压缩包解开来的文件夹，和原来的压缩包。
+    pub fn new(app: App, all: Vec<(PathBuf, bool)>, archives: Vec<(PathBuf, PathBuf)>) -> Folder {
         let three = all.len() > 2;
         let mut roots = vec![PathBuf::new(); all.len()];
         let read_only = [false; 3].map(signal);
@@ -105,6 +118,7 @@ impl Folder {
         }
         let result = signal(Shot(Default::default()));
         let (expanded, hidden) = (signal(BTreeSet::new()), signal(BTreeSet::new()));
+        let (wanted, unwanted) = (signal(String::new()), signal(None));
         let mut folder = Folder {
             app,
             three,
@@ -114,10 +128,17 @@ impl Folder {
             counts: computed(|| Counts::default()),
             rows: computed(move || {
                 let result = result.get();
-                Shot(app.shared.folder.with(|s| hidden.with(|h| expanded.with(|e| rows::rows(&result, s, e, h)))).into())
+                let unwanted = unwanted.get();
+                let unwanted = unwanted.as_ref().map(|u: &Shot<BTreeMap<Key, bool>>| &*u.0);
+                Shot(app.shared.folder.with(|s| hidden.with(|h| expanded.with(|e| rows::rows(&result, s, e, h, unwanted)))).into())
             }),
             expanded,
             hidden,
+            wanted,
+            typing: signal(false),
+            unwanted,
+            narrowing: stored(0),
+            archives: stored(archives),
             selected: signal(BTreeSet::new()),
             lead: signal(None),
             anchor: stored(None),
@@ -132,6 +153,7 @@ impl Folder {
             stale: stored(BTreeSet::new()),
             updating: stored(false),
         };
+        folder.keep_narrowed();
         let counted = folder;
         folder.counts = computed(move || counted.count());
         // 选项变了，已有的结果就不对了。显示方面的设置不算。
@@ -148,9 +170,9 @@ impl Folder {
     }
 
     pub fn title(&self) -> String {
-        let name = |r: &PathBuf| match r.file_name() {
-            Some(name) => name.to_string_lossy().into_owned(),
-            None => r.display().to_string(),
+        let name = |r: &PathBuf| {
+            let shown = self.shown_root(r);
+            shown.file_name().map_or_else(|| shown.display().to_string(), |name| name.to_string_lossy().into_owned())
         };
         let mut names: Vec<String> = self.roots.with(|r| self.sides().iter().map(|s| name(&r[s.index()])).collect());
         // 几个文件夹同名时只写一次。
@@ -167,7 +189,25 @@ impl Folder {
 
     /// 各侧根文件夹的路径，按 [`Side::index`] 排。
     pub fn root_names(&self) -> Vec<String> {
-        self.roots.with(|r| r.iter().map(|r| r.display().to_string()).collect())
+        self.roots.with(|r| r.iter().map(|r| self.shown_root(r).display().to_string()).collect())
+    }
+
+    /// 从压缩包解开的，写成压缩包的路径加上里面的位置。
+    fn shown_root(&self, root: &PathBuf) -> PathBuf {
+        let inside = |(folder, archive): &(PathBuf, PathBuf)| {
+            let rest = root.strip_prefix(folder).ok()?;
+            Some(if rest.as_os_str().is_empty() { archive.clone() } else { archive.join(rest) })
+        };
+        self.archives.with(|a| a.iter().find_map(inside)).unwrap_or_else(|| root.clone())
+    }
+
+    /// 列表里全部展开时从上到下有哪些条目。
+    fn listed(&self) -> Vec<usize> {
+        let result = self.result.get_untracked();
+        let all: BTreeSet<String> = result.items.iter().filter(|i| i.is_folder).map(|i| i.paths[0].clone()).collect();
+        let unwanted = self.unwanted.get_untracked();
+        let unwanted = unwanted.as_ref().map(|u| &*u.0);
+        self.app.shared.folder.with_untracked(|s| self.hidden.with_untracked(|h| rows::rows(&result, s, &all, h, unwanted)))
     }
 
     // 比较
@@ -433,8 +473,7 @@ impl Folder {
     /// 除非里面没有列出别的（只有一侧才有而且没有往里看）。
     fn differences(&self) -> Vec<usize> {
         let result = self.result.get_untracked();
-        let all: BTreeSet<String> = result.items.iter().filter(|i| i.is_folder).map(|i| i.paths[0].clone()).collect();
-        let rows = self.app.shared.folder.with_untracked(|s| self.hidden.with_untracked(|h| rows::rows(&result, s, &all, h)));
+        let rows = self.listed();
         let stops = |&i: &usize| {
             let item = &result.items[i];
             item.is_difference() && (!item.is_folder || result.subtree(i).len() == 1)
@@ -559,6 +598,60 @@ impl Folder {
         Some(self.sides().iter().zip(placed).map(one).collect())
     }
 
+    /// 选中的一个和它改名或移动以后的那个比较。
+    fn open_moved(&self) {
+        let Some(index) = self.selected.with_untracked(|s| s.first().copied()) else { return };
+        let result = self.result.get_untracked();
+        let item = &result.items[index];
+        let one = |&side: &Side| {
+            let path = match &item.moved[side.index()] {
+                Some(moved) => Some(result.roots[side.index()].join(shown_path(moved))),
+                None => item.exists(side).then(|| result.path(index, side)),
+            };
+            (path, self.read_only[side.index()].get_untracked())
+        };
+        self.app.open_entry(self.sides().iter().map(one).collect(), (*self, item.paths[0].clone()));
+    }
+
+    /// 选中的两个条目，同一侧的互相比较。
+    fn open_crosswise(&self, side: Side) {
+        let result = self.result.get_untracked();
+        let locked = self.read_only[side.index()].get_untracked();
+        self.app.compare(self.crosswise(side).into_iter().map(|i| (result.path(i, side), locked)).collect());
+    }
+
+    /// 能这样比较时是那两个条目，按列表里的先后。
+    fn crosswise(&self, side: Side) -> Vec<usize> {
+        let result = self.result.get_untracked();
+        let chosen = untracked(|| self.chosen_in_order());
+        match chosen[..] {
+            [a, b] if [a, b].iter().all(|&i| result.items[i].exists(side)) && result.items[a].is_folder == result.items[b].is_folder => chosen,
+            _ => Vec::new(),
+        }
+    }
+
+    /// 选中的条目另开一个程序窗口比较。
+    fn open_window(&self) {
+        let result = self.result.get_untracked();
+        let Some(index) = self.selected.with_untracked(|s| s.first().copied()) else { return };
+        let paths: Vec<PathBuf> = self.sides().iter().filter(|s| result.items[index].exists(**s)).map(|s| result.path(index, *s)).collect();
+        let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(paths).spawn());
+        if let Err(e) = started {
+            let this = *self;
+            self.start(async move { this.fail("无法打开新窗口", e.to_string()).await });
+        }
+    }
+
+    /// 用指定的方式比较选中的文件。
+    fn open_as(&self, kind: Kind) {
+        for index in self.selected.get_untracked() {
+            if !self.result.with_untracked(|r| r.items[index].is_folder) {
+                let (given, origin) = self.entry(index);
+                self.app.show_files(kind, given, Some(origin), None);
+            }
+        }
+    }
+
     pub fn open_item(&self, index: usize) {
         let result = self.result.get_untracked();
         let item = &result.items[index];
@@ -612,7 +705,9 @@ impl Folder {
 
     /// 退到上一级文件夹（Backspace）。
     fn up(&self) {
-        let parents: Option<Vec<PathBuf>> = self.roots.with_untracked(|r| r.iter().map(|r| r.parent().map(PathBuf::from)).collect());
+        // 压缩包的最上一层再往上，是压缩包所在的文件夹。
+        let parent = |r: &PathBuf| self.shown_root(r).is_file().then(|| self.shown_root(r)).as_ref().unwrap_or(r).parent().map(PathBuf::from);
+        let parents: Option<Vec<PathBuf>> = self.roots.with_untracked(|r| r.iter().map(parent).collect());
         if let Some(parents) = parents {
             self.enter(parents);
         }
@@ -621,8 +716,7 @@ impl Folder {
     /// 从文件夹里打开的文件要看的下一个。`path` 是现在这个的左侧相对路径。
     pub fn neighbour(&self, path: &str, to: ToFile) -> Option<usize> {
         let result = self.result.get_untracked();
-        let all: BTreeSet<String> = result.items.iter().filter(|i| i.is_folder).map(|i| i.paths[0].clone()).collect();
-        let rows = self.app.shared.folder.with_untracked(|s| self.hidden.with_untracked(|h| rows::rows(&result, s, &all, h)));
+        let rows = self.listed();
         let files: Vec<usize> = rows.into_iter().filter(|&i| !result.items[i].is_folder).collect();
         let at = files.iter().position(|&i| result.items[i].paths[0] == path);
         match to {

@@ -286,3 +286,53 @@ fn three_folders_show_the_odd_one_and_open_in_three_panes() {
     assert_eq!(fs::read_to_string(t.right.join("a.txt")).unwrap(), "1\nleft\n");
     assert_eq!(fs::read_to_string(middle.join("a.txt")).unwrap(), "1\n2\n");
 }
+
+#[test]
+fn the_filter_bar_narrows_the_list_without_comparing_again() {
+    let files = [("a.txt", "one\n"), ("b.rs", "TODO\n"), ("in/c.txt", "c\n"), ("in/d.rs", "d\n"), (".git/e.rs", "e\n")];
+    let mut t = open("bar", &files, &files);
+    t.keys(&["mod+a"]);
+    t.see("已选 4 个条目");
+    t.see("共 4 项");
+    t.keys(&["mod+shift+l"]);
+    t.app.type_text("只显示符合的条目", "*.rs|!.git\\\n").unwrap();
+    t.gone("a.txt");
+    t.see("b.rs");
+    t.see("in");
+    t.gone(".git");
+    // 藏起来的不再算选中。
+    t.see("已选 2 个条目");
+    // 写错时说明原因，列表不变。
+    t.app.type_text("只显示符合的条目", "|fe:Sise > 1\n").unwrap();
+    t.see("过滤器：不认识“Sise”");
+    t.see("b.rs");
+    t.app.press("关闭").unwrap();
+    t.see("a.txt");
+    t.see(".git");
+}
+
+#[test]
+fn conditions_are_added_from_the_menu() {
+    let files = [("a.txt", "one\n"), ("b.rs", "TODO\n")];
+    let mut t = open("bar-menu", &files, &files);
+    t.keys(&["mod+shift+l"]);
+    t.app.press("=").unwrap();
+    t.app.choose_menu_item("加文件的条件 > 内容 > 全文里有...").unwrap();
+    t.app.type_text("要找的文字", "todo").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.app.press("应用").unwrap();
+    t.gone("a.txt");
+    t.see("b.rs");
+}
+
+#[test]
+fn a_renamed_file_is_found_and_compared() {
+    let mut t = open("renamed", &[("old.txt", "same\n")], &[("new.txt", "same\n")]);
+    t.menu(&["编辑(E)", "选项(O)..."]);
+    t.app.press("role:button[文件夹]").unwrap();
+    t.app.press("改名检测").unwrap();
+    t.app.press("只找改了名的").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.saying("（右侧改成了 new.txt）");
+    t.saying("（左侧改成了 old.txt）");
+}

@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Context, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile};
+use crate::{CommentStyle, Comparison, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile, renames::Renames};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,6 +45,8 @@ pub struct FolderOptions {
     /// 名字符合的按像素比较，后面是颜色相差多少以内算相同。
     pub images: Option<(Filter, f32)>,
     pub content: Options,
+    /// 找出改了名或移了位置的文件。
+    pub renames: Renames,
 }
 
 impl Default for FolderOptions {
@@ -59,6 +61,7 @@ impl Default for FolderOptions {
             filter: Filter::default(),
             images: None,
             content: Options::default(),
+            renames: Renames::default(),
         }
     }
 }
@@ -88,16 +91,28 @@ pub struct Info {
     pub modified: Option<SystemTime>,
     pub created: Option<SystemTime>,
     pub read_only: bool,
+    pub hidden: bool,
+    /// Windows 的系统文件。
+    pub system: bool,
 }
 
 impl Info {
     fn of(path: &Path) -> Option<Info> {
         let meta = fs::metadata(path).ok()?;
+        #[cfg(windows)]
+        let (hidden, system) = {
+            use std::os::windows::fs::MetadataExt;
+            (meta.file_attributes() & 2 != 0, meta.file_attributes() & 4 != 0)
+        };
+        #[cfg(not(windows))]
+        let (hidden, system) = (path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')), false);
         Some(Info {
             size: meta.is_file().then_some(meta.len()),
             modified: meta.modified().ok(),
             created: meta.created().ok(),
             read_only: meta.permissions().readonly(),
+            hidden,
+            system,
         })
     }
 }
@@ -124,6 +139,8 @@ pub struct Item {
     pub info: [Option<Info>; 3],
     pub status: Status,
     pub details: Details,
+    /// 改名或移动以后，在别的一侧叫什么（相对路径）。合成一条时没有。
+    pub moved: [Option<String>; 3],
 }
 
 impl Item {
@@ -145,6 +162,13 @@ impl Item {
 
     pub fn exists(&self, side: Side) -> bool {
         self.info[side.index()].is_some()
+    }
+
+    /// 合成一条的改名或移动：各侧的路径不一样。
+    pub fn is_renamed(&self) -> bool {
+        let mut there = Side::all(true).iter().filter(|s| self.exists(**s)).map(|s| self.paths[s.index()].to_lowercase());
+        let first = there.next();
+        there.any(|p| Some(p) != first)
     }
 
     /// “下一处差异”会停在它上面。
@@ -179,14 +203,14 @@ pub struct Progress {
 
 impl Progress {
     /// 暂停时在这里等。返回该不该停下。
-    fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         while self.pause.load(Relaxed) && !self.stop.load(Relaxed) {
             thread::sleep(Duration::from_millis(50));
         }
         self.stop.load(Relaxed)
     }
 
-    fn at(&self, path: &str) {
+    pub(crate) fn at(&self, path: &str) {
         path.clone_into(&mut self.current.lock().unwrap());
     }
 }
@@ -205,6 +229,7 @@ impl FolderComparison {
         let mut found = FolderComparison { roots, items: Vec::new() };
         let mut walk = Walk { options, progress, folded: cfg!(any(windows, target_os = "macos")), ancestors: Vec::new() };
         walk.folder(&mut found, Default::default(), None, 0, [true; 3])?;
+        found.find_renames(&options.renames, progress);
         let all: Vec<usize> = (0..found.items.len()).collect();
         found.compare(&all, options, progress);
         Ok(found)
@@ -218,6 +243,13 @@ impl FolderComparison {
     /// 条目在一侧的完整路径，不管存不存在。
     pub fn path(&self, item: usize, side: Side) -> PathBuf {
         join(&self.roots[side.index()], &self.items[item].paths[side.index()])
+    }
+
+    /// 过滤器的条件要问的东西。
+    pub fn facts(&self, item: usize) -> Facts<'_> {
+        let it = &self.items[item];
+        let one = |&s: &Side| Some((s, it.paths[s.index()].as_str(), self.path(item, s), it.info[s.index()].as_ref()?));
+        Facts { sides: self.sides().iter().filter_map(one).collect() }
     }
 
     /// 文件夹及其全部内容的范围；文件只有自己。
@@ -241,6 +273,7 @@ impl FolderComparison {
         for item in &mut self.items {
             item.paths.swap(x, y);
             item.info.swap(x, y);
+            item.moved.swap(x, y);
             item.details.encodings.swap(x, y);
             item.details.eols.swap(x, y);
             item.details.odd.iter_mut().for_each(turn);
@@ -280,7 +313,7 @@ impl FolderComparison {
         self.remove_missing();
     }
 
-    fn remove_missing(&mut self) {
+    pub(crate) fn remove_missing(&mut self) {
         let mut places = vec![None; self.items.len()];
         let mut kept: Vec<Item> = Vec::with_capacity(self.items.len());
         for (i, mut item) in std::mem::take(&mut self.items).into_iter().enumerate() {
@@ -473,7 +506,7 @@ fn join(root: &Path, relative: &str) -> PathBuf {
     relative.split('/').filter(|part| !part.is_empty()).fold(root.to_owned(), |path, part| path.join(part))
 }
 
-fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
+pub(crate) fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
     use io::Read;
     let mut files = [fs::File::open(a)?, fs::File::open(b)?];
     let mut buffers = [vec![0; 1 << 16], vec![0; 1 << 16]];
@@ -600,11 +633,7 @@ impl Walk<'_> {
                     info[side] = Info::of(&join(&found.roots[side], &here[side]));
                 }
             }
-            let taken = if is_file {
-                self.options.filter.takes_file(any)
-            } else {
-                self.options.filter.takes_folder(any)
-            };
+            let any = any.to_owned();
             if info.iter().all(Option::is_none) {
                 // 断掉的链接，或刚刚被删掉。
                 continue;
@@ -619,9 +648,14 @@ impl Walk<'_> {
                 parent,
                 depth,
                 info,
-                status: if taken { Status::Pending } else { Status::Skipped },
+                status: Status::Pending,
                 details: Details::default(),
+                moved: Default::default(),
             });
+            let taken = self.options.filter.takes(&any, !is_file, &found.facts(index));
+            if !taken {
+                found.items[index].status = Status::Skipped;
+            }
             let alone = present.iter().filter(|p| **p).count() == 1;
             if is_file || !taken || !self.options.include_subfolders || alone && !self.options.walk_unique_folders {
                 continue;

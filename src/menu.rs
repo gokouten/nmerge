@@ -90,7 +90,7 @@ fn file() -> Vec<Row> {
         Run("文件编码(F)...", Encoding),
         More("重新比较为(M)", {
             let mut kinds = vec![Run("文本(T)", AsText), Run("表格(A)", AsTable), Run("二进制(B)", AsBinary), Run("图像(I)", AsImage)];
-            kinds.extend(todo(&["网页(W)", "压缩包(R)"]));
+            kinds.extend([Todo("网页(W)"), Run("压缩包(R)", AsArchive)]);
             kinds
         }),
         Line,
@@ -295,7 +295,7 @@ pub fn bar(app: App) -> Vec<Row> {
             Todo("过滤器(F)..."),
             Run("生成补丁(G)...", GeneratePatch),
             Run("生成报告(R)...", GenerateReport),
-            Todo("生成压缩包(A)..."),
+            Run("生成压缩包(A)...", GenerateArchive),
         ]),
         More("插件(P)", todo(&["插件设置(L)...", "重新读取插件(R)"])),
         More("窗口(W)", window()),

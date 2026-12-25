@@ -65,6 +65,25 @@ pub fn rename(path: &Path, name: &str) -> io::Result<()> {
     fs::rename(path, to)
 }
 
+/// 文件夹里（一层层往下）有几个文件、几个子文件夹，一共多少字节。不跟着链接走。
+pub fn totals(folder: &Path) -> (u64, u64, u64) {
+    let (mut files, mut folders, mut size) = (0, 0, 0);
+    let mut left = vec![folder.to_owned()];
+    while let Some(folder) = left.pop() {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                folders += 1;
+                left.push(entry.path());
+            } else {
+                files += 1;
+                size += meta.len();
+            }
+        }
+    }
+    (files, folders, size)
+}
+
 /// 备份放在哪里、叫什么。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Backup {

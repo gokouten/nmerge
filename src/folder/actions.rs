@@ -91,7 +91,7 @@ impl Folder {
     }
 
     /// 选中的条目里要处理的。上级文件夹也选中了的不单列，它会随上级一起处理。
-    fn chosen(&self, takes: impl Fn(usize) -> bool) -> Vec<usize> {
+    pub(super) fn chosen(&self, takes: impl Fn(usize) -> bool) -> Vec<usize> {
         let result = self.result.get_untracked();
         self.selected.with_untracked(|selected| {
             let covered = |mut i: usize| loop {

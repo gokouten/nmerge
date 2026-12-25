@@ -3,8 +3,9 @@
 use nmerge_core::Side;
 use nsh_core::element::desktop::MenuItem;
 
-use super::{Expand, Folder, FolderCommand as F, Show, actions::Target};
+use super::{Expand, Folder, FolderCommand as F, Pack, Show, actions::Target};
 use crate::{
+    app::Kind,
     command::Command::{self, *},
     menu::{Row::{self, Line, More, Recent, Run, Todo}, items, todo, window},
     store::side_name,
@@ -39,11 +40,17 @@ pub fn menu_bar(three: bool) -> Vec<Row> {
 }
 
 fn file() -> Vec<Row> {
-    let kinds = ["表格(T)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
-    let mut new = vec![Run("文本(T)", New)];
-    new.extend(todo(&kinds));
-    let mut new3 = vec![Run("文本(T)", New3)];
-    new3.extend(todo(&kinds));
+    let kinds = |text, three| {
+        let mut kinds = vec![
+            Run("文本(T)", text),
+            Run("表格(T)", NewTable(three)),
+            Run("二进制(B)", NewBinary(three)),
+            Run("图像(I)", NewImage(three)),
+        ];
+        kinds.extend(todo(&["网页(W)", "文件夹(F)"]));
+        kinds
+    };
+    let (new, new3) = (kinds(New, false), kinds(New3, true));
     vec![
         More("新建(N)", new),
         More("新建三路比较", new3),
@@ -115,7 +122,7 @@ fn view(three: bool) -> Vec<Row> {
             Run("特大(H)", Toolbar(ToolSize::Huge)),
         ]),
         Todo("菜单栏(U)"),
-        Todo("显示过滤器栏(Y)"),
+        own("过滤器栏(Y)", F::FilterBar),
         Todo("输出窗格"),
         Run("状态栏(S)", StatusBar),
         Line,
@@ -186,17 +193,40 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
             own("在文件管理器中显示(F)...", F::OpenOutside { side, folder: true }),
         ]
     };
-    let kinds = ["文本(T)", "表格(A)", "二进制(B)", "图像(I)", "网页(W)"];
     let deletable = |side: Side| if writable[side.index()] { counts.exists[side.index()] } else { 0 };
     let both = counts.selected.min(sides.iter().map(|s| deletable(*s)).max().unwrap_or(0));
     let mut delete: Vec<MenuItem> = sides.iter().map(|&s| numbered(key(s), deletable(s), F::Delete(s))).collect();
     delete.push(numbered(every, both, F::DeleteAll));
+    let crosswise = sides.iter().map(|&s| {
+        own(match s {
+            Side::Left => "左侧的两个条目互相比较",
+            Side::Middle => "中间的两个条目互相比较",
+            Side::Right => "右侧的两个条目互相比较",
+        }, F::Crosswise(s))
+    });
+    let crosswise = crosswise.collect();
+    let mut packs: Vec<Row> = sides.iter().map(|&s| {
+        own(match s {
+            Side::Left => "左侧(L)...",
+            Side::Middle => "中间(M)...",
+            Side::Right => "右侧(R)...",
+        }, F::Pack(Pack::Side(s)))
+    }).collect();
+    packs.push(own(if folder.three { "全部(A)..." } else { "两侧(B)..." }, F::Pack(Pack::Every)));
+    packs.push(own("只要不同的(D)...", F::Pack(Pack::Different)));
     let mut menu = rows(vec![
         own("比较(C)", F::Open),
-        Todo("和改名或移动后的条目比较"),
-        Todo("另开窗口比较(W)"),
-        More("非横向比较", todo(&["第一个左侧条目与第二个左侧条目比较", "第一个右侧条目与第二个右侧条目比较"])),
-        More("重新比较为(O)", todo(&kinds)),
+        own("和改名或移动后的条目比较", F::OpenMoved),
+        own("另开窗口比较(W)", F::OpenWindow),
+        More("非横向比较", crosswise),
+        More("重新比较为(O)", vec![
+            own("文本(T)", F::OpenAs(Kind::Text)),
+            Todo("表格(A)"),
+            own("二进制(B)", F::OpenAs(Kind::Binary)),
+            own("图像(I)", F::OpenAs(Kind::Image)),
+            Todo("网页(W)"),
+            own("压缩包(R)", F::OpenArchives),
+        ]),
         Line,
     ]);
     menu.push(transfer("复制(Y)", F::Copy));
@@ -227,7 +257,7 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         More("复制条目", todo(&items)),
         own("复制整行的各列", F::CopyColumns),
         Line,
-        More("Zip(Z)", todo(&["左侧(L)...", "右侧(R)...", "两侧(B)...", "仅差异(D)..."])),
+        More("Zip(Z)", packs),
         Line,
         own("刷新选中项(S)", F::RefreshSelected),
         Line,

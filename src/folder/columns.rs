@@ -171,7 +171,14 @@ pub fn result(item: &Item, roots: &[String]) -> String {
         Status::Aborted => "条目已取消".to_owned(),
         Status::Failed(why) => format!("没能比较：{why}"),
     };
-    text + rest
+    // 改过名的另一个在哪里。
+    let there = Side::all(true).iter().find_map(|s| Some((*s, item.moved[s.index()].as_deref()?)));
+    let moved = match there {
+        Some((side, path)) => format!("（{}改成了 {}）", side_name(side), super::shown_path(path)),
+        None if item.is_renamed() => "（改过名或移动过）".to_owned(),
+        None => String::new(),
+    };
+    text + rest + &moved
 }
 
 fn short_result(status: &Status) -> &'static str {

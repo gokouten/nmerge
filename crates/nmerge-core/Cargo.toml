@@ -8,11 +8,18 @@ description = "nmerge 的对比引擎：不依赖任何界面库，桌面与移�
 [dependencies]
 # 读写图像。
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "ico", "tiff", "webp", "tga", "pnm", "qoi", "hdr", "dds"] }
+# 今天、本周这类条件要用本地时间。
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 chardetng = "1"
 encoding_rs = "0.8"
 imara-diff = "0.2"
 regex = "1"
 trash = "5"
+# 读写压缩包。
+flate2 = "1"
+sevenz-rust2 = { version = "0.20", default-features = false }
+tar = "0.4"
+zip = { version = "7", default-features = false, features = ["deflate", "time"] }
 
 [dev-dependencies]
 proptest = "1"

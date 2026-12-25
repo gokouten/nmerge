@@ -1,12 +1,12 @@
 //! 文件夹对比的对话框：确认复制或移动、选择列、过滤器、统计。
 
-use nmerge_core::{Side, Status};
+use nmerge_core::{Filter, Side, Status};
 use nsh_base::{button, checkbox};
-use nsh_core::prelude::*;
+use nsh_core::{element::desktop::popup_menu, prelude::*};
 
 use crate::{
     app::Shared,
-    folder::{Folder, FolderSettings, columns},
+    folder::{Folder, FolderSettings, columns, filter},
     store::side_name,
     ui::{
         form::{X, Y, check, close, field, group, icon, label, open_dialog, push, words},
@@ -149,8 +149,12 @@ const PRESETS: [(&str, &str); 6] = [
 pub fn filters(shared: Shared) {
     open_dialog("filters", "过滤器", (530.0, 176.0), move || {
         let mask = signal(shared.folder.with_untracked(|s| s.filter.clone()));
+        let wrong = signal(SharedString::from("通配符或过滤表达式"));
         let apply = move || {
             let text = mask.get_untracked().trim().to_owned();
+            if let Err(e) = Filter::parse(&text) {
+                return wrong.set(format!("有错：{e}").into());
+            }
             shared.folder.update(|s| s.filter = if text.is_empty() { "*.*".to_owned() } else { text });
             close();
         };
@@ -167,8 +171,9 @@ pub fn filters(shared: Shared) {
         });
         view()
             .flex_1()
-            .child(label((6.0, 6.0, 260.0, 10.0), "通配符或过滤表达式"))
-            .child(field((6.0, 16.0, 516.0, 13.0), "掩码", mask, true, apply))
+            .child(label((6.0, 6.0, 500.0, 10.0), move || wrong.get()))
+            .child(field((6.0, 16.0, 498.0, 13.0), "掩码", mask, true, apply))
+            .child(push((505.0, 16.0, 17.0, 13.0), "=", false, move || drop(popup_menu(filter::add_menu(mask)))))
             .child(label((6.0, 34.0, 500.0, 10.0), "预设的过滤器（用分号隔开；! 开头是排除；\\ 结尾只管文件夹）"))
             .child(
                 view()
@@ -269,6 +274,9 @@ pub fn reset_compare_page(settings: &mut FolderSettings) {
     settings.walk_unique_folders = plain.walk_unique_folders;
     settings.quick_limit = plain.quick_limit;
     settings.binary_limit = plain.binary_limit;
+    (settings.renamed, settings.moved) = (plain.renamed, plain.moved);
+    settings.rename_keys = plain.rename_keys;
+    settings.merge_renames = plain.merge_renames;
     settings.recycle = plain.recycle;
     settings.confirm_copy = plain.confirm_copy;
     settings.confirm_move = plain.confirm_move;

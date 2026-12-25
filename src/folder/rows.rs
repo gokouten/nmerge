@@ -1,6 +1,6 @@
 //! 按当前设置决定列出哪些条目，以及先后。
 
-use std::{cmp::Ordering, collections::BTreeSet};
+use std::{cmp::Ordering, collections::{BTreeMap, BTreeSet}};
 
 use nmerge_core::FolderComparison;
 
@@ -11,6 +11,7 @@ pub fn rows(
     settings: &FolderSettings,
     expanded: &BTreeSet<String>,
     hidden: &BTreeSet<Key>,
+    unwanted: Option<&BTreeMap<Key, bool>>,
 ) -> Vec<usize> {
     let items = &result.items;
     // 倒着走，下级先有结论，上级才知道自己是不是空的。
@@ -23,6 +24,15 @@ pub fn rows(
             holds[i] || settings.empty_folders && settings.lists(item)
         } else {
             settings.lists(item)
+        };
+        // 过滤器栏不要的：文件不列；文件夹看里面有没有要的，写明排除的连里面的都不列。
+        let taken = match unwanted {
+            None => taken,
+            Some(unwanted) => match unwanted.get(&key(item)) {
+                Some(true) => false,
+                Some(false) => taken && item.is_folder && holds[i],
+                None => taken && (holds[i] || !item.is_folder || items.get(i + 1).is_none_or(|n| n.parent != Some(i))),
+            },
         };
         shown[i] = taken && (settings.hidden || hidden.is_empty() || !hidden.contains(&key(item)));
         if let Some(parent) = item.parent.filter(|_| shown[i]) {

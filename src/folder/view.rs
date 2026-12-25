@@ -33,6 +33,7 @@ pub fn folder_view(folder: Folder) -> impl IntoElement {
         })
         .child(view().flex_row().children(folder.sides().iter().map(|&s| root_path(folder, s).into_element())))
         .child(when(move || folder.running.with(|r| r.is_some()), move || progress(folder)))
+        .child(when(move || shared.folder.with(|s| s.filter_bar), move || super::filter::bar(folder)))
         .child(list(folder))
         .child(when(move || shared.view.with(|v| v.status_bar), move || status(folder)))
 }

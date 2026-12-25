@@ -1,6 +1,6 @@
 //! 命令：菜单、工具栏和快捷键共用的一份定义。
 
-use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace};
+use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace, is_archive};
 use nsh_base::editor::EditorCommand;
 use nsh_core::{
     element::{desktop::{current_window, on_quit_request, quit}, os},
@@ -119,6 +119,10 @@ pub enum Command {
     /// 关掉现在的比较，按图像或二进制打开同样的文件。
     AsImage,
     AsBinary,
+    /// 把正在比较的压缩包解开来比较。
+    AsArchive,
+    /// 把正在比较的文件打成压缩包。
+    GenerateArchive,
     /// 新的空表格；`true` 是三栏。
     NewTable(bool),
     NewImage(bool),
@@ -189,7 +193,7 @@ const SHARED: &[(&str, Command)] = &[
 const IN_FOLDER: &[(&str, Command)] = &[
     ("f5", Refresh),
     ("mod+f5", Folder(FolderCommand::RefreshSelected)),
-    ("mod+a", SelectAll),
+    ("mod+shift+l", Folder(FolderCommand::FilterBar)),
     ("alt+down", Next),
     ("alt+up", Previous),
     ("f8", Next),
@@ -203,6 +207,7 @@ const IN_FOLDER: &[(&str, Command)] = &[
 
 /// 键盘在列表里时才有的快捷键；在改名的输入框里要留给输入框。
 const IN_LIST: &[(&str, Command)] = &[
+    ("mod+a", SelectAll),
     ("enter", Folder(FolderCommand::Open)),
     ("delete", Folder(FolderCommand::DeleteAll)),
     ("f2", Folder(FolderCommand::Rename)),
@@ -312,6 +317,10 @@ impl Command {
             AsText | AsImage | AsBinary if self.kind() != app.doc().map(|d| kind(&d)) => app.doc().is_some_and(|d| {
                 !matches!(d, Doc::Folder(_)) && d.files().iter().any(|(path, _)| path.is_some())
             }),
+            AsArchive => app.doc().is_some_and(|d| {
+                !matches!(d, Doc::Folder(_)) && d.files().iter().all(|(path, _)| path.as_ref().is_some_and(|p| is_archive(p)))
+            }),
+            GenerateArchive => app.doc().is_some_and(|d| d.files().iter().any(|(path, _)| path.is_some())),
             _ => match app.doc() {
                 Some(Doc::Text(store)) => !matches!(self, Folder(_) | Image(_) | AsImage | AsBinary) && self.enabled_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.enabled(self),
@@ -359,6 +368,8 @@ impl Command {
                     app.show_as(kind);
                 }
             }
+            AsArchive => app.open_as_archive(),
+            GenerateArchive => app.generate_archive(),
             OpenConflict => app.open_conflict(),
             Open => dialogs::open(app),
             OpenClipboard => app.open_clipboard(),
@@ -676,7 +687,7 @@ pub fn bind_shortcuts(app: App) {
             (true, false, store.merging.get(), store.session.get().is_some_and(|s| s.focused.get()))
         }
         Some(Doc::Image(_) | Doc::Binary(_)) => (true, false, false, false),
-        Some(Doc::Folder(folder)) => (false, folder.renaming.with(|r| r.is_none()), false, false),
+        Some(Doc::Folder(folder)) => (false, !folder.typing.get() && folder.renaming.with(|r| r.is_none()), false, false),
         None => (false, false, false, false),
     });
     // 换标签时重跑，上一种标签的键随之取消。退出合并模式时，方向键也这样还给编辑器。
@@ -711,6 +722,12 @@ pub fn bind_shortcuts(app: App) {
 
 /// Esc 关什么由选项决定。
 fn escape(app: App) {
+    // 在过滤器栏里时只收起它。
+    if let Some(Doc::Folder(folder)) = untracked(|| app.doc())
+        && folder.typing.get_untracked()
+    {
+        return Folder(FolderCommand::FilterBar).run(app);
+    }
     let tabs = app.tabs.with_untracked(|t| t.len());
     match app.shared.view.with_untracked(|v| v.esc) {
         Esc::TabThenWindow if tabs == 0 => close_window(app),

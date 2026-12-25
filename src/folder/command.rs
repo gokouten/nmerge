@@ -1,9 +1,12 @@
 //! 文件夹对比的命令：共用的命令在这里怎样执行，加上它独有的。
 
-use nmerge_core::Side;
+use std::path::Path;
 
-use super::{Expand, Folder, FolderSettings, Show, actions::Target};
+use nmerge_core::{Side, is_archive};
+
+use super::{Expand, Folder, FolderSettings, Pack, Show, actions::Target};
 use crate::{
+    app::Kind,
     command::Command::{self, *},
     dialogs,
     toolbar::Button,
@@ -13,6 +16,18 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FolderCommand {
     Open,
+    /// 和改名或移动后的那个比较。
+    OpenMoved,
+    /// 同一侧的两个条目互相比较。
+    Crosswise(Side),
+    /// 另开窗口比较。
+    OpenWindow,
+    OpenAs(Kind),
+    /// 两侧的压缩包解开来比较。
+    OpenArchives,
+    Pack(Pack),
+    /// 过滤器栏。
+    FilterBar,
     RefreshSelected,
     Show(Show),
     Expand(Expand),
@@ -60,6 +75,22 @@ impl Folder {
             CopyFrom(side) => idle() && self.counts.get().copies(side, side.other()) > 0,
             Folder(own) => match own {
                 F::Open => any(),
+                F::OpenMoved | F::OpenWindow | F::OpenArchives | F::OpenAs(_) => {
+                    let result = self.result.get();
+                    self.selected.with(|s| {
+                        let chosen: Vec<_> = s.iter().filter_map(|&i| result.items.get(i)).collect();
+                        match (own, &chosen[..]) {
+                            (F::OpenAs(_), items) => items.iter().any(|i| !i.is_folder),
+                            (F::OpenMoved, [one]) => one.moved.iter().any(Option::is_some),
+                            (F::OpenArchives, [one]) => self.sides().iter().all(|s| one.exists(*s)) && is_archive(Path::new(one.name())),
+                            (F::OpenWindow, [_]) => true,
+                            _ => false,
+                        }
+                    })
+                }
+                F::Crosswise(side) => any() && !self.crosswise(side).is_empty(),
+                F::Pack(Pack::Side(side)) => idle() && exists(side),
+                F::Pack(_) => idle() && any(),
                 F::RefreshSelected => any() && idle(),
                 F::Copy(side, Target::Side(to)) | F::Move(side, Target::Side(to)) => {
                     let locked = matches!(own, F::Move(..)) && self.read_only[side.index()].get();
@@ -86,6 +117,7 @@ impl Folder {
     pub fn checked(&self, command: Command) -> Option<bool> {
         match command {
             ReadOnly(side) => Some(self.read_only[side.index()].get()),
+            Folder(F::FilterBar) => Some(self.app.shared.folder.with(|s| s.filter_bar)),
             Folder(F::Show(what)) => Some(*self.app.shared.folder.get().show(what)),
             _ => None,
         }
@@ -107,6 +139,23 @@ impl Folder {
             CopyFrom(side) => self.copy(side, Target::Side(side.other())),
             Folder(own) => match own {
                 F::Open => self.open(),
+                F::OpenMoved => self.open_moved(),
+                F::Crosswise(side) => self.open_crosswise(side),
+                F::OpenWindow => self.open_window(),
+                F::OpenAs(kind) => self.open_as(kind),
+                F::OpenArchives => {
+                    if let Some(index) = self.selected.with_untracked(|s| s.first().copied()) {
+                        let (given, _) = self.entry(index);
+                        self.app.compare(given.into_iter().filter_map(|(path, lock)| Some((path?, lock))).collect());
+                    }
+                }
+                F::Pack(what) => self.pack(what),
+                F::FilterBar => {
+                    settings(&|s| s.filter_bar = !s.filter_bar);
+                    // 收起来以后看不见条件，就不再按它藏东西。
+                    self.typing.set(false);
+                    let _ = self.narrow(String::new());
+                }
                 F::RefreshSelected => self.update(self.selected_keys()),
                 F::Show(what) => settings(&|s| {
                     let on = s.show(what);

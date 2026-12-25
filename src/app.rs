@@ -1,8 +1,15 @@
 //! 整个应用：共用的设置，和一个个标签（每个标签是一次对比）。
 
-use std::{cell::Cell, io::Read, path::{Path, PathBuf}, rc::Rc, time::Duration};
+use std::{
+    cell::Cell,
+    io::Read,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{LazyLock, atomic::{AtomicU32, Ordering::Relaxed}},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
-use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts};
+use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts, is_archive, unpack};
 use nsh_base::{AlertDialogOptions, alert_dialog};
 use nsh_core::{element::create_root, prelude::*};
 
@@ -15,7 +22,7 @@ use crate::{
     image::{ImageSettings, Images},
     output::OutputSettings,
     settings,
-    store::{Store, ViewOptions},
+    store::{Store, ViewOptions, side_name},
     table::TableSettings,
     ui::theme::{self, Palette},
 };
@@ -309,7 +316,7 @@ impl App {
     }
 
     /// 用 `kind` 的方式打开几个文件，占 `instead` 的位置或者新开标签。
-    fn show_files(&self, kind: Kind, given: Given, origin: Option<Origin>, instead: Option<u32>) {
+    pub fn show_files(&self, kind: Kind, given: Given, origin: Option<Origin>, instead: Option<u32>) {
         fn fill<T: Content>(files: crate::files::Files<T>, given: Given, origin: Option<Origin>) {
             for (side, (_, read_only)) in files.sides().iter().zip(&given) {
                 files.slot(*side).read_only.set(*read_only);
@@ -420,17 +427,71 @@ impl App {
 
     /// 在新标签里对比两个或三个（左、中、右）文件，或两个或三个文件夹。
     /// 每项是路径和是否只读。
+    /// 压缩包先解开，再当文件夹比较。
     pub fn compare(&self, all: Vec<(PathBuf, bool)>) {
+        let archives = all.iter().filter(|(p, _)| is_archive(p) && p.is_file()).count();
+        if archives > 0 && archives + all.iter().filter(|(p, _)| p.is_dir()).count() == all.len() {
+            return self.start(self.compare_archives(all));
+        }
         let folders = all.iter().filter(|(p, _)| p.is_dir()).count();
         if folders == 0 {
             let given: Given = all.into_iter().map(|(p, read_only)| (Some(p), read_only)).collect();
             self.show_files(self.kind_of(&given), given, None, None);
         } else if folders == all.len() {
             let app = *self;
-            self.add(move || Folder::new(app, all), Doc::Folder);
+            self.add(move || Folder::new(app, all, Vec::new()), Doc::Folder);
         } else {
             self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned()));
         }
+    }
+
+    async fn compare_archives(self, all: Vec<(PathBuf, bool)>) {
+        let unpacked = blocking(move || {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let (mut roots, mut archives) = (Vec::new(), Vec::new());
+            for (path, read_only) in all {
+                if path.is_dir() {
+                    roots.push((path, read_only));
+                    continue;
+                }
+                let folder = unpacked_root().join(NEXT.fetch_add(1, Relaxed).to_string());
+                let path = std::path::absolute(&path).unwrap_or(path);
+                unpack(&path, &folder).map_err(|e| format!("{}\n{e}", path.display()))?;
+                // 改了也写不回压缩包，所以只读。
+                roots.push((folder.clone(), true));
+                archives.push((folder, path));
+            }
+            Ok::<_, String>((roots, archives))
+        });
+        match unpacked.await {
+            Ok(Ok((roots, archives))) => {
+                self.add(move || Folder::new(self, roots, archives), Doc::Folder);
+            }
+            Ok(Err(e)) => self.tell("无法解开压缩包", e).await,
+            Err(e) => self.tell("无法解开压缩包", e.to_string()).await,
+        }
+    }
+
+    /// 正在比较的几个压缩包，在新标签里解开来比较。
+    pub fn open_as_archive(&self) {
+        let Some(doc) = untracked(|| self.doc()) else { return };
+        self.compare(untracked(|| doc.files()).into_iter().filter_map(|(path, lock)| Some((path?, lock))).collect());
+    }
+
+    /// 把正在比较的几个文件打成压缩包，各侧放在各自的文件夹里。
+    pub fn generate_archive(&self) {
+        let Some(doc) = untracked(|| self.doc()) else { return };
+        let files = untracked(|| doc.files());
+        let sides = Side::all(files.len() > 2);
+        let one = |(side, (path, _)): (&Side, (Option<PathBuf>, bool))| {
+            let path = path?;
+            Some((format!("{}/{}", side_name(*side), path.file_name()?.to_string_lossy()), path))
+        };
+        let items = sides.iter().zip(files).filter_map(one).collect();
+        let app = *self;
+        self.start(async move {
+            app.save_archive(items).await;
+        });
     }
 
     /// 拖到空白处或文件夹对比上的东西：两个或三个就开始对比。只有一个文件时，
@@ -591,6 +652,7 @@ impl App {
             }
             ASKING.set(false);
             if free {
+                let _ = std::fs::remove_dir_all(unpacked_root());
                 finish();
             }
         });
@@ -633,6 +695,15 @@ impl App {
             }
         });
     }
+}
+
+/// 压缩包解到这里，退出时删掉。
+fn unpacked_root() -> &'static Path {
+    static ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_nanos());
+        std::env::temp_dir().join(format!("nmerge-{}-{time}", std::process::id()))
+    });
+    &ROOT
 }
 
 /// 开头有没有空字节。带 BOM 的 UTF-16 也有，那是文本。
