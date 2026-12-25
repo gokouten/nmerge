@@ -210,7 +210,7 @@ pub fn editing(store: Store, side: Side, nearby: Signal<Range<u32>>) -> EditorEl
             let height = store.view.with(|v| v.line_height());
             store.compared.with(|c| store.skips.with(|s| blocks(&c.comparison, side, height, s)))
         })
-        .render_block(move |block: &EditorBlock| ghost(store, block))
+        .render_block(move |block: &EditorBlock| ghost(store, side, block))
         .styles(move || styles(store.view.with(|v| v.wrap)))
         .flex_1()
         .bg(theme::EDITOR)
@@ -328,16 +328,17 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
     let moved = |shade: Shade, chosen: &dyn Fn(&Range<u32>) -> bool| -> Vec<EditorDecoration> {
         comparison.moves.iter().map(|m| m.range(side)).filter(|r| !r.is_empty() && chosen(r)).map(|r| line(r, palette[shade])).collect()
     };
-    let selected = current.and_then(|i| comparison.hunks.get(i)).filter(|h| !h.ignored).map(|h| h.range(side));
+    let chosen = current.and_then(|i| comparison.hunks.get(i)).filter(|h| !h.ignored);
+    let selected = chosen.map(|h| h.range(side));
     let in_selected = |r: &Range<u32>| selected.as_ref().is_some_and(|s| s.start < r.end && r.start < s.end);
 
     let mut all = vec![blank(); 1 + (palette.version % 4) as usize];
     all.extend(eols);
-    all.extend(hunks().map(|(_, h)| line(h.range(side), palette[Shade::Difference])));
+    all.extend(hunks().map(|(_, h)| line(h.range(side), if h.ignored { palette[Shade::Difference] } else { palette.line(h, side, false) })));
     all.extend(moved(Shade::Moved, &|_| true));
     all.extend(words.iter().map(|s| word(s, palette[Shade::Word])));
     all.extend(hunks().filter(|(_, h)| h.ignored).map(|(_, h)| line(h.range(side), palette[Shade::Ignored])));
-    all.extend(selected.iter().filter(|r| !r.is_empty()).map(|r| line(r.clone(), palette[Shade::Selected])));
+    all.extend(chosen.filter(|h| !h.range(side).is_empty()).map(|h| line(h.range(side), palette.line(h, side, true))));
     all.extend(moved(Shade::SelectedMoved, &in_selected));
     all.extend(words.iter().filter(|s| current == Some(s.hunk)).map(|s| word(s, palette[Shade::SelectedWord])));
     all
@@ -453,15 +454,37 @@ fn blocks(comparison: &Comparison, side: Side, line_height: f32, skips: &[Skip])
     ghosts.collect()
 }
 
-fn ghost(store: Store, block: &EditorBlock) -> impl IntoElement + use<> {
+fn ghost(store: Store, side: Side, block: &EditorBlock) -> impl IntoElement + use<> {
     let hunk: Option<usize> = block.id.parse().ok();
-    view().flex_1().bg(move || {
-        let ignored = store.compared.with(|c| hunk.and_then(|i| c.comparison.hunks.get(i)).is_some_and(|h| h.ignored));
-        if ignored && store.view.with(|v| v.hide_ignored) {
-            return theme::EDITOR;
-        }
-        rgb(store.palette.get().line(store.current.get() == hunk, ignored).ghost).into()
-    })
+    let height = block.height.0;
+    let width = signal(0.0);
+    let back = move || {
+        store.compared.with(|c| {
+            let h = hunk.and_then(|i| c.comparison.hunks.get(i))?;
+            let hidden = h.ignored && store.view.with(|v| v.hide_ignored);
+            (!hidden).then(|| store.palette.get().line(h, side, store.current.get() == hunk).ghost)
+        })
+    };
+    view()
+        .flex_1()
+        .overflow_hidden()
+        .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
+        .bg(move || back().map_or(theme::EDITOR, |c| rgb(c).into()))
+        .child(when(
+            move || store.palette.with(|p| p.hatch) && back().is_some(),
+            move || canvas(move || hatch(width.get(), height)).flex_1(),
+        ))
+}
+
+/// 从左下到右上的斜线。
+fn hatch(width: f32, height: f32) -> Painter {
+    const GAP: f32 = 8.0;
+    let mut p = Painter::new().stroke_color(rgba(0x8080_8080)).line_width(1.0);
+    for i in 1..=((width + height) / GAP) as u32 {
+        let x = i as f32 * GAP;
+        p = p.begin_path().move_to(x - height, height).line_to(x, 0.0).stroke();
+    }
+    p
 }
 
 #[cfg(test)]

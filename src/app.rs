@@ -308,6 +308,14 @@ impl App {
                 ColorMode::System => Appearance::System,
             });
         });
+        let plain = untracked(tokens);
+        let inks = computed(move || colors.with(|c| c.inks));
+        effect(move || {
+            let _ = inks.get();
+            let mut tokens = (*plain).clone();
+            colors.with_untracked(|c| c.tint(&mut tokens));
+            set_tokens(tokens);
+        });
         App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), choices: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 

@@ -115,7 +115,7 @@ fn draw(store: Store, scale: f32) -> Painter {
                 if y + 1.0 < drawn && !selected {
                     continue;
                 }
-                let colors = palette.line(selected, h.ignored);
+                let colors = palette.line(h, side, selected);
                 let own = h.range(side).len() as f32 * scale;
                 let full = (h.rows() as f32 * scale).max(2.0);
                 p = p.fill_color(rgb(colors.ghost)).fill_rect(x(side), y, bar, full);

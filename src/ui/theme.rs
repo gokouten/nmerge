@@ -1,6 +1,7 @@
 //! 颜色与尺寸。差异配色取自 WinMerge 默认配色方案的数值，界面底色取自 Windows
 //! 经典控件；每种颜色另有一个深色外观用的。
 
+use nmerge_core::{Hunk, Odd, Side};
 use nsh_core::prelude::*;
 
 /// 菜单栏、工具栏、状态栏的底色。
@@ -55,12 +56,17 @@ pub enum Shade {
     SelectedMoved,
     Word,
     SelectedWord,
+    /// 三路对比里，这一栏和另一栏相同，不同的是第三栏。放在最后，旧设置才读得对。
+    Same,
+    SelectedSame,
 }
 
 /// 差异的全部颜色，可以在选项里改。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Palette {
-    pub shades: [Swatch; 7],
+    pub shades: [Swatch; 9],
+    /// 补齐的空行画上斜纹。
+    pub hatch: bool,
     /// 颜色变了它就变，见 `pane::decorations`。
     pub version: u32,
 }
@@ -77,7 +83,10 @@ impl Default for Palette {
                 swatch(0xf8704e, 0xfcb5a3),
                 swatch(0xf1e2ad, 0xffaaaa),
                 swatch(0xffa0a0, 0xc88181),
+                swatch(0xfbfadf, 0xe9e9e9),
+                swatch(0xefb7b4, 0xf0c0c0),
             ],
+            hatch: false,
             version: 0,
         }
     }
@@ -91,12 +100,15 @@ impl std::ops::Index<Shade> for Palette {
 }
 
 impl Palette {
-    /// 整行用的颜色。
-    pub fn line(&self, selected: bool, ignored: bool) -> Swatch {
-        self[match (selected, ignored) {
-            (_, true) => Shade::Ignored,
-            (true, _) => Shade::Selected,
-            _ => Shade::Difference,
+    /// `side` 一栏里这处差异整行用的颜色。
+    pub fn line(&self, hunk: &Hunk, side: Side, selected: bool) -> Swatch {
+        let same = matches!(hunk.odd, Odd::One(odd) if odd != side);
+        self[match (selected, same) {
+            _ if hunk.ignored => Shade::Ignored,
+            (true, true) => Shade::SelectedSame,
+            (true, false) => Shade::Selected,
+            (false, true) => Shade::Same,
+            (false, false) => Shade::Difference,
         }]
     }
 

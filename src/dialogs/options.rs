@@ -20,7 +20,7 @@ use crate::{
     table::TableSettings,
     ui::{
         form::{check, choice, close, field, group, label, list, open_dialog, push},
-        colors::{ColorMode, Colors, MODES, built_in},
+        colors::{ColorMode, Colors, INKS, MODES, built_in, plain_inks},
         theme::{self, Shade, Swatch},
     },
 };
@@ -39,6 +39,7 @@ enum Page {
     Merge,
     Schemes,
     Colors,
+    Inks,
     System,
     Explorer,
     Codepage,
@@ -46,7 +47,7 @@ enum Page {
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 15] = [
+const PAGES: [(Page, &str, f32); 16] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
@@ -58,6 +59,7 @@ const PAGES: [(Page, &str, f32); 15] = [
     (Page::Merge, "比较/合并", 14.0),
     (Page::Schemes, "颜色", 0.0),
     (Page::Colors, "差异", 14.0),
+    (Page::Inks, "语法", 14.0),
     (Page::System, "系统", 0.0),
     (Page::Explorer, "资源管理器", 0.0),
     (Page::Codepage, "代码页", 0.0),
@@ -282,6 +284,7 @@ pub fn options(app: App) {
                     Page::Merge => merge(draft),
                     Page::Schemes => schemes(draft),
                     Page::Colors => colors(draft),
+                    Page::Inks => inks(draft),
                     Page::System => system(draft),
                     Page::Explorer => explorer_menu(draft),
                     Page::Codepage => codepage(draft),
@@ -430,6 +433,8 @@ fn colors(d: Draft) -> Vec<AnyElement> {
         (Shade::Ignored, "忽略的差异", 69.0),
         (Shade::Moved, "移动的行", 89.0),
         (Shade::SelectedMoved, "选中的移动行", 109.0),
+        (Shade::Same, "与另一栏相同（三路）", 129.0),
+        (Shade::SelectedSame, "选中的与另一栏相同", 149.0),
         (Shade::Word, "单词差异", 169.0),
         (Shade::SelectedWord, "选中的单词差异", 189.0),
     ];
@@ -462,10 +467,41 @@ fn colors(d: Draft) -> Vec<AnyElement> {
         );
     }
     all.push(
+        check((4.0, 214.0, 300.0, 10.0), "补齐的空行画上斜纹", move || d.colors.with(|c| c.hatch), move |on| d.colors.update(|c| c.hatch = on))
+            .into_element(),
+    );
+    all.push(
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
             let dark = untracked(|| is_dark(d));
             d.colors.update(|c| *c.scheme_mut(dark) = built_in(dark).swap_remove(0));
         }).into_element(),
+    );
+    all
+}
+
+/// 语法高亮的颜色。
+fn inks(d: Draft) -> Vec<AnyElement> {
+    let get = move |i: usize| d.colors.with(|c| c.inks[usize::from(is_dark(d))][i]);
+    let paint = move |i: usize, color: u32| {
+        let dark = untracked(|| is_dark(d));
+        d.colors.update(|c| c.inks[usize::from(dark)][i].color = color);
+    };
+    let thicken = move |i: usize, bold: bool| d.colors.update(|c| c.inks.iter_mut().for_each(|inks| inks[i].bold = bold));
+    let mut all = vec![label((115.0, 15.0, 45.0, 10.0), "文字").into_element()];
+    for (i, (_, title, ..)) in INKS.iter().enumerate() {
+        let y = 29.0 + 20.0 * i as f32;
+        all.push(label((4.0, y, 116.0, 14.0), format!("{title}：")).into_element());
+        all.push(swatch((118.0, y, 17.0, 14.0), title, move || get(i).color, move |c| paint(i, c)).into_element());
+        all.push(check((150.0, y, 80.0, 14.0), "加粗", move || get(i).bold, move |on| thicken(i, on)).into_element());
+    }
+    all.push(label((4.0, 196.0, 310.0, 10.0), "浅色和深色外观各有一套颜色；加粗两种外观共用。").into_element());
+    all.push(
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            let dark = untracked(|| is_dark(d));
+            d.colors.update(|c| c.inks[usize::from(dark)] = plain_inks(dark));
+            (0..INKS.len()).for_each(|i| thicken(i, false));
+        })
+        .into_element(),
     );
     all
 }

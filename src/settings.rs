@@ -210,6 +210,9 @@ pub fn describe(shared: Shared) -> String {
         ("color_mode", name_in(&MODES, colors.mode).to_owned()),
         ("colors", colors.describe(false)),
         ("colors_dark", colors.describe(true)),
+        ("syntax_colors", colors.describe_inks(false)),
+        ("syntax_colors_dark", colors.describe_inks(true)),
+        ("hatch", colors.hatch.to_string()),
         ("color_schemes", colors.describe_saved()),
         ("backup_files", files.backup_files.to_string()),
         ("backup_folders", files.backup_folders.to_string()),
@@ -387,6 +390,9 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
         "color_mode" => c.mode = pick(&MODES, value, c.mode),
         "colors" => c.restore(false, value),
         "colors_dark" => c.restore(true, value),
+        "syntax_colors" => c.restore_inks(false, value),
+        "syntax_colors_dark" => c.restore_inks(true, value),
+        "hatch" => c.hatch = on,
         "color_schemes" => c.restore_saved(value),
         _ => {}
     });
