@@ -32,7 +32,7 @@ impl Trees {
     }
 
     fn run(&self, options: &FolderOptions) -> FolderComparison {
-        FolderComparison::run(self.roots(), options, &Progress::default()).unwrap()
+        FolderComparison::run(self.roots().into(), options, &Progress::default()).unwrap()
     }
 }
 
@@ -181,4 +181,81 @@ fn stopping_leaves_the_rest_aborted() {
     progress.stop.store(true, Ordering::Relaxed);
     c.update(&[0], &options, &progress);
     assert_eq!(c.items[0].status, Status::Aborted);
+}
+
+/// 三个文件夹：每个文件写成名字和左、中、右的内容，`None` 是没有。
+fn three(files: &[(&str, [Option<&str>; 3])]) -> (Trees, Vec<PathBuf>) {
+    let t = Trees::new(&[], &[]);
+    fs::create_dir_all(t.0.join("m")).unwrap();
+    let roots: Vec<PathBuf> = ["l", "r", "m"].iter().map(|n| t.0.join(n)).collect();
+    for (name, [left, middle, right]) in files {
+        for (root, text) in roots.iter().zip([left, right, middle]) {
+            let Some(text) = text else { continue };
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+    }
+    (t, roots)
+}
+
+#[test]
+fn three_folders_tell_which_side_is_the_odd_one() {
+    let (a, b, c) = (Some("a\n"), Some("b\n"), Some("c\n"));
+    let files = [
+        ("all.txt", [a, b, c]),
+        ("left.txt", [b, a, a]),
+        ("middle.txt", [a, b, a]),
+        ("no-left.txt", [None, a, a]),
+        ("no-middle.txt", [a, None, b]),
+        ("only.txt", [None, a, None]),
+        ("right.txt", [a, a, b]),
+        ("same.txt", [a, a, a]),
+    ];
+    let (_t, roots) = three(&files);
+    use Side::*;
+    let expected = [
+        (Status::Different, None),
+        (Status::Different, Some(Left)),
+        (Status::Different, Some(Middle)),
+        (Status::Missing(Left), Some(Left)),
+        (Status::Missing(Middle), None),
+        (Status::Only(Middle), None),
+        (Status::Different, Some(Right)),
+        (Status::Identical, None),
+    ];
+    for method in [Method::FullContents, Method::QuickContents, Method::BinaryContents] {
+        let options = FolderOptions { method, ..FolderOptions::default() };
+        let mut found = FolderComparison::run(roots.clone(), &options, &Progress::default()).unwrap();
+        let judged: Vec<_> = found.items.iter().map(|i| (i.status.clone(), i.details.odd)).collect();
+        assert_eq!(judged, expected, "{method:?}");
+        found.swap(Left, Middle);
+        assert_eq!((&found.items[1].status, found.items[1].details.odd), (&Status::Different, Some(Middle)));
+        assert_eq!(found.items[3].status, Status::Missing(Middle));
+        assert_eq!(found.items[5].status, Status::Only(Left));
+    }
+}
+
+#[test]
+fn a_folder_sums_up_which_side_differs() {
+    let (a, b) = (Some("a\n"), Some("b\n"));
+    let (_t, roots) = three(&[
+        ("one/x", [b, a, a]),
+        ("one/y", [b, a, a]),
+        ("one/z", [None, a, a]),
+        ("two/x", [b, a, a]),
+        ("two/y", [a, a, b]),
+        ("gone/x", [a, None, a]),
+        ("half/x", [a, None, a]),
+        ("half/y", [a, None, None]),
+    ]);
+    let found = FolderComparison::run(roots, &FolderOptions::default(), &Progress::default()).unwrap();
+    let of = |name: &str| {
+        let item = found.items.iter().find(|i| i.is_folder && i.name() == name).unwrap();
+        (item.status.clone(), item.details.odd)
+    };
+    assert_eq!(of("one"), (Status::Different, Some(Side::Left)));
+    assert_eq!(of("two"), (Status::Different, None));
+    assert_eq!(of("gone"), (Status::Missing(Side::Middle), Some(Side::Middle)));
+    assert_eq!(of("half"), (Status::Missing(Side::Middle), None));
 }

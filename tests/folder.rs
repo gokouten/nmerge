@@ -27,20 +27,23 @@ fn put(root: &Path, files: &[(&str, &str)]) {
 
 /// 在各自的临时目录里比较两个文件夹。
 fn open(name: &str, left: &[(&str, &str)], right: &[(&str, &str)]) -> Case {
+    start(name, &[("left", left), ("right", right)])
+}
+
+/// 每组是文件夹名和里面的文件，按画面从左到右。
+fn start(name: &str, folders: &[(&str, &[(&str, &str)])]) -> Case {
     let dir = std::env::temp_dir().join(format!("nmerge-folder-{}-{name}", std::process::id()));
-    let roots = ["left", "right"].map(|n| dir.join(n));
-    for (root, files) in roots.iter().zip([left, right]) {
-        fs::create_dir_all(root).unwrap();
-        put(root, files);
+    for (folder, files) in folders {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+        put(&dir.join(folder), files);
     }
-    let files = roots.iter().map(|p| p.display().to_string()).collect::<Vec<_>>();
+    let files = folders.iter().map(|(n, _)| dir.join(n).display().to_string()).collect::<Vec<_>>();
     let root = Root::new::<Workspace>(move || WorkspaceProps { files: files.clone().into() });
     let mut config = EngineConfig::new(root);
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
     let app = Headless::start(config).unwrap();
-    let [left, right] = roots;
-    let mut case = Case { app, left, right };
+    let mut case = Case { app, left: dir.join("left"), right: dir.join("right") };
     case.saying("用时");
     case
 }
@@ -223,7 +226,7 @@ fn swapping_sides_turns_the_result_around() {
     let mut t = open("swap", &[("a.txt", "1\n")], &[]);
     let place = format!("仅在左侧：{}", t.left.display());
     t.see(&place);
-    t.menu(&["视图(V)", "交换窗格(A)", "交换左右窗格"]);
+    t.menu(&["视图(V)", "交换窗格(A)", "交换组1与组2"]);
     let place = format!("仅在右侧：{}", t.left.display());
     t.see(&place);
 }
@@ -250,4 +253,36 @@ fn makes_a_patch_and_a_report() {
     t.app.wait_until("报告", Duration::from_secs(5), |_| report.exists()).unwrap();
     let text = fs::read_to_string(&report).unwrap();
     assert!(text.lines().any(|l| l.starts_with("a.txt,")) && text.contains("same.txt"), "{text}");
+}
+
+#[test]
+fn three_folders_show_the_odd_one_and_open_in_three_panes() {
+    let mut t = start("three", &[
+        ("left", &[("a.txt", "1\nleft\n"), ("b.txt", "b\n"), ("same.txt", "s\n")]),
+        ("middle", &[("a.txt", "1\n2\n"), ("same.txt", "s\n")]),
+        ("right", &[("a.txt", "1\n2\n"), ("b.txt", "b\n"), ("same.txt", "s\n")]),
+    ]);
+    t.see("文本内容不一致（中间与右侧一致）");
+    t.see("中间日期");
+    let middle = t.left.with_file_name("middle");
+    t.see(&format!("中间没有：{}（左侧与右侧一致）", middle.display()));
+    t.menu(&["视图(V)", "比较结果统计(P)..."]);
+    t.see("中间没有：");
+    t.app.press("role:button[关闭]").unwrap();
+    // 只有左侧不同的不看了，再看回来。
+    t.menu(&["视图(V)", "三路比较", "包括只有左侧不同的条目"]);
+    t.gone("a.txt");
+    t.menu(&["视图(V)", "三路比较", "包括只有左侧不同的条目"]);
+    t.see("a.txt");
+    t.keys(&["alt+down", "enter"]);
+    t.see("有 1 处差异");
+    t.see(&middle.join("a.txt").display().to_string());
+    t.keys(&["mod+w"]);
+    // 左边复制到右边后，变成只有中间不同。
+    t.keys(&["alt+right"]);
+    t.see("复制这 1 个条目？");
+    t.app.press("role:button[是]").unwrap();
+    t.see("文本内容不一致（左侧与右侧一致）");
+    assert_eq!(fs::read_to_string(t.right.join("a.txt")).unwrap(), "1\nleft\n");
+    assert_eq!(fs::read_to_string(middle.join("a.txt")).unwrap(), "1\n2\n");
 }

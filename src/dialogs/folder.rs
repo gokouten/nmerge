@@ -7,6 +7,7 @@ use nsh_core::prelude::*;
 use crate::{
     app::Shared,
     folder::{Folder, FolderSettings, columns},
+    store::side_name,
     ui::{
         form::{X, Y, check, close, field, group, icon, label, open_dialog, push, words},
         icons::{Icon, Mark},
@@ -49,10 +50,10 @@ pub fn confirm_transfer(what: Transfer, go: impl Fn(bool) + Clone + 'static) {
     });
 }
 
-/// 选择显示哪些列，以及先后。
-pub fn columns(shared: Shared) {
+/// 选择显示哪些列，以及先后。比较两个和三个文件夹时各有一套。
+pub fn columns(shared: Shared, three: bool) {
     open_dialog("columns", "选择显示的列", (331.0, 163.0), move || {
-        let order = signal(shared.folder.with_untracked(|s| s.columns.clone()));
+        let order = signal(shared.folder.with_untracked(|s| s.columns(three).clone()));
         let chosen = signal(0_usize);
         let shift = move |up: bool| {
             let at = chosen.get_untracked();
@@ -70,7 +71,7 @@ pub fn columns(shared: Shared) {
             if columns.iter().all(|(_, on)| !on) {
                 columns[0].1 = true;
             }
-            shared.folder.update(|s| s.columns = columns);
+            shared.folder.update(|s| s.columns[usize::from(three)] = columns);
             close();
         };
         let line = move |item: ReadSignal<(&'static str, bool)>, index: ReadSignal<usize>| {
@@ -129,7 +130,7 @@ pub fn columns(shared: Shared) {
             .child(
                 view().absolute().left(px(175.0 * X)).top(px(80.0 * Y)).w(px(145.0 * X)).h(px(50.0 * Y)).child(words(about)),
             )
-            .child(push((7.0, 143.0, 74.0, 14.0), "默认", false, move || order.set(columns::default_order())))
+            .child(push((7.0, 143.0, 74.0, 14.0), "默认", false, move || order.set(columns::default_order(three))))
             .child(push((221.0, 143.0, 50.0, 14.0), "确定", true, apply))
             .child(push((275.0, 143.0, 50.0, 14.0), "取消", false, close))
     });
@@ -200,7 +201,10 @@ pub fn statistics(folder: Folder) {
         let folders = result.items.iter().filter(|i| i.is_folder).count();
         [folders, result.items.len() - folders].map(|n| SharedString::from(n.to_string()))
     };
-    open_dialog("statistics", "比较结果统计", (257.0, 174.0), move || {
+    let three = folder.three;
+    // 三个文件夹时“仅在单侧”一组多四行，下面的都往下挪。
+    let (height, extra) = if three { (224.0, 50.0) } else { (174.0, 0.0) };
+    open_dialog("statistics", "比较结果统计", (257.0, height), move || {
         let line = |y: f32, folders: bool, mark: Mark, n: SharedString| {
             let x = if folders { 72.0 } else { 131.0 };
             [
@@ -208,8 +212,28 @@ pub fn statistics(folder: Folder) {
                 label((x + 15.0, y + 1.0, 38.0, 10.0), n).into_element(),
             ]
         };
-        let (left, right) = (Status::Only(Side::Left), Status::Only(Side::Right));
+        let mut alone: Vec<(Status, Mark, String)> = Vec::new();
+        for &side in folder.sides() {
+            let mark = match side {
+                Side::Left => Mark::Left,
+                Side::Middle => Mark::Middle,
+                Side::Right => Mark::Right,
+            };
+            alone.push((Status::Only(side), mark, format!("{}：", side_name(side))));
+        }
+        if three {
+            let missing = |&side: &Side| (Status::Missing(side), Mark::Missing(side), format!("{}没有：", side_name(side)));
+            alone.extend(folder.sides().iter().map(missing));
+        }
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for (i, (status, mark, name)) in alone.into_iter().enumerate() {
+            let y = 64.0 + 13.0 * i as f32;
+            rows.push(label((11.0, y + 2.0, 56.0, 10.0), name).into_element());
+            rows.extend(line(y, true, mark, count(&status, true, None)));
+            rows.extend(line(y, false, mark, count(&status, false, None)));
+        }
         let [folders, files] = totals.clone();
+        let same = 104.0 + extra;
         view()
             .flex_1()
             .children([
@@ -217,26 +241,21 @@ pub fn statistics(folder: Folder) {
                 label((131.0, 7.0, 39.0, 10.0), "文件：").into_element(),
                 group((7.0, 15.0, 186.0, 40.0), "不同").into_element(),
                 label((10.0, 40.0, 56.0, 10.0), "二进制：").into_element(),
-                group((7.0, 55.0, 186.0, 40.0), "仅在单侧").into_element(),
-                label((11.0, 66.0, 56.0, 10.0), "左侧：").into_element(),
-                label((11.0, 79.0, 56.0, 10.0), "右侧：").into_element(),
-                group((7.0, 95.0, 186.0, 40.0), "完全相同").into_element(),
-                label((10.0, 119.0, 56.0, 10.0), "二进制：").into_element(),
-                label((13.0, 148.0, 56.0, 10.0), "总计：").into_element(),
-                label((87.0, 147.0, 38.0, 10.0), folders).into_element(),
-                label((146.0, 147.0, 38.0, 10.0), files).into_element(),
-                push((200.0, 146.0, 50.0, 14.0), "关闭", true, close).into_element(),
+                group((7.0, 55.0, 186.0, 40.0 + extra), "仅在单侧").into_element(),
+                group((7.0, 95.0 + extra, 186.0, 40.0), "完全相同").into_element(),
+                label((10.0, 119.0 + extra, 56.0, 10.0), "二进制：").into_element(),
+                label((13.0, 148.0 + extra, 56.0, 10.0), "总计：").into_element(),
+                label((87.0, 147.0 + extra, 38.0, 10.0), folders).into_element(),
+                label((146.0, 147.0 + extra, 38.0, 10.0), files).into_element(),
+                push((200.0, 146.0 + extra, 50.0, 14.0), "关闭", true, close).into_element(),
             ])
             .children(line(24.0, true, Mark::Different, count(&Status::Different, true, None)))
             .children(line(24.0, false, Mark::Different, count(&Status::Different, false, Some(false))))
             .children(line(37.0, false, Mark::Different, count(&Status::Different, false, Some(true))))
-            .children(line(64.0, true, Mark::Left, count(&left, true, None)))
-            .children(line(64.0, false, Mark::Left, count(&left, false, None)))
-            .children(line(77.0, true, Mark::Right, count(&right, true, None)))
-            .children(line(77.0, false, Mark::Right, count(&right, false, None)))
-            .children(line(104.0, true, Mark::Same, count(&Status::Identical, true, None)))
-            .children(line(104.0, false, Mark::Same, count(&Status::Identical, false, Some(false))))
-            .children(line(117.0, false, Mark::Same, count(&Status::Identical, false, Some(true))))
+            .children(rows)
+            .children(line(same, true, Mark::Same, count(&Status::Identical, true, None)))
+            .children(line(same, false, Mark::Same, count(&Status::Identical, false, Some(false))))
+            .children(line(same + 13.0, false, Mark::Same, count(&Status::Identical, false, Some(true))))
     });
 }
 

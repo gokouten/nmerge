@@ -1,4 +1,4 @@
-//! 选择要比较的两个或三个文件，或两个文件夹。插件部分等对应功能做好再加。
+//! 选择要比较的两个或三个文件，或两个或三个文件夹。插件部分等对应功能做好再加。
 
 use std::path::{Path, PathBuf};
 
@@ -6,7 +6,6 @@ use nsh_core::prelude::*;
 
 use crate::{
     app::{App, Doc},
-    store::SIDES,
     ui::form::{check, close, field, group, label, open_dialog, push},
 };
 
@@ -32,8 +31,7 @@ fn verdict(paths: &[String; 3]) -> Result<&'static str, &'static str> {
     }
     match folders {
         0 => Ok("文件已选好"),
-        2 if paths.len() == 2 => Ok("文件夹已选好"),
-        3 => Err("还不能比较三个文件夹"),
+        n if n == paths.len() => Ok("文件夹已选好"),
         _ => Err("文件和文件夹不能互相比较"),
     }
 }
@@ -51,7 +49,7 @@ pub fn open(app: App) {
             }
             Some(Doc::Folder(folder)) => {
                 let names = folder.root_names();
-                SIDES.iter().map(|s| (names[s.index()].clone(), folder.read_only[s.index()].get())).collect()
+                folder.sides().iter().map(|s| (names[s.index()].clone(), folder.read_only[s.index()].get())).collect()
             }
             None => Vec::new(),
         });

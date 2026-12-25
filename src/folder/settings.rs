@@ -21,8 +21,12 @@ pub enum Expand {
 pub enum Show {
     Identical,
     Different,
-    LeftOnly,
-    RightOnly,
+    /// 只有这一侧才有的。
+    Only(Side),
+    /// 三个文件夹对比：只有这一侧不同的。
+    Odd(Side),
+    /// 三个文件夹对比：只有这一侧没有的。
+    Missing(Side),
     Skipped,
     Binaries,
     /// 手工隐藏的条目。
@@ -44,8 +48,10 @@ pub struct FolderSettings {
     pub filter: String,
     pub identical: bool,
     pub different: bool,
-    pub left_only: bool,
-    pub right_only: bool,
+    /// 每侧一个的开关，按 [`Side::index`] 排。
+    pub only: [bool; 3],
+    pub odd: [bool; 3],
+    pub missing: [bool; 3],
     pub skipped: bool,
     pub binaries: bool,
     pub hidden: bool,
@@ -55,8 +61,8 @@ pub struct FolderSettings {
     pub recycle: bool,
     pub confirm_copy: bool,
     pub confirm_move: bool,
-    /// 全部列的次序和是否显示。
-    pub columns: Vec<(&'static str, bool)>,
+    /// 全部列的次序和是否显示：两个文件夹的，和三个文件夹的。
+    pub columns: [Vec<(&'static str, bool)>; 2],
     /// 用户拖过的列宽。
     pub widths: BTreeMap<&'static str, f32>,
     /// 按哪一列排序、是否升序；`None` 是文件夹在前、按名字。
@@ -76,8 +82,9 @@ impl Default for FolderSettings {
             filter: "*.*".to_owned(),
             identical: true,
             different: true,
-            left_only: true,
-            right_only: true,
+            only: [true; 3],
+            odd: [true; 3],
+            missing: [true; 3],
             skipped: false,
             binaries: true,
             hidden: false,
@@ -86,7 +93,7 @@ impl Default for FolderSettings {
             recycle: true,
             confirm_copy: true,
             confirm_move: true,
-            columns: columns::default_order(),
+            columns: [false, true].map(columns::default_order),
             widths: BTreeMap::new(),
             sort: None,
         }
@@ -115,14 +122,25 @@ impl FolderSettings {
         match what {
             Show::Identical => &mut self.identical,
             Show::Different => &mut self.different,
-            Show::LeftOnly => &mut self.left_only,
-            Show::RightOnly => &mut self.right_only,
+            Show::Only(side) => &mut self.only[side.index()],
+            Show::Odd(side) => &mut self.odd[side.index()],
+            Show::Missing(side) => &mut self.missing[side.index()],
             Show::Skipped => &mut self.skipped,
             Show::Binaries => &mut self.binaries,
             Show::Hidden => &mut self.hidden,
             Show::EmptyFolders => &mut self.empty_folders,
             Show::Tree => &mut self.tree,
         }
+    }
+
+    /// 两个或三个文件夹对比时的列。
+    pub fn columns(&self, three: bool) -> &Vec<(&'static str, bool)> {
+        &self.columns[usize::from(three)]
+    }
+
+    /// 现在显示的列，按次序。
+    pub fn shown_columns(&self, three: bool) -> Vec<&'static columns::Column> {
+        self.columns(three).iter().filter(|(_, on)| *on).filter_map(|(key, _)| columns::find(key)).collect()
     }
 
     pub fn method_name(&self) -> &'static str {
@@ -150,10 +168,11 @@ impl FolderSettings {
         }
         match item.status {
             Status::Identical => self.identical,
-            Status::Only(Side::Left) => self.left_only,
-            Status::Only(_) => self.right_only,
+            Status::Only(side) => self.only[side.index()],
+            Status::Missing(side) => self.missing[side.index()],
             // 不包含子目录时，两侧都有的文件夹没有比较，但还要能点进去。
             Status::Skipped => self.skipped || item.is_folder && !self.include_subfolders,
+            Status::Different if !item.details.odd.is_none_or(|side| self.odd[side.index()]) => false,
             Status::Different | Status::Failed(_) | Status::Aborted | Status::Pending => self.different,
         }
     }
@@ -162,7 +181,12 @@ impl FolderSettings {
     pub fn describe(&self) -> Vec<(&'static str, String)> {
         let method = METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| m.1);
         let expand = EXPANDS.iter().find(|e| e.0 == self.expand).map_or("", |e| e.1);
-        let columns: Vec<String> = self.columns.iter().map(|(k, on)| format!("{}{k}", if *on { "+" } else { "-" })).collect();
+        let columns = self.columns.each_ref().map(|c| {
+            let all: Vec<String> = c.iter().map(|(k, on)| format!("{}{k}", if *on { "+" } else { "-" })).collect();
+            all.join(",")
+        });
+        let [columns, columns3] = columns;
+        let sides = |on: &[bool; 3]| on.map(|on| if on { "1" } else { "0" }).concat();
         let widths: Vec<String> = self.widths.iter().map(|(k, w)| format!("{k}:{w}")).collect();
         let sort = self.sort.map_or(String::new(), |(k, up)| format!("{}{k}", if up { "+" } else { "-" }));
         vec![
@@ -176,8 +200,9 @@ impl FolderSettings {
             ("folder_filter", self.filter.clone()),
             ("folder_show_identical", self.identical.to_string()),
             ("folder_show_different", self.different.to_string()),
-            ("folder_show_left", self.left_only.to_string()),
-            ("folder_show_right", self.right_only.to_string()),
+            ("folder_show_only", sides(&self.only)),
+            ("folder_show_odd", sides(&self.odd)),
+            ("folder_show_missing", sides(&self.missing)),
             ("folder_show_skipped", self.skipped.to_string()),
             ("folder_show_binaries", self.binaries.to_string()),
             ("folder_show_empty", self.empty_folders.to_string()),
@@ -185,7 +210,8 @@ impl FolderSettings {
             ("folder_recycle", self.recycle.to_string()),
             ("folder_confirm_copy", self.confirm_copy.to_string()),
             ("folder_confirm_move", self.confirm_move.to_string()),
-            ("folder_columns", columns.join(",")),
+            ("folder_columns", columns),
+            ("folder_columns3", columns3),
             ("folder_widths", widths.join(",")),
             ("folder_sort", sort),
         ]
@@ -194,6 +220,10 @@ impl FolderSettings {
     /// 读回一项。认不出的名字和值跳过。
     pub fn restore(&mut self, name: &str, value: &str) {
         let on = value == "true";
+        let sides = |now: [bool; 3]| {
+            let read: Vec<bool> = value.chars().map(|c| c == '1').collect();
+            read.try_into().unwrap_or(now)
+        };
         match name {
             "folder_method" => self.method = METHODS.iter().find(|m| m.1 == value).map_or(self.method, |m| m.0),
             "folder_small_time" => self.ignore_small_time_difference = on,
@@ -205,8 +235,9 @@ impl FolderSettings {
             "folder_filter" => self.filter = value.to_owned(),
             "folder_show_identical" => self.identical = on,
             "folder_show_different" => self.different = on,
-            "folder_show_left" => self.left_only = on,
-            "folder_show_right" => self.right_only = on,
+            "folder_show_only" => self.only = sides(self.only),
+            "folder_show_odd" => self.odd = sides(self.odd),
+            "folder_show_missing" => self.missing = sides(self.missing),
             "folder_show_skipped" => self.skipped = on,
             "folder_show_binaries" => self.binaries = on,
             "folder_show_empty" => self.empty_folders = on,
@@ -214,16 +245,20 @@ impl FolderSettings {
             "folder_recycle" => self.recycle = on,
             "folder_confirm_copy" => self.confirm_copy = on,
             "folder_confirm_move" => self.confirm_move = on,
-            "folder_columns" => {
-                let signed = |w: &str| Some((columns::find(w.get(1..)?)?.key, w.starts_with('+')));
+            "folder_columns" | "folder_columns3" => {
+                let three = name == "folder_columns3";
+                let signed = |w: &str| {
+                    let column = columns::find(w.get(1..)?).filter(|c| three || !c.is_middle())?;
+                    Some((column.key, w.starts_with('+')))
+                };
                 let mut order: Vec<_> = value.split(',').filter_map(signed).collect();
                 // 新版本加的列排在最后。
-                for (key, _) in columns::default_order() {
+                for (key, _) in columns::default_order(three) {
                     if !order.iter().any(|(k, _)| *k == key) {
                         order.push((key, false));
                     }
                 }
-                self.columns = order;
+                self.columns[usize::from(three)] = order;
             }
             "folder_widths" => {
                 let one = |w: &str| {

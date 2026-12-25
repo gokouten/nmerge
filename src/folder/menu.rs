@@ -7,21 +7,24 @@ use super::{Expand, Folder, FolderCommand as F, Show, actions::Target};
 use crate::{
     command::Command::{self, *},
     menu::{Row::{self, Line, More, Recent, Run, Todo}, items, todo, window},
+    store::side_name,
     ui::tool_button::ToolSize,
 };
 
 const L: Side = Side::Left;
+const M: Side = Side::Middle;
 const R: Side = Side::Right;
 
 fn own(label: &'static str, command: F) -> Row {
     Run(label, Command::Folder(command))
 }
 
-pub fn menu_bar() -> Vec<Row> {
+/// `three` 时比较的是三个文件夹。
+pub fn menu_bar(three: bool) -> Vec<Row> {
     vec![
         More("文件(F)", file()),
         More("编辑(E)", vec![Run("全选(A)", SelectAll), Line, Run("选项(O)...", Options)]),
-        More("视图(V)", view()),
+        More("视图(V)", view(three)),
         More("合并(M)", merge()),
         More("工具(T)", vec![
             own("选择列(C)...", F::Columns),
@@ -39,13 +42,13 @@ fn file() -> Vec<Row> {
     let kinds = ["表格(T)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
     let mut new = vec![Run("文本(T)", New)];
     new.extend(todo(&kinds));
-    let mut new3 = todo(&["文本(T)"]);
+    let mut new3 = vec![Run("文本(T)", New3)];
     new3.extend(todo(&kinds));
     vec![
         More("新建(N)", new),
         More("新建三路比较", new3),
         Run("打开(O)...", Open),
-        Todo("打开带冲突的文件(T)..."),
+        Run("打开带冲突的文件(T)...", OpenConflict),
         Run("打开剪贴板(L)", OpenClipboard),
         Line,
         Todo("打开工程(J)..."),
@@ -53,7 +56,7 @@ fn file() -> Vec<Row> {
         Line,
         More("只读(R)", vec![
             Run("左侧只读(E)", ReadOnly(L)),
-            Todo("中间只读(I)"),
+            Run("中间只读(I)", ReadOnly(M)),
             Run("右侧只读(G)", ReadOnly(R)),
         ]),
         Line,
@@ -65,24 +68,24 @@ fn file() -> Vec<Row> {
     ]
 }
 
-fn view() -> Vec<Row> {
-    let compare3 = [
-        "显示左侧和中间不同项",
-        "显示左侧和右侧不同项",
-        "显示中间和右侧不同项",
-        "包括只缺左侧的条目",
-        "包括只缺中间的条目",
-        "包括只缺右侧的条目",
+fn view(three: bool) -> Vec<Row> {
+    let compare3 = vec![
+        own("包括只有左侧不同的条目", F::Show(Show::Odd(L))),
+        own("包括只有中间不同的条目", F::Show(Show::Odd(M))),
+        own("包括只有右侧不同的条目", F::Show(Show::Odd(R))),
+        own("包括只缺左侧的条目", F::Show(Show::Missing(L))),
+        own("包括只缺中间的条目", F::Show(Show::Missing(M))),
+        own("包括只缺右侧的条目", F::Show(Show::Missing(R))),
     ];
     vec![
         own("包括相同的条目(I)", F::Show(Show::Identical)),
         own("包括不同的条目(D)", F::Show(Show::Different)),
-        own("显示仅左侧的项(L)", F::Show(Show::LeftOnly)),
-        Todo("显示仅中间的项"),
-        own("显示仅右侧的项(R)", F::Show(Show::RightOnly)),
+        own("显示仅左侧的项(L)", F::Show(Show::Only(L))),
+        own("显示仅中间的项", F::Show(Show::Only(M))),
+        own("显示仅右侧的项(R)", F::Show(Show::Only(R))),
         own("包括跳过的条目(K)", F::Show(Show::Skipped)),
         own("包括二进制文件(N)", F::Show(Show::Binaries)),
-        More("三路比较", todo(&compare3)),
+        More("三路比较", compare3),
         own("包括隐藏的条目(H)", F::Show(Show::Hidden)),
         Line,
         own("树状模式(E)", F::Show(Show::Tree)),
@@ -98,9 +101,9 @@ fn view() -> Vec<Row> {
         Run("使用默认字体", DefaultFont),
         Line,
         More("交换窗格(A)", vec![
-            Run("交换左右窗格", SwapPanes(L, R)),
-            Todo("交换组2与组3"),
-            Todo("交换组1与组3"),
+            Run("交换组1与组2", SwapPanes(L, if three { M } else { R })),
+            Run("交换组2与组3", SwapPanes(M, R)),
+            if three { Run("交换组1与组3", SwapPanes(L, R)) } else { Todo("交换组1与组3") },
         ]),
         Line,
         Run("标签栏(B)", TabBar),
@@ -137,7 +140,7 @@ fn merge() -> Vec<Row> {
         Run("复制到右侧(R)", CopyFrom(L)),
         Run("复制到左侧(E)", CopyFrom(R)),
         Line,
-        own("删除(D)", F::DeleteBoth),
+        own("删除(D)", F::DeleteAll),
     ]
 }
 
@@ -152,15 +155,27 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         let label = format!("{label} ({n} / {})", counts.selected);
         MenuItem::new(label).disabled(!command.enabled(folder.app)).on_select(move || command.run(folder.app))
     };
-    let [left, right] = counts.exists;
+    let sides = folder.sides();
+    let key = |side: Side| match side {
+        Side::Left => "左侧(L)",
+        Side::Middle => "中间(M)",
+        Side::Right => "右侧(R)",
+    };
+    let every = if folder.three { "全部(A)" } else { "两侧(B)" };
+    // 从每一侧到别的各侧，再到另选的文件夹，一侧一组。
     let transfer = |title: &str, make: fn(Side, Target) -> F| {
-        MenuItem::submenu(title, vec![
-            numbered("左侧到右侧(R)", counts.copies[0], make(L, Target::OtherSide)),
-            numbered("右侧到左侧(L)", counts.copies[1], make(R, Target::OtherSide)),
-            MenuItem::separator(),
-            numbered("左侧到(E)...", left, make(L, Target::Elsewhere)),
-            numbered("右侧到(I)...", right, make(R, Target::Elsewhere)),
-        ])
+        let mut menu = Vec::new();
+        for &from in sides {
+            for &to in sides.iter().filter(|to| **to != from) {
+                let label = format!("{}到{}", side_name(from), side_name(to));
+                menu.push(numbered(&label, counts.copies(from, to), make(from, Target::Side(to))));
+            }
+        }
+        menu.push(MenuItem::separator());
+        for &from in sides {
+            menu.push(numbered(&format!("{}到...", side_name(from)), counts.exists[from.index()], make(from, Target::Elsewhere)));
+        }
+        MenuItem::submenu(title, menu)
     };
     let rows = |rows: Vec<Row>| items(rows, folder.app);
     let outside = |side: Side| {
@@ -172,8 +187,10 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         ]
     };
     let kinds = ["文本(T)", "表格(A)", "二进制(B)", "图像(I)", "网页(W)"];
-    let deletable = |side: usize, n: usize| if writable[side] { n } else { 0 };
-    let both = counts.selected.min(deletable(0, left).max(deletable(1, right)));
+    let deletable = |side: Side| if writable[side.index()] { counts.exists[side.index()] } else { 0 };
+    let both = counts.selected.min(sides.iter().map(|s| deletable(*s)).max().unwrap_or(0));
+    let mut delete: Vec<MenuItem> = sides.iter().map(|&s| numbered(key(s), deletable(s), F::Delete(s))).collect();
+    delete.push(numbered(every, both, F::DeleteAll));
     let mut menu = rows(vec![
         own("比较(C)", F::Open),
         Todo("和改名或移动后的条目比较"),
@@ -184,25 +201,30 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     ]);
     menu.push(transfer("复制(Y)", F::Copy));
     menu.push(transfer("移动(M)", F::Move));
-    menu.push(MenuItem::submenu("删除(D)", vec![
-        numbered("左侧(L)", deletable(0, left), F::Delete(L)),
-        numbered("右侧(R)", deletable(1, right), F::Delete(R)),
-        numbered("两侧(B)", both, F::DeleteBoth),
-    ]));
+    menu.push(MenuItem::submenu("删除(D)", delete));
+    let mut paths: Vec<Row> = sides.iter().map(|&s| own(key(s), F::CopyPaths(s))).collect();
+    paths.push(own(every, F::CopyAllPaths));
+    let mut items: Vec<&str> = sides.iter().map(|&s| key(s)).collect();
+    items.push(every);
+    let open = |&side: &Side| {
+        let title = match side {
+            Side::Left => "打开左侧(L)",
+            Side::Middle => "打开中间",
+            Side::Right => "打开右侧(R)",
+        };
+        More(title, outside(side))
+    };
     menu.extend(rows(vec![
         own("改名(N)", F::Rename),
         own("隐藏条目(H)", F::Hide),
         Line,
-        More("打开左侧(L)", outside(L)),
-        More("打开右侧(R)", outside(R)),
+    ]));
+    menu.extend(rows(sides.iter().map(open).collect()));
+    menu.extend(rows(vec![
         Line,
-        More("复制路径(P)", vec![
-            own("左侧(L)", F::CopyPaths(L)),
-            own("右侧(R)", F::CopyPaths(R)),
-            own("两侧(B)", F::CopyBothPaths),
-        ]),
+        More("复制路径(P)", paths),
         own("复制文件名(F)", F::CopyNames),
-        More("复制条目", todo(&["左侧(L)", "右侧(R)", "两侧(B)"])),
+        More("复制条目", todo(&items)),
         own("复制整行的各列", F::CopyColumns),
         Line,
         More("Zip(Z)", todo(&["左侧(L)...", "右侧(R)...", "两侧(B)...", "仅差异(D)..."])),

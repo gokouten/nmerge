@@ -5,6 +5,8 @@ use std::{cmp::Ordering, time::SystemTime};
 use chrono::{DateTime, Local};
 use nmerge_core::{Info, Item, Side, Status};
 
+use crate::store::side_name;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Name,
@@ -41,44 +43,60 @@ pub struct Column {
     pub kind: Kind,
 }
 
+impl Column {
+    /// 只在比较三个文件夹时才有。
+    pub fn is_middle(&self) -> bool {
+        self.key.starts_with("middle_")
+    }
+}
+
 const fn column(key: &'static str, title: &'static str, about: &'static str, width: f32, kind: Kind) -> Column {
     let right = matches!(kind, Kind::Size(_) | Kind::ShortSize(_) | Kind::Differences | Kind::Ignored);
     let shown = matches!(kind, Kind::Name | Kind::Folder | Kind::Result | Kind::Modified(_) | Kind::Extension);
     Column { key, title, about, width, right, shown, kind }
 }
 
-use Side::{Left as L, Right as R};
+use Side::{Left as L, Middle as M, Right as R};
 
-pub static COLUMNS: [Column; 30] = [
+pub static COLUMNS: [Column; 39] = [
     column("name", "文件名称", "条目的名称。", 220.0, Kind::Name),
     column("folder", "文件夹", "条目在哪个子文件夹里。", 140.0, Kind::Folder),
     column("result", "比较结果", "比较结果，写成一句话。", 210.0, Kind::Result),
     column("left_date", "左侧日期", "左边上次改动的时间。", 150.0, Kind::Modified(L)),
+    column("middle_date", "中间日期", "中间上次改动的时间。", 150.0, Kind::Modified(M)),
     column("right_date", "右侧日期", "右边上次改动的时间。", 150.0, Kind::Modified(R)),
     column("left_created", "左侧创建时间", "左边是何时创建的。", 150.0, Kind::Created(L)),
+    column("middle_created", "中间创建时间", "中间是何时创建的。", 150.0, Kind::Created(M)),
     column("right_created", "右侧创建时间", "右边是何时创建的。", 150.0, Kind::Created(R)),
     column("extension", "扩展名", "名称里最后一个点后面的部分。", 80.0, Kind::Extension),
     column("left_size", "左侧大小", "左边文件有多少字节。", 90.0, Kind::Size(L)),
+    column("middle_size", "中间大小", "中间文件有多少字节。", 90.0, Kind::Size(M)),
     column("right_size", "右侧大小", "右边文件有多少字节。", 90.0, Kind::Size(R)),
     column("left_short_size", "左侧大小 (短)", "左边文件的大小，换算成 KB、MB。", 90.0, Kind::ShortSize(L)),
+    column("middle_short_size", "中间大小 (短)", "中间文件的大小，换算成 KB、MB。", 90.0, Kind::ShortSize(M)),
     column("right_short_size", "右侧大小 (短)", "右边文件的大小，换算成 KB、MB。", 90.0, Kind::ShortSize(R)),
     column("newer", "较新的文件", "哪一边改动得更晚。", 100.0, Kind::Newer),
     column("left_version", "左侧文件版本", "左边文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
+    column("middle_version", "中间文件版本", "中间文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
     column("right_version", "右侧文件版本", "右边文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
     column("short_result", "简短结果", "比较结果，只写一两个词。", 90.0, Kind::ShortResult),
     column("binary", "二进制", "二进制文件标一个 *。", 60.0, Kind::Binary),
     column("left_attributes", "左侧属性", "左边的文件属性。", 80.0, Kind::Attributes(L)),
+    column("middle_attributes", "中间属性", "中间的文件属性。", 80.0, Kind::Attributes(M)),
     column("right_attributes", "右侧属性", "右边的文件属性。", 80.0, Kind::Attributes(R)),
     column("left_encoding", "左侧文件编码", "左边文件的编码。", 110.0, Kind::Encoding(L)),
+    column("middle_encoding", "中间文件编码", "中间文件的编码。", 110.0, Kind::Encoding(M)),
     column("right_encoding", "右侧文件编码", "右边文件的编码。", 110.0, Kind::Encoding(R)),
     column("differences", "差异", "有几处差异，被忽略的不算在内。", 60.0, Kind::Differences),
     column("ignored", "忽略的差异", "有几处差异因为选项设置而不计，也不能合并。", 80.0, Kind::Ignored),
     column("left_eol", "左侧换行符", "左边文件用哪种换行符。", 90.0, Kind::Eol(L)),
+    column("middle_eol", "中间换行符", "中间文件用哪种换行符。", 90.0, Kind::Eol(M)),
     column("right_eol", "右侧换行符", "右边文件用哪种换行符。", 90.0, Kind::Eol(R)),
     column("unpacker", "解包插件", "所用的解包插件。", 100.0, Kind::Blank),
     column("prediffer", "预比较插件", "所用的比较前处理插件。", 100.0, Kind::Blank),
     column("aligner", "对齐器", "所用的对齐插件。", 100.0, Kind::Blank),
     column("left_name", "左侧文件名", "左边的名称。", 160.0, Kind::SideName(L)),
+    column("middle_name", "中间文件名", "中间的名称。", 160.0, Kind::SideName(M)),
     column("right_name", "右侧文件名", "右边的名称。", 160.0, Kind::SideName(R)),
 ];
 
@@ -86,9 +104,9 @@ pub fn find(key: &str) -> Option<&'static Column> {
     COLUMNS.iter().find(|c| c.key == key)
 }
 
-/// 默认的列序，`true` 是显示的。
-pub fn default_order() -> Vec<(&'static str, bool)> {
-    COLUMNS.iter().map(|c| (c.key, c.shown)).collect()
+/// 两个或三个文件夹对比时默认的列序，`true` 是显示的。
+pub fn default_order(three: bool) -> Vec<(&'static str, bool)> {
+    COLUMNS.iter().filter(|c| three || !c.is_middle()).map(|c| (c.key, c.shown)).collect()
 }
 
 pub fn date(time: Option<SystemTime>) -> String {
@@ -122,31 +140,38 @@ fn short(bytes: u64) -> String {
     format!("{size:.1} {}", UNITS[unit])
 }
 
-/// 长格式的比较结果。`roots` 是两侧的根文件夹。
-pub fn result(item: &Item, roots: &[String; 2]) -> String {
-    match &item.status {
+/// 长格式的比较结果。`roots` 是各侧的根文件夹，按 [`Side::index`] 排。
+pub fn result(item: &Item, roots: &[String]) -> String {
+    let place = |side: Side| match item.folder() {
+        "" => roots[side.index()].clone(),
+        folder => format!("{}{}{folder}", roots[side.index()], std::path::MAIN_SEPARATOR),
+    };
+    // 三个里有两个一样时说明是哪两个。
+    let rest = match item.details.odd {
+        Some(Side::Left) => "（中间与右侧一致）",
+        Some(Side::Middle) => "（左侧与右侧一致）",
+        Some(Side::Right) => "（左侧与中间一致）",
+        None => "",
+    };
+    let text = match &item.status {
         Status::Pending => String::new(),
         Status::Identical if item.is_folder => "完全相同".to_owned(),
         Status::Identical if item.details.binary => "二进制内容一致".to_owned(),
         // 只看了日期、大小时，不知道是不是文本。
-        Status::Identical if item.details.eols == [None, None] && item.details.encodings == [None, None] => "完全相同".to_owned(),
+        Status::Identical if item.details.eols == [const { None }; 3] && item.details.encodings == [const { None }; 3] => "完全相同".to_owned(),
         Status::Identical => "文本内容一致".to_owned(),
         Status::Different if item.is_folder => "文件夹不同".to_owned(),
         Status::Different if item.details.binary => "二进制内容不一致".to_owned(),
-        Status::Different if item.details.encodings == [None, None] => "文件不同".to_owned(),
+        Status::Different if item.details.encodings == [const { None }; 3] => "文件不同".to_owned(),
         Status::Different => "文本内容不一致".to_owned(),
-        Status::Only(side) => {
-            let place = match item.folder() {
-                "" => roots[side.index()].clone(),
-                folder => format!("{}{}{folder}", roots[side.index()], std::path::MAIN_SEPARATOR),
-            };
-            format!("仅在{}：{place}", crate::store::side_name(*side))
-        }
+        Status::Only(side) => format!("仅在{}：{}", side_name(*side), place(*side)),
+        Status::Missing(side) => format!("{}没有：{}", side_name(*side), place(*side)),
         Status::Skipped if item.is_folder => "文件夹已跳过".to_owned(),
         Status::Skipped => "文件已跳过".to_owned(),
         Status::Aborted => "条目已取消".to_owned(),
         Status::Failed(why) => format!("没能比较：{why}"),
-    }
+    };
+    text + rest
 }
 
 fn short_result(status: &Status) -> &'static str {
@@ -155,7 +180,11 @@ fn short_result(status: &Status) -> &'static str {
         Status::Identical => "完全相同",
         Status::Different => "不同",
         Status::Only(Side::Left) => "只存在左侧",
-        Status::Only(_) => "只存在右侧",
+        Status::Only(Side::Middle) => "只存在中间",
+        Status::Only(Side::Right) => "只存在右侧",
+        Status::Missing(Side::Left) => "左侧没有",
+        Status::Missing(Side::Middle) => "中间没有",
+        Status::Missing(Side::Right) => "右侧没有",
         Status::Skipped => "已跳过",
         Status::Failed(_) => "错误",
     }
@@ -169,17 +198,17 @@ fn extension(item: &Item) -> &str {
 }
 
 fn newer(item: &Item) -> &'static str {
-    let [Some(left), Some(right)] = item.info.each_ref().map(|i| i.as_ref().and_then(|i| i.modified)) else { return "" };
-    match left.cmp(&right) {
-        _ if item.is_folder => "",
-        Ordering::Greater => "左侧",
-        Ordering::Less => "右侧",
-        Ordering::Equal => "",
+    let mut times: Vec<(SystemTime, Side)> =
+        Side::all(true).iter().filter_map(|&s| Some((item.info[s.index()].as_ref()?.modified?, s))).collect();
+    times.sort_by_key(|t| t.0);
+    match times[..] {
+        [.., (before, _), (last, side)] if !item.is_folder && before < last => side_name(side),
+        _ => "",
     }
 }
 
 /// 一格的文字。
-pub fn cell(kind: Kind, item: &Item, roots: &[String; 2]) -> String {
+pub fn cell(kind: Kind, item: &Item, roots: &[String]) -> String {
     let info = |side: Side| item.info[side.index()].as_ref();
     let on = |side: Side, f: &dyn Fn(&Info) -> String| info(side).map_or(String::new(), f);
     match kind {
@@ -208,7 +237,7 @@ pub fn cell(kind: Kind, item: &Item, roots: &[String; 2]) -> String {
 }
 
 /// 两个条目按一列比较。文字不分大小写，数字和日期按大小。
-pub fn compare(kind: Kind, a: &Item, b: &Item, roots: &[String; 2]) -> Ordering {
+pub fn compare(kind: Kind, a: &Item, b: &Item, roots: &[String]) -> Ordering {
     fn info(item: &Item, side: Side) -> Option<&Info> {
         item.info[side.index()].as_ref()
     }

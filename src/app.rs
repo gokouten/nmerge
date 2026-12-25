@@ -200,26 +200,22 @@ impl App {
         self.new_store(true)
     }
 
-    fn new_store(&self, three: bool) -> Store {
+    pub fn new_store(&self, three: bool) -> Store {
         let app = *self;
         self.add(move || Store::new(app, three), Doc::Text)
     }
 
-    /// 在新标签里对比两个文件或两个文件夹，或者三个文件（左、中、右）。
+    /// 在新标签里对比两个或三个（左、中、右）文件，或两个或三个文件夹。
     /// 每项是路径和是否只读。
     pub fn compare(&self, all: Vec<(PathBuf, bool)>) {
         let folders = all.iter().filter(|(p, _)| p.is_dir()).count();
-        if folders > 0 && (folders != all.len() || folders != 2) {
-            let why = if folders == all.len() { "还不能比较三个文件夹。" } else { "文件和文件夹不能互相比较。" };
-            return self.start(self.tell("无法比较", why.to_owned()));
-        }
-        match <[(PathBuf, bool); 2]>::try_from(all) {
-            Ok([l, r]) if folders == 2 => {
-                let app = *self;
-                self.add(move || Folder::new(app, [l.0, r.0], [l.1, r.1]), Doc::Folder);
-            }
-            Ok(pair) => self.compare_texts(self.new_text(), pair.into()),
-            Err(three) => self.compare_texts(self.new_three(), three),
+        if folders == 0 {
+            self.compare_texts(self.new_store(all.len() > 2), all);
+        } else if folders == all.len() {
+            let app = *self;
+            self.add(move || Folder::new(app, all), Doc::Folder);
+        } else {
+            self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned()));
         }
     }
 

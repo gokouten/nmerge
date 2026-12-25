@@ -170,7 +170,7 @@ const IN_FOLDER: &[(&str, Command)] = &[
 /// 键盘在列表里时才有的快捷键；在改名的输入框里要留给输入框。
 const IN_LIST: &[(&str, Command)] = &[
     ("enter", Folder(FolderCommand::Open)),
-    ("delete", Folder(FolderCommand::DeleteBoth)),
+    ("delete", Folder(FolderCommand::DeleteAll)),
     ("f2", Folder(FolderCommand::Rename)),
     ("backspace", Folder(FolderCommand::Up)),
     ("left", Folder(FolderCommand::Fold(false))),

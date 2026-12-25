@@ -15,7 +15,7 @@ use crate::{
     app::{App, Shot},
     command::ToFile,
     settings as saved,
-    store::{SIDES, Store},
+    store::{SIDES, Store, side_name},
 };
 
 mod actions;
@@ -33,7 +33,7 @@ pub use settings::{Expand, FolderSettings, Show};
 pub use view::folder_view;
 
 /// 认出同一个条目：重新比较后序号会变，这个不变。
-/// 左侧的相对路径，加上是不是文件夹（两侧可能一个是文件、一个是同名文件夹）。
+/// 左侧的相对路径，加上是不是文件夹（各侧可能一个是文件、一个是同名文件夹）。
 pub type Key = (String, bool);
 
 pub fn key(item: &Item) -> Key {
@@ -53,8 +53,11 @@ pub struct Running {
 #[derive(Clone, Copy)]
 pub struct Folder {
     pub app: App,
-    pub roots: Signal<[PathBuf; 2]>,
-    pub read_only: [Signal<bool>; 2],
+    /// 比较三个文件夹。
+    pub three: bool,
+    /// 按 [`Side::index`] 排，`read_only` 也是。
+    pub roots: Signal<Vec<PathBuf>>,
+    pub read_only: [Signal<bool>; 3],
     pub result: Signal<Shot<FolderComparison>>,
     /// 列表里从上到下是哪些条目。
     pub rows: Memo<Shot<Vec<usize>>>,
@@ -91,13 +94,22 @@ impl PartialEq for Folder {
 }
 
 impl Folder {
-    pub fn new(app: App, roots: [PathBuf; 2], read_only: [bool; 2]) -> Folder {
+    /// `all` 是两个或三个文件夹和是否只读，按画面从左到右。
+    pub fn new(app: App, all: Vec<(PathBuf, bool)>) -> Folder {
+        let three = all.len() > 2;
+        let mut roots = vec![PathBuf::new(); all.len()];
+        let read_only = [false; 3].map(signal);
+        for (side, (root, lock)) in Side::all(three).iter().zip(all) {
+            roots[side.index()] = std::path::absolute(&root).unwrap_or(root);
+            read_only[side.index()].set(lock);
+        }
         let result = signal(Shot(Default::default()));
         let (expanded, hidden) = (signal(BTreeSet::new()), signal(BTreeSet::new()));
         let mut folder = Folder {
             app,
-            roots: signal(roots.map(|r| std::path::absolute(&r).unwrap_or(r))),
-            read_only: read_only.map(signal),
+            three,
+            roots: signal(roots),
+            read_only,
             result,
             counts: computed(|| Counts::default()),
             rows: computed(move || {
@@ -136,15 +148,26 @@ impl Folder {
     }
 
     pub fn title(&self) -> String {
-        let [left, right] = self.roots.get().map(|r| match r.file_name() {
+        let name = |r: &PathBuf| match r.file_name() {
             Some(name) => name.to_string_lossy().into_owned(),
             None => r.display().to_string(),
-        });
-        if left == right { left } else { format!("{left} - {right}") }
+        };
+        let mut names: Vec<String> = self.roots.with(|r| self.sides().iter().map(|s| name(&r[s.index()])).collect());
+        // 几个文件夹同名时只写一次。
+        if names.iter().all(|n| *n == names[0]) {
+            names.truncate(1);
+        }
+        names.join(" - ")
     }
 
-    pub fn root_names(&self) -> [String; 2] {
-        self.roots.get().map(|r| r.display().to_string())
+    /// 有哪几侧，按画面从左到右。
+    pub fn sides(&self) -> &'static [Side] {
+        Side::all(self.three)
+    }
+
+    /// 各侧根文件夹的路径，按 [`Side::index`] 排。
+    pub fn root_names(&self) -> Vec<String> {
+        self.roots.with(|r| r.iter().map(|r| r.display().to_string()).collect())
     }
 
     // 比较
@@ -181,7 +204,8 @@ impl Folder {
                 Ok(Err(e)) => return this.fail("无法读取文件夹", e.to_string()).await,
                 Err(e) => return this.fail("无法比较文件夹", e.to_string()).await,
             };
-            let names = this.roots.with_untracked(|r| r.each_ref().map(|r| r.display().to_string()));
+            let names = untracked(|| this.root_names());
+            let names = this.sides().iter().map(|s| names[s.index()].clone()).collect();
             batch(|| {
                 this.show(compared);
                 if first {
@@ -189,7 +213,7 @@ impl Folder {
                 }
                 this.message.set(format!("用时 {} 毫秒", started.elapsed().as_millis()).into());
             });
-            saved::remember(this.app.shared, names.into());
+            saved::remember(this.app.shared, names);
         });
     }
 
@@ -295,14 +319,14 @@ impl Folder {
         self.update([(path.to_owned(), false)]);
     }
 
-    pub fn swap(&self) {
+    pub fn swap(&self, a: Side, b: Side) {
         // 正在比较时结果还是旧方向的，换过来以后重新比。
         let running = self.running.with_untracked(|r| r.is_some());
         let mut compared = FolderComparison::clone(&self.result.get_untracked().0);
-        compared.swap();
-        let [l, r] = self.read_only;
+        compared.swap(a, b);
+        let (l, r) = (self.read_only[a.index()], self.read_only[b.index()]);
         batch(|| {
-            self.roots.update(|r| r.swap(0, 1));
+            self.roots.update(|r| r.swap(a.index(), b.index()));
             let locked = l.get_untracked();
             l.set(r.get_untracked());
             r.set(locked);
@@ -501,59 +525,63 @@ impl Folder {
 
     // 打开
 
-    /// 双击或回车：文件夹展开或进入，文件在新标签里比较。选了两个时互相比较。
+    /// 双击或回车：文件夹展开或进入，文件在新标签里比较。各侧各选一个时互相比较。
     pub fn open(&self) {
         let chosen: Vec<usize> = self.selected.with_untracked(|s| s.iter().copied().collect());
         match chosen[..] {
             [one] => self.open_item(one),
-            [a, b] => match self.pair(a, b) {
-                Some(paths) => {
-                    let locks = self.read_only.map(|r| r.get_untracked());
-                    self.app.compare(paths.into_iter().zip(locks).collect());
-                },
-                None => self.start(self.app.tell("无法比较", "请在左右两侧各选一个，而且都是文件或都是文件夹。".to_owned())),
+            ref several if several.len() == self.sides().len() => match self.line_up(several) {
+                Some(paths) => self.app.compare(paths),
+                None => self.start(self.app.tell("无法比较", "请在每一侧各选一个，而且都是文件或都是文件夹。".to_owned())),
             },
             _ => {}
         }
     }
 
-    /// 两个条目怎样凑成一左一右。
-    fn pair(&self, a: usize, b: usize) -> Option<[PathBuf; 2]> {
+    /// 选中的几个条目怎样摆到各侧：每侧要有自己的那一个，而且同是文件或文件夹。
+    fn line_up(&self, chosen: &[usize]) -> Option<Vec<(PathBuf, bool)>> {
+        /// 依次给每一侧挑一个还没用过的，走不通就换一个。
+        fn place(sides: &[Side], left: &[usize], fits: &impl Fn(usize, Side) -> bool) -> Option<Vec<usize>> {
+            let [side, rest @ ..] = sides else { return Some(Vec::new()) };
+            left.iter().filter(|&&i| fits(i, *side)).find_map(|&i| {
+                let others: Vec<usize> = left.iter().copied().filter(|o| *o != i).collect();
+                let mut found = place(rest, &others, fits)?;
+                found.insert(0, i);
+                Some(found)
+            })
+        }
         let result = self.result.get_untracked();
-        let (first, second) = (&result.items[a], &result.items[b]);
-        if first.is_folder != second.is_folder {
+        if chosen.iter().any(|&i| result.items[i].is_folder != result.items[chosen[0]].is_folder) {
             return None;
         }
-        let fits = |l: &Item, r: &Item| l.exists(Side::Left) && r.exists(Side::Right);
-        let (l, r) = if fits(first, second) {
-            (a, b)
-        } else if fits(second, first) {
-            (b, a)
-        } else {
-            return None;
-        };
-        Some([result.path(l, Side::Left), result.path(r, Side::Right)])
+        let placed = place(self.sides(), chosen, &|i, side| result.items[i].exists(side))?;
+        let one = |(&side, i): (&Side, usize)| (result.path(i, side), self.read_only[side.index()].get_untracked());
+        Some(self.sides().iter().zip(placed).map(one).collect())
     }
 
     pub fn open_item(&self, index: usize) {
         let result = self.result.get_untracked();
         let item = &result.items[index];
         if !item.is_folder {
-            self.app.new_text().show_item(*self, item);
+            self.app.new_store(self.three).show_item(*self, item);
             return;
         }
         if self.app.shared.folder.with_untracked(|s| s.tree && s.include_subfolders) {
             self.fold(index, !untracked(|| self.is_expanded(index)));
             return;
         }
-        let paths = SIDES.map(|s| result.path(index, s));
-        let missing = SIDES.into_iter().find(|s| !item.exists(*s));
+        let mut paths = result.roots.clone();
+        for &side in self.sides() {
+            paths[side.index()] = result.path(index, side);
+        }
+        let missing: Vec<Side> = self.sides().iter().copied().filter(|s| !item.exists(*s)).collect();
         let this = *self;
         self.start(async move {
-            if let Some(side) = missing {
+            for side in missing {
                 let path = &paths[side.index()];
                 let body = format!(
-                    "另一侧没有这个文件夹。要先建一个空的再打开吗？\n{}",
+                    "{}没有这个文件夹。要先建一个空的再打开吗？\n{}",
+                    side_name(side),
                     path.display()
                 );
                 if this.read_only[side.index()].get_untracked() || !this.app.ask("创建文件夹？", body, "创建").await {
@@ -567,8 +595,8 @@ impl Folder {
         });
     }
 
-    /// 在这个标签里换成比较另外两个文件夹。
-    fn enter(&self, roots: [PathBuf; 2]) {
+    /// 在这个标签里换成比较另外几个文件夹。
+    fn enter(&self, roots: Vec<PathBuf>) {
         self.stop();
         batch(|| {
             self.roots.set(roots);
@@ -583,9 +611,9 @@ impl Folder {
 
     /// 退到上一级文件夹（Backspace）。
     fn up(&self) {
-        let parents = self.roots.with_untracked(|r| r.each_ref().map(|r| r.parent().map(PathBuf::from)));
-        if let [Some(left), Some(right)] = parents {
-            self.enter([left, right]);
+        let parents: Option<Vec<PathBuf>> = self.roots.with_untracked(|r| r.iter().map(|r| r.parent().map(PathBuf::from)).collect());
+        if let Some(parents) = parents {
+            self.enter(parents);
         }
     }
 
@@ -611,9 +639,7 @@ impl Folder {
     /// 复制所有显示的列，制表符分隔。
     fn copy_columns(&self) {
         let roots = untracked(|| self.root_names());
-        let shown: Vec<&columns::Column> = self.app.shared.folder.with_untracked(|s| {
-            s.columns.iter().filter(|(_, on)| *on).filter_map(|(k, _)| columns::find(k)).collect()
-        });
+        let shown = self.app.shared.folder.with_untracked(|s| s.shown_columns(self.three));
         let line = |cells: Vec<String>| cells.join("\t") + "\n";
         let mut text = line(shown.iter().map(|c| c.title.to_owned()).collect());
         let result = self.result.get_untracked();
@@ -623,14 +649,14 @@ impl Folder {
         let _ = set_clipboard_text(text);
     }
 
-    /// 选中的条目，按列表里的先后；收起来的排在最后。
-    /// 选中的文件，每个是左右两个路径，没有的一侧是 `None`。
+    /// 选中的文件，每个是左右两个路径，没有的一侧是 `None`。补丁只比左右两侧。
     pub fn selected_files(&self) -> Vec<[Option<PathBuf>; 2]> {
         let result = self.result.get_untracked();
         let chosen = self.chosen_in_order().into_iter().filter(|&i| !result.items[i].is_folder);
         chosen.map(|i| SIDES.map(|s| result.items[i].exists(s).then(|| result.path(i, s)))).collect()
     }
 
+    /// 选中的条目，按列表里的先后；收起来的排在最后。
     fn chosen_in_order(&self) -> Vec<usize> {
         let mut chosen: Vec<usize> = self.selected.with_untracked(|s| s.iter().copied().collect());
         chosen.sort_by_key(|&i| self.row_of(i).unwrap_or(usize::MAX));
@@ -678,17 +704,17 @@ pub fn shown_path(path: &str) -> String {
 }
 
 impl Store {
-    /// 打开文件夹对比里的一个条目；一侧没有时那一侧是空的未命名文本。
+    /// 打开文件夹对比里的一个条目；没有它的一侧是空的未命名文本。
     pub fn show_item(&self, folder: Folder, item: &Item) {
         let paths = folder.result.with_untracked(|r| {
             let at = r.items.iter().position(|i| i.paths == item.paths && i.is_folder == item.is_folder);
-            SIDES.map(|s| at.filter(|_| item.exists(s)).map(|i| r.path(i, s)))
+            folder.sides().iter().map(|&s| (s, at.filter(|_| item.exists(s)).map(|i| r.path(i, s)))).collect()
         });
-        for side in SIDES {
+        for &side in folder.sides() {
             self.pane(side).lock.set(folder.read_only[side.index()].get_untracked());
         }
         self.origin.set(Some((folder, item.paths[0].clone())));
-        self.load_pair(paths);
+        self.load_all(paths);
     }
 
     /// 换看同一个文件夹里的另一个文件。

@@ -27,10 +27,8 @@ use crate::{
     ui::{theme::{self, Palette}, tool_button::ToolSize},
 };
 
-/// 两路对比和文件夹对比的两栏。文本对比用 [`Store::sides`]，它可能是三栏。
+/// 两路对比的两栏。文本和文件夹对比用各自的 `sides()`，它们可能是三栏。
 pub const SIDES: [Side; 2] = [Side::Left, Side::Right];
-/// 三路对比的三栏，按画面从左到右。
-const THREE: [Side; 3] = [Side::Left, Side::Middle, Side::Right];
 /// 三栏按 [`Side::index`] 排。每栏一份的数据都照这个次序放。
 const EVERY: [Side; 3] = [Side::Left, Side::Right, Side::Middle];
 
@@ -385,7 +383,7 @@ impl Store {
 
     /// 画面上从左到右的各栏。
     pub fn sides(&self) -> &'static [Side] {
-        if self.three { &THREE } else { &SIDES }
+        Side::all(self.three)
     }
 
     /// 从左数第几栏。
@@ -746,10 +744,10 @@ impl Store {
 
     // 文件
 
-    /// 左右两栏一起换；没有路径的一栏清空成未命名文本。
-    pub fn load_pair(&self, paths: [Option<PathBuf>; 2]) {
+    /// 各栏一起换；没有路径的一栏清空成未命名文本。
+    pub fn load_all(&self, paths: Vec<(Side, Option<PathBuf>)>) {
         let mut files = Vec::new();
-        for (side, path) in SIDES.into_iter().zip(paths) {
+        for (side, path) in paths {
             match path {
                 Some(path) => files.push((side, path)),
                 None => self.put(side, Document::default()),

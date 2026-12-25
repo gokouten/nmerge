@@ -1,5 +1,6 @@
 //! 工具栏图标，全部为本项目自绘（未使用 WinMerge 的图标文件）。16 × 16。
 
+use nmerge_core::Side;
 use nsh_core::element::ImageSrc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,7 +39,10 @@ pub enum Mark {
     Same,
     Different,
     Left,
+    Middle,
     Right,
+    /// 三个里只有这一侧没有。
+    Missing(Side),
     Skipped,
     Pending,
     Failed,
@@ -127,6 +131,15 @@ fn entry(folder: bool, mark: Mark) -> String {
         Mark::Different => r##"<path d="M4.5 8h7M4.5 11h7M10 5.5L6 13.5" stroke="#cc2b1d" stroke-width="1.6"/>"##.into(),
         Mark::Left => format!(r##"<path d="M12 7v5L5 9.5z" fill="{BLUE}"/>"##),
         Mark::Right => r##"<path d="M4.5 7v5l7-2.5z" fill="#8a3fc0"/>"##.into(),
+        Mark::Middle => r##"<path d="M8 6.5l3 3-3 3-3-3z" fill="#1e8f8a"/>"##.into(),
+        // 三个小格代表左、中、右，空着的那格就是没有它的一侧。
+        Mark::Missing(side) => {
+            let cell = |(i, s): (usize, &Side)| {
+                let fill = if *s == side { "#fff" } else { BLUE };
+                format!(r##"<rect x="{}" y="8" width="2.5" height="4" fill="{fill}" stroke="{BLUE}" stroke-width=".8"/>"##, 4.0 + 2.9 * i as f32)
+            };
+            Side::all(true).iter().enumerate().map(cell).collect()
+        }
         Mark::Skipped => r##"<path d="M5 9.5h6" stroke="#404040" stroke-width="1.6"/>"##.into(),
         Mark::Pending => r##"<path d="M5 10h1.5M7.3 10h1.5M9.6 10h1.5" stroke="#404040" stroke-width="1.6"/>"##.into(),
         Mark::Failed => r##"<path d="M5 6.5l6 6M11 6.5l-6 6" stroke="#cc2b1d" stroke-width="2"/>"##.into(),

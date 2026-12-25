@@ -66,7 +66,7 @@ pub fn rows(
 fn sort(rows: &mut [usize], result: &FolderComparison, settings: &FolderSettings) {
     let Some((column, ascending)) = settings.sort else { return };
     let Some(column) = columns::find(column) else { return };
-    let roots = result.roots.each_ref().map(|r| r.display().to_string());
+    let roots: Vec<String> = result.roots.iter().map(|r| r.display().to_string()).collect();
     rows.sort_by(|&a, &b| {
         let (a, b) = (&result.items[a], &result.items[b]);
         let order = columns::compare(column.kind, a, b, &roots);

@@ -1,4 +1,6 @@
-//! 文件夹对比：列出两边的条目，逐个比较，并汇总到上级文件夹。
+//! 文件夹对比：列出两个或三个文件夹里的条目，逐个比较，并汇总到上级文件夹。
+//!
+//! 每侧一份的数据都按 [`Side::index`] 排，只有两个文件夹时中间的空着。
 
 use std::{
     collections::BTreeMap,
@@ -12,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Context, Filter, Options, Side, TextFile};
+use crate::{CommentStyle, Comparison, Context, Filter, Odd, Options, Side, TextFile};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,6 +68,8 @@ pub enum Status {
     Identical,
     Different,
     Only(Side),
+    /// 三个文件夹里只有这一侧没有。
+    Missing(Side),
     /// 被过滤器排除，或没有要求比较。
     Skipped,
     /// 用户中途停止。
@@ -99,35 +103,41 @@ impl Info {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Details {
     pub binary: bool,
+    /// 三个文件夹对比时，另外两侧相同，只有这一侧不一样。
+    pub odd: Option<Side>,
     pub differences: Option<usize>,
     pub ignored: Option<usize>,
-    pub encodings: [Option<String>; 2],
-    pub eols: [Option<&'static str>; 2],
+    pub encodings: [Option<String>; 3],
+    pub eols: [Option<&'static str>; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
-    /// 两侧相对于根文件夹的路径，用 `/` 分隔；一侧没有时是它应该在的位置。
-    pub paths: [String; 2],
+    /// 各侧相对于根文件夹的路径，用 `/` 分隔；一侧没有时是它应该在的位置。
+    pub paths: [String; 3],
     pub is_folder: bool,
     pub parent: Option<usize>,
     pub depth: usize,
-    pub info: [Option<Info>; 2],
+    pub info: [Option<Info>; 3],
     pub status: Status,
     pub details: Details,
 }
 
 impl Item {
-    /// 名字；两侧大小写不同时取左侧的。
+    /// 有它的各侧里最左边的那一侧的路径。
+    fn path(&self) -> &str {
+        let side = Side::all(true).iter().find(|s| self.exists(**s)).copied().unwrap_or(Side::Left);
+        &self.paths[side.index()]
+    }
+
+    /// 名字；各侧大小写不同时取最左边的。
     pub fn name(&self) -> &str {
-        let side = if self.info[0].is_some() { 0 } else { 1 };
-        name_of(&self.paths[side])
+        name_of(self.path())
     }
 
     /// 所在的子文件夹，根下的是空的。
     pub fn folder(&self) -> &str {
-        let side = if self.info[0].is_some() { 0 } else { 1 };
-        self.paths[side].rsplit_once('/').map_or("", |(folder, _)| folder)
+        self.path().rsplit_once('/').map_or("", |(folder, _)| folder)
     }
 
     pub fn exists(&self, side: Side) -> bool {
@@ -136,7 +146,15 @@ impl Item {
 
     /// “下一处差异”会停在它上面。
     pub fn is_difference(&self) -> bool {
-        matches!(self.status, Status::Different | Status::Only(_))
+        matches!(self.status, Status::Different | Status::Only(_) | Status::Missing(_))
+    }
+
+    /// 这两侧是不是已知一样，用不着互相复制。
+    pub fn same_between(&self, a: Side, b: Side) -> bool {
+        match self.status {
+            Status::Identical => true,
+            _ => self.details.odd.is_some_and(|odd| odd != a && odd != b),
+        }
     }
 }
 
@@ -170,22 +188,28 @@ impl Progress {
     }
 }
 
-/// 两个文件夹的对比结果。条目按目录树先序排列：文件夹后面紧跟它的内容。
+/// 两个或三个文件夹的对比结果。条目按目录树先序排列：文件夹后面紧跟它的内容。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FolderComparison {
-    pub roots: [PathBuf; 2],
+    /// 按 [`Side::index`] 排：左、右，有第三个时再加上中间。
+    pub roots: Vec<PathBuf>,
     pub items: Vec<Item>,
 }
 
 impl FolderComparison {
     /// 列出条目并全部比较。中途停止时，没轮到的标为 [`Status::Aborted`]。
-    pub fn run(roots: [PathBuf; 2], options: &FolderOptions, progress: &Progress) -> io::Result<FolderComparison> {
+    pub fn run(roots: Vec<PathBuf>, options: &FolderOptions, progress: &Progress) -> io::Result<FolderComparison> {
         let mut found = FolderComparison { roots, items: Vec::new() };
         let mut walk = Walk { options, progress, folded: cfg!(any(windows, target_os = "macos")), ancestors: Vec::new() };
-        walk.folder(&mut found, [String::new(), String::new()], None, 0, [true, true])?;
+        walk.folder(&mut found, Default::default(), None, 0, [true; 3])?;
         let all: Vec<usize> = (0..found.items.len()).collect();
         found.compare(&all, options, progress);
         Ok(found)
+    }
+
+    /// 有哪几侧，按画面从左到右。
+    pub fn sides(&self) -> &'static [Side] {
+        Side::all(self.roots.len() > 2)
     }
 
     /// 条目在一侧的完整路径，不管存不存在。
@@ -200,21 +224,30 @@ impl FolderComparison {
         item..item + 1 + rest
     }
 
-    /// 左右对调，不用重新比较。
-    pub fn swap(&mut self) {
-        self.roots.swap(0, 1);
+    /// 对调两侧，不用重新比较。
+    pub fn swap(&mut self, a: Side, b: Side) {
+        let (x, y) = (a.index(), b.index());
+        let turn = |side: &mut Side| {
+            if *side == a {
+                *side = b;
+            } else if *side == b {
+                *side = a;
+            }
+        };
+        self.roots.swap(x, y);
         for item in &mut self.items {
-            item.paths.swap(0, 1);
-            item.info.swap(0, 1);
-            item.details.encodings.swap(0, 1);
-            item.details.eols.swap(0, 1);
-            if let Status::Only(side) = &mut item.status {
-                *side = side.other();
+            item.paths.swap(x, y);
+            item.info.swap(x, y);
+            item.details.encodings.swap(x, y);
+            item.details.eols.swap(x, y);
+            item.details.odd.iter_mut().for_each(turn);
+            if let Status::Only(side) | Status::Missing(side) = &mut item.status {
+                turn(side);
             }
         }
     }
 
-    /// 重新读取这些条目（连同文件夹里的）并比较。两侧都没有了的会被去掉，
+    /// 重新读取这些条目（连同文件夹里的）并比较。各侧都没有了的会被去掉，
     /// 所以调用后序号可能变化。磁盘上新增的条目不会出现，要重新对比才有。
     pub fn update(&mut self, items: &[usize], options: &FolderOptions, progress: &Progress) {
         let mut chosen: Vec<usize> = items.iter().flat_map(|&i| self.subtree(i)).collect();
@@ -229,7 +262,10 @@ impl FolderComparison {
         chosen.sort_unstable();
         chosen.dedup();
         for &i in &chosen {
-            let info = [Side::Left, Side::Right].map(|s| Info::of(&self.path(i, s)));
+            let mut info = [None, None, None];
+            for &side in self.sides() {
+                info[side.index()] = Info::of(&self.path(i, side));
+            }
             let item = &mut self.items[i];
             item.info = info;
             if item.status != Status::Skipped || item.is_folder {
@@ -291,65 +327,133 @@ impl FolderComparison {
         self.sum_up(options);
     }
 
-    /// 比较一对文件。
+    /// 比较一个文件的各侧。
     fn judge(&self, item: usize, options: &FolderOptions) -> (Status, Details) {
         let mut details = Details::default();
-        let (left, right) = match &self.items[item].info {
-            [Some(left), Some(right)] => (left, right),
-            [Some(_), None] => return (Status::Only(Side::Left), details),
-            _ => return (Status::Only(Side::Right), details),
-        };
-        let status = |same: bool| if same { Status::Identical } else { Status::Different };
-        let same_date = || {
-            let (Some(l), Some(r)) = (left.modified, right.modified) else { return false };
-            let apart = l.duration_since(r).unwrap_or_else(|e| e.duration());
+        let here = &self.items[item];
+        let present: Vec<Side> = self.sides().iter().copied().filter(|s| here.exists(*s)).collect();
+        if let [only] = present[..] {
+            return (Status::Only(only), details);
+        }
+        let info = |side: Side| here.info[side.index()].as_ref().expect("只看有的几侧");
+        let same_size = |a, b| info(a).size == info(b).size;
+        let same_date = |a, b| {
+            let (Some(a), Some(b)) = (info(a).modified, info(b).modified) else { return false };
+            let apart = a.duration_since(b).unwrap_or_else(|e| e.duration());
             apart.is_zero() || options.ignore_small_time_difference && apart < Duration::from_secs(3)
         };
-        let largest = left.size.max(right.size).unwrap_or(0);
+        let largest = present.iter().filter_map(|s| info(*s).size).max().unwrap_or(0);
         let method = match options.method {
             Method::FullContents | Method::QuickContents if largest > options.binary_limit => Method::BinaryContents,
             Method::FullContents if largest > options.quick_limit => Method::QuickContents,
             method => method,
         };
-        let paths = [Side::Left, Side::Right].map(|s| self.path(item, s));
+        let path = |side| self.path(item, side);
         let done = match method {
-            Method::Existence => Ok(status(true)),
-            Method::Size => Ok(status(left.size == right.size)),
-            Method::Date => Ok(status(same_date())),
-            Method::DateAndSize => Ok(status(left.size == right.size && same_date())),
-            Method::BinaryContents if left.size != right.size => Ok(status(false)),
-            Method::BinaryContents => same_bytes(&paths).map(status),
+            Method::Existence => Ok(Verdict::Same),
+            Method::Size => Verdict::of(&present, |a, b| Ok(same_size(a, b))),
+            Method::Date => Verdict::of(&present, |a, b| Ok(same_date(a, b))),
+            Method::DateAndSize => Verdict::of(&present, |a, b| Ok(same_size(a, b) && same_date(a, b))),
+            Method::BinaryContents => Verdict::of(&present, |a, b| Ok(same_size(a, b) && same_bytes(&path(a), &path(b))?)),
             Method::FullContents | Method::QuickContents => {
-                compare_contents(&paths, options, method == Method::FullContents, &mut details).map(status)
+                let files: Vec<(Side, PathBuf)> = present.iter().map(|s| (*s, path(*s))).collect();
+                compare_contents(&files, options, method == Method::FullContents, &mut details)
             }
         };
-        (done.unwrap_or_else(|e| Status::Failed(e.to_string())), details)
+        let verdict = match done {
+            Ok(verdict) => verdict,
+            Err(e) => return (Status::Failed(e.to_string()), details),
+        };
+        if let Verdict::Odd(side) = verdict {
+            details.odd = Some(side);
+        }
+        let missing = self.sides().iter().find(|s| !here.exists(**s));
+        let status = match (missing, verdict) {
+            (Some(&side), _) => {
+                // 剩下的两侧相同，不一样的就是没有的这一侧。
+                details.odd = (verdict == Verdict::Same).then_some(side);
+                Status::Missing(side)
+            }
+            (None, Verdict::Same) => Status::Identical,
+            _ => Status::Different,
+        };
+        (status, details)
     }
 
     /// 由下往上得出文件夹的结果。
     fn sum_up(&mut self, options: &FolderOptions) {
+        /// 下级汇总到上级的结果。
+        #[derive(Clone)]
+        struct Below {
+            worst: Status,
+            /// 见过的不同之处是不是都在这一侧。
+            odd: Option<Side>,
+        }
+        let sides = self.sides();
         // 子文件夹排在上级后面，倒着走时下级已经有了结果。
-        let mut worst: Vec<Status> = vec![Status::Identical; self.items.len()];
+        let mut below = vec![Below { worst: Status::Identical, odd: None }; self.items.len()];
         for i in (0..self.items.len()).rev() {
             let item = &mut self.items[i];
             if item.is_folder && item.status != Status::Skipped {
-                item.status = match (&item.info[0], &item.info[1]) {
-                    (Some(_), None) => Status::Only(Side::Left),
-                    (None, _) => Status::Only(Side::Right),
+                let present: Vec<Side> = sides.iter().copied().filter(|s| item.info[s.index()].is_some()).collect();
+                let missing = sides.iter().copied().find(|s| !present.contains(s));
+                item.status = match (&present[..], missing) {
+                    ([only], _) => Status::Only(*only),
+                    (_, Some(side)) => Status::Missing(side),
                     _ if !options.include_subfolders => Status::Skipped,
-                    _ => worst[i].clone(),
+                    _ => below[i].worst.clone(),
+                };
+                item.details.odd = match item.status {
+                    // 里面有的两侧都一样，就只差没有它的这一侧。
+                    Status::Missing(side) if below[i].worst == Status::Identical || below[i].odd == Some(side) => Some(side),
+                    Status::Different => below[i].odd,
+                    _ => None,
                 };
             }
             let Some(parent) = item.parent else { continue };
             let up = match &item.status {
-                Status::Different | Status::Only(_) | Status::Failed(_) => Status::Different,
+                Status::Different | Status::Only(_) | Status::Missing(_) | Status::Failed(_) => Status::Different,
                 Status::Aborted => Status::Aborted,
                 _ => continue,
             };
-            if worst[parent] != Status::Different {
-                worst[parent] = up;
+            let odd = match item.status {
+                Status::Only(side) if sides.len() > 2 => Some(side),
+                _ => item.details.odd,
+            };
+            let above = &mut below[parent];
+            // 第一个不同的说了算，以后遇到不在同一侧的就作废。
+            above.odd = if above.worst == Status::Different { above.odd.filter(|o| Some(*o) == odd) } else { odd };
+            if above.worst != Status::Different {
+                above.worst = up;
             }
         }
+    }
+}
+
+/// 两份或三份放在一起比的结果。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Same,
+    Different,
+    /// 三份里只有这一份不同。
+    Odd(Side),
+}
+
+impl Verdict {
+    /// 两两比较得出结果。
+    fn of(sides: &[Side], same: impl Fn(Side, Side) -> io::Result<bool>) -> io::Result<Verdict> {
+        let [a, b, ref rest @ ..] = *sides else { return Ok(Verdict::Same) };
+        let first = same(a, b)?;
+        let &[c] = rest else {
+            return Ok(if first { Verdict::Same } else { Verdict::Different });
+        };
+        Ok(match (first, same(b, c)?) {
+            (true, true) => Verdict::Same,
+            (true, false) => Verdict::Odd(c),
+            (false, true) => Verdict::Odd(a),
+            (false, false) if same(a, c)? => Verdict::Odd(b),
+            _ => Verdict::Different,
+        })
     }
 }
 
@@ -357,9 +461,9 @@ fn join(root: &Path, relative: &str) -> PathBuf {
     relative.split('/').filter(|part| !part.is_empty()).fold(root.to_owned(), |path, part| path.join(part))
 }
 
-fn same_bytes(paths: &[PathBuf; 2]) -> io::Result<bool> {
+fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
     use io::Read;
-    let mut files = [fs::File::open(&paths[0])?, fs::File::open(&paths[1])?];
+    let mut files = [fs::File::open(a)?, fs::File::open(b)?];
     let mut buffers = [vec![0; 1 << 16], vec![0; 1 << 16]];
     loop {
         let mut read = [0; 2];
@@ -380,44 +484,59 @@ fn same_bytes(paths: &[PathBuf; 2]) -> io::Result<bool> {
     }
 }
 
+/// 比较两份或三份的内容，`files` 按画面从左到右。
 fn compare_contents(
-    paths: &[PathBuf; 2],
+    files: &[(Side, PathBuf)],
     options: &FolderOptions,
     count: bool,
     details: &mut Details,
-) -> io::Result<bool> {
-    let bytes = [fs::read(&paths[0])?, fs::read(&paths[1])?];
-    let files = match [TextFile::decode(&bytes[0]), TextFile::decode(&bytes[1])] {
-        [Ok(left), Ok(right)] => [left, right],
-        // 读字节已经成功，解码只会因为是二进制而失败。
-        _ => {
-            details.binary = true;
-            return Ok(bytes[0] == bytes[1]);
-        }
+) -> io::Result<Verdict> {
+    let sides: Vec<Side> = files.iter().map(|f| f.0).collect();
+    let at = |side: Side| sides.iter().position(|s| *s == side).expect("只问比较的几侧");
+    let bytes = files.iter().map(|f| fs::read(&f.1)).collect::<io::Result<Vec<_>>>()?;
+    let same_bytes = |a, b| Ok(bytes[at(a)] == bytes[at(b)]);
+    // 读字节已经成功，解码只会因为是二进制而失败。
+    let Ok(texts) = bytes.iter().map(|b| TextFile::decode(b)).collect::<Result<Vec<_>, _>>() else {
+        details.binary = true;
+        return Verdict::of(&sides, same_bytes);
     };
-    details.encodings = files.each_ref().map(|f| Some(f.encoding_name()));
-    details.eols = files.each_ref().map(|f| {
-        let none = !f.text.contains('\n');
-        (!none).then(|| if f.is_mixed_eol() { "混合" } else { f.eol().as_str() })
-    });
-    if bytes[0] == bytes[1] {
+    for (side, file) in sides.iter().zip(&texts) {
+        let eol = if file.is_mixed_eol() { "混合" } else { file.eol().as_str() };
+        details.encodings[side.index()] = Some(file.encoding_name());
+        details.eols[side.index()] = file.text.contains('\n').then_some(eol);
+    }
+    if bytes.windows(2).all(|b| b[0] == b[1]) {
         if count {
             (details.differences, details.ignored) = (Some(0), Some(0));
         }
-        return Ok(true);
+        return Ok(Verdict::Same);
     }
-    let comments = paths.iter().find_map(|p| CommentStyle::of_extension(&p.extension()?.to_string_lossy()));
+    let comments = files.iter().find_map(|(_, p)| CommentStyle::of_extension(&p.extension()?.to_string_lossy()));
     let content = Options { inline: false, ..options.content.clone() };
-    let eols = (!content.ignore_eol).then(|| files.each_ref().map(|f| f.eols(&f.text)));
-    let compared = Comparison::with_context(&files[0].text, &files[1].text, &content, &Context { eols, comments });
+    let eols = |i: usize| texts[i].eols(&texts[i].text);
+    let text = |i: usize| texts[i].text.as_str();
+    let compared = if texts.len() > 2 {
+        let eols = (!content.ignore_eol).then(|| [eols(0), eols(1), eols(2)]);
+        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &Context { eols: None, comments })
+    } else {
+        let eols = (!content.ignore_eol).then(|| [eols(0), eols(1)]);
+        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments })
+    };
     let differences = compared.significant();
     if count {
         details.differences = Some(differences);
         details.ignored = Some(compared.hunks.len() - differences);
     }
-    let encodings = content.ignore_codepage
-        || files[0].encoding() == files[1].encoding() && files[0].has_bom() == files[1].has_bom();
-    Ok(differences == 0 && encodings)
+    Verdict::of(&sides, |a, b| {
+        let (one, two) = (&texts[at(a)], &texts[at(b)]);
+        let encodings = content.ignore_codepage || one.encoding() == two.encoding() && one.has_bom() == two.has_bom();
+        // 每处差异都是第三侧和它们不同，这两侧的内容就相同。
+        let apart = |odd: Odd| match odd {
+            Odd::One(side) => side == a || side == b,
+            Odd::All => true,
+        };
+        Ok(encodings && !compared.hunks.iter().any(|h| !h.ignored && apart(h.odd)))
+    })
 }
 
 struct Walk<'a> {
@@ -429,21 +548,22 @@ struct Walk<'a> {
     ancestors: Vec<PathBuf>,
 }
 
-/// 同一个名字在两侧的条目：原名和是不是文件夹。
-type Pair = [Option<(String, bool)>; 2];
+/// 同一个名字在各侧的条目：原名和是不是文件夹。
+type Names = [Option<(String, bool)>; 3];
 
 impl Walk<'_> {
     fn folder(
         &mut self,
         found: &mut FolderComparison,
-        paths: [String; 2],
+        paths: [String; 3],
         parent: Option<usize>,
         depth: usize,
-        present: [bool; 2],
+        present: [bool; 3],
     ) -> io::Result<()> {
         // 一侧同名的文件和文件夹分开列，所以键里带着类型。文件夹排在前面。
-        let mut names: BTreeMap<(bool, String), Pair> = BTreeMap::new();
-        for side in (0..2).filter(|&s| present[s]) {
+        let sides = found.sides();
+        let mut names: BTreeMap<(bool, String), Names> = BTreeMap::new();
+        for side in sides.iter().map(|s| s.index()).filter(|&s| present[s]) {
             for entry in fs::read_dir(join(&found.roots[side], &paths[side]))? {
                 let entry = entry?;
                 // 不是合法 Unicode 的名字没法显示，也没法照原样找回来，跳过。
@@ -453,22 +573,26 @@ impl Walk<'_> {
                 names.entry((!is_folder, key)).or_default()[side] = Some((name, is_folder));
             }
         }
-        for ((is_file, _), pair) in names {
+        for ((is_file, _), each) in names {
             if self.progress.stopped() {
                 return Ok(());
             }
-            let name = |side: usize| pair[side].as_ref().or(pair[1 - side].as_ref()).map_or("", |(n, _)| n);
-            let below = |side: usize| match paths[side].as_str() {
-                "" => name(side).to_owned(),
-                folder => format!("{folder}/{}", name(side)),
-            };
-            let here = [below(0), below(1)];
+            // 一侧没有时借用别的一侧的名字。
+            let any = sides.iter().find_map(|s| each[s.index()].as_ref()).map_or("", |(name, _)| name);
+            let mut here: [String; 3] = Default::default();
+            let mut info = [None, None, None];
+            for side in sides.iter().map(|s| s.index()) {
+                let name = each[side].as_ref().map_or(any, |(name, _)| name);
+                here[side] = if paths[side].is_empty() { name.to_owned() } else { format!("{}/{name}", paths[side]) };
+                if each[side].is_some() {
+                    info[side] = Info::of(&join(&found.roots[side], &here[side]));
+                }
+            }
             let taken = if is_file {
-                self.options.filter.takes_file(name(0))
+                self.options.filter.takes_file(any)
             } else {
-                self.options.filter.takes_folder(name(0))
+                self.options.filter.takes_folder(any)
             };
-            let info = [0, 1].map(|s| pair[s].as_ref().and_then(|_| Info::of(&join(&found.roots[s], &here[s]))));
             if info.iter().all(Option::is_none) {
                 // 断掉的链接，或刚刚被删掉。
                 continue;
@@ -486,11 +610,11 @@ impl Walk<'_> {
                 status: if taken { Status::Pending } else { Status::Skipped },
                 details: Details::default(),
             });
-            let both = present == [true, true];
-            if is_file || !taken || !self.options.include_subfolders || !both && !self.options.walk_unique_folders {
+            let alone = present.iter().filter(|p| **p).count() == 1;
+            if is_file || !taken || !self.options.include_subfolders || alone && !self.options.walk_unique_folders {
                 continue;
             }
-            let side = if present[0] { 0 } else { 1 };
+            let side = present.iter().position(|p| *p).unwrap_or(0);
             let real = fs::canonicalize(join(&found.roots[side], &here[side])).unwrap_or_default();
             if self.ancestors.contains(&real) {
                 found.items[index].status = Status::Skipped;

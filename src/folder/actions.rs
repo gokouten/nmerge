@@ -9,13 +9,13 @@ use nsh_core::prelude::*;
 use super::{Folder, Key, key, shown_path};
 use crate::{
     dialogs::{Transfer, confirm_transfer},
-    store::{SIDES, side_name},
+    store::side_name,
 };
 
 /// 复制和移动的去处。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
-    OtherSide,
+    Side(Side),
     /// 用户另选的文件夹。
     Elsewhere,
 }
@@ -25,11 +25,17 @@ pub enum Target {
 pub struct Counts {
     pub selected: usize,
     /// 各侧存在几个。
-    pub exists: [usize; 2],
-    /// 能从各侧复制到另一侧的有几个。
-    pub copies: [usize; 2],
+    pub exists: [usize; 3],
+    /// 能从一侧（前一个下标）复制到另一侧（后一个下标）的有几个。
+    copies: [[usize; 3]; 3],
     /// 列表里有没有不同的条目。
     pub differences: bool,
+}
+
+impl Counts {
+    pub fn copies(&self, from: Side, to: Side) -> usize {
+        self.copies[from.index()][to.index()]
+    }
 }
 
 enum Job {
@@ -59,22 +65,25 @@ impl Folder {
         let result = self.result.get();
         let selected = self.selected.get();
         let has = |side: Side| selected.iter().filter(|&&i| result.items.get(i).is_some_and(|i| i.exists(side))).count();
-        let copies = |side: Side| {
-            let items = selected.iter().filter(|&&i| self.can_copy(&result, i, side)).count();
-            if self.read_only[side.other().index()].get() { 0 } else { items }
-        };
+        let (mut exists, mut copies) = ([0; 3], [[0; 3]; 3]);
+        for &from in self.sides() {
+            exists[from.index()] = has(from);
+            for &to in self.sides().iter().filter(|to| **to != from && !self.read_only[to.index()].get()) {
+                copies[from.index()][to.index()] = selected.iter().filter(|&&i| self.can_copy(&result, i, from, to)).count();
+            }
+        }
         Counts {
             selected: selected.len(),
-            exists: SIDES.map(has),
-            copies: SIDES.map(copies),
+            exists,
+            copies,
             differences: result.items.iter().any(|i| i.is_difference()),
         }
     }
 
     /// 相同的和跳过的不用复制。
-    fn can_copy(&self, result: &nmerge_core::FolderComparison, item: usize, from: Side) -> bool {
+    fn can_copy(&self, result: &nmerge_core::FolderComparison, item: usize, from: Side, to: Side) -> bool {
         let Some(item) = result.items.get(item) else { return false };
-        item.exists(from) && !matches!(item.status, Status::Identical | Status::Skipped)
+        item.exists(from) && item.status != Status::Skipped && !item.same_between(from, to)
     }
 
     pub(super) fn selected_keys(&self) -> Vec<Key> {
@@ -107,7 +116,7 @@ impl Folder {
     fn transfer(&self, from: Side, target: Target, moving: bool) {
         let result = self.result.get_untracked();
         let items = match target {
-            Target::OtherSide => self.chosen(|i| self.can_copy(&result, i, from)),
+            Target::Side(to) => self.chosen(|i| self.can_copy(&result, i, from, to)),
             Target::Elsewhere => self.chosen(|i| result.items[i].exists(from)),
         };
         if items.is_empty() {
@@ -116,7 +125,7 @@ impl Folder {
         let this = *self;
         self.start(async move {
             let (to_name, to_root) = match target {
-                Target::OtherSide => (side_name(from.other()).to_owned(), result.roots[from.other().index()].clone()),
+                Target::Side(to) => (side_name(to).to_owned(), result.roots[to.index()].clone()),
                 Target::Elsewhere => {
                     let title = format!("{}：放到哪个文件夹", side_name(from));
                     match file_dialog().title(title).open_folder().await {
@@ -132,7 +141,7 @@ impl Folder {
             let (from_path, to_path) = match items[..] {
                 [one] => {
                     let name = match target {
-                        Target::OtherSide => &result.items[one].paths[from.other().index()],
+                        Target::Side(to) => &result.items[one].paths[to.index()],
                         Target::Elsewhere => &result.items[one].paths[from.index()],
                     };
                     (result.path(one, from), to_root.join(shown_path(name)))
@@ -153,7 +162,7 @@ impl Folder {
                 let job = |&i: &usize| {
                     let source = result.path(i, from);
                     let destination = match target {
-                        Target::OtherSide => result.path(i, from.other()),
+                        Target::Side(to) => result.path(i, to),
                         // 保留它在子文件夹里的位置。
                         Target::Elsewhere => to_root.join(shown_path(&result.items[i].paths[from.index()])),
                     };
@@ -219,7 +228,7 @@ impl Folder {
         }
     }
 
-    /// 改名的输入框确认了。两侧都有的一起改。
+    /// 改名的输入框确认了。各侧有的一起改。
     pub(super) fn finish_rename(&self, name: &str) {
         let Some(item) = self.renaming.get_untracked() else { return };
         self.renaming.set(None);
@@ -232,7 +241,7 @@ impl Folder {
         let this = *self;
         self.start(async move {
             let mut failed = Vec::new();
-            for side in SIDES.into_iter().filter(|s| result.items[item].exists(*s)) {
+            for side in this.sides().iter().copied().filter(|s| result.items[item].exists(*s)) {
                 if this.read_only[side.index()].get_untracked() {
                     failed.push(format!("{}是只读的", side_name(side)));
                 } else if let Err(e) = rename(&result.path(item, side), &name) {

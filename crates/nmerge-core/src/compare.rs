@@ -26,6 +26,11 @@ impl Side {
     pub fn index(self) -> usize {
         self as usize
     }
+
+    /// 两栏或三栏，按画面从左到右。
+    pub fn all(three: bool) -> &'static [Side] {
+        if three { &[Side::Left, Side::Middle, Side::Right] } else { &[Side::Left, Side::Right] }
+    }
 }
 
 /// 空白字符怎么参与比较。

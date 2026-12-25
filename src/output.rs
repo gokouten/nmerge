@@ -8,14 +8,14 @@ use std::{
 };
 
 use chrono::{DateTime, Local};
-use nmerge_core::{Comparison, FolderComparison, Options, PatchFile, PatchStyle, Side, TextFile, definition, html_report, patch, word_at};
+use nmerge_core::{Comparison, Context, FolderComparison, Options, PatchFile, PatchStyle, Side, TextFile, definition, html_report, patch, word_at};
 use nsh_base::editor::{EditorPosition, EditorSelection};
 use nsh_core::prelude::*;
 
 use crate::{
     app::App,
     folder::columns,
-    store::{SIDES, Store},
+    store::Store,
 };
 
 /// 补丁文件的格式。
@@ -79,9 +79,8 @@ pub const REPORTS: [(ReportStyle, &str, &str); 4] = [
     (ReportStyle::Xml, "xml", "简单 XML"),
 ];
 
-/// 读一对文件；一侧没有路径或文件不存在时按没有这个文件算。
-fn read(paths: &[Option<PathBuf>; 2]) -> Result<[PatchFile; 2], String> {
-    let one = |path: &Option<PathBuf>| -> Result<PatchFile, String> {
+/// 读一个文件；没有路径或文件不存在时按没有这个文件算。
+fn read(path: Option<&Path>) -> Result<PatchFile, String> {
         let Some(path) = path else { return Ok(PatchFile::default()) };
         // 补丁里的路径一律用 `/`。
         let name = path.display().to_string().replace('\\', "/");
@@ -92,15 +91,13 @@ fn read(paths: &[Option<PathBuf>; 2]) -> Result<[PatchFile; 2], String> {
         let modified = fs::metadata(path).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
         let time = DateTime::<Local>::from(modified).format("%Y-%m-%d %H:%M:%S%.9f %z").to_string();
         Ok(PatchFile { name, time, file: Some(file) })
-    };
-    Ok([one(&paths[0])?, one(&paths[1])?])
 }
 
 /// 一批文件的补丁，依次写在一起。
 pub fn patch_text(pairs: &[[Option<PathBuf>; 2]], settings: &OutputSettings, options: &Options) -> Result<String, String> {
     let mut out = String::new();
     for paths in pairs {
-        let files = read(paths)?;
+        let files = [read(paths[0].as_deref())?, read(paths[1].as_deref())?];
         let one = match settings.format {
             PatchFormat::Text(style) => patch(&files, style, settings.context, options),
             PatchFormat::Html => report_of(&files, options, Some(settings.context)),
@@ -121,10 +118,15 @@ pub fn patch_text(pairs: &[[Option<PathBuf>; 2]], settings: &OutputSettings, opt
     Ok(out)
 }
 
-fn report_of(files: &[PatchFile; 2], options: &Options, context: Option<u32>) -> String {
-    let texts = files.each_ref().map(|f| f.file.as_ref().map_or("", |f| f.text.as_str()));
-    let comparison = Comparison::new(texts[0], texts[1], options);
-    html_report(&[(Side::Left, &files[0].name, texts[0]), (Side::Right, &files[1].name, texts[1])], &comparison, context)
+/// 两个或三个文件的 HTML 报告，按画面从左到右。
+fn report_of(files: &[PatchFile], options: &Options, context: Option<u32>) -> String {
+    let texts: Vec<&str> = files.iter().map(|f| f.file.as_ref().map_or("", |f| f.text.as_str())).collect();
+    let comparison = match texts[..] {
+        [left, middle, right] => Comparison::three_way([left, middle, right], options, None, &Context::default()),
+        _ => Comparison::new(texts[0], texts[1], options),
+    };
+    let panes: Vec<_> = Side::all(files.len() > 2).iter().zip(files).zip(texts).map(|((s, f), text)| (*s, f.name.as_str(), text)).collect();
+    html_report(&panes, &comparison, context)
 }
 
 /// 写进文件；`append` 时接在原来的后面。
@@ -219,11 +221,11 @@ impl App {
             let different = rows.iter().copied().filter(|&i| !result.items[i].is_folder && result.items[i].is_difference());
             for i in different {
                 let item = &result.items[i];
-                let paths = SIDES.map(|s| item.exists(s).then(|| result.path(i, s)));
+                let paths: Vec<_> = result.sides().iter().map(|&s| item.exists(s).then(|| result.path(i, s))).collect();
                 let name = format!("{i}.html");
                 let target = beside.join(&name);
                 let done = blocking(move || {
-                    let files = read(&paths)?;
+                    let files = paths.iter().map(|p| read(p.as_deref())).collect::<Result<Vec<_>, _>>()?;
                     put(&target, &report_of(&files, &options, None), false).map_err(|e| e.to_string())
                 });
                 // 二进制文件没有逐行的报告，不加链接。
@@ -233,7 +235,8 @@ impl App {
                 }
             }
         }
-        let text = folder_report(&result, &rows, settings.report_style, &self.shown_columns(), &links);
+        let shown = self.shared.folder.with_untracked(|s| s.shown_columns(result.sides().len() > 2));
+        let text = folder_report(&result, &rows, settings.report_style, &shown, &links);
         if has_file && let Err(e) = put(&path, &text, false) {
             self.tell("报告没有写成", format!("{}\n{e}", path.display())).await;
             return false;
@@ -243,11 +246,6 @@ impl App {
         }
         self.finish_report(&path, settings.report_open && has_file).await;
         true
-    }
-
-    fn shown_columns(&self) -> Vec<&'static columns::Column> {
-        let shown = self.shared.folder.with_untracked(|s| s.columns.clone());
-        shown.into_iter().filter(|c| c.1).filter_map(|(key, _)| columns::find(key)).collect()
     }
 
     async fn finish_report(self, path: &Path, open: bool) {
@@ -311,8 +309,9 @@ fn folder_report(
     shown: &[&columns::Column],
     links: &std::collections::HashMap<usize, String>,
 ) -> String {
-    let roots = result.roots.each_ref().map(|r| r.display().to_string());
-    let title = format!("比较 {} 和 {}", roots[0], roots[1]);
+    let roots: Vec<String> = result.roots.iter().map(|r| r.display().to_string()).collect();
+    let in_order: Vec<&str> = result.sides().iter().map(|s| roots[s.index()].as_str()).collect();
+    let title = format!("比较 {}", in_order.join(" 和 "));
     let made = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let titles: Vec<&str> = shown.iter().map(|c| c.title).collect();
     let cells = rows.iter().map(|&i| {
@@ -357,8 +356,16 @@ fn folder_report(
                     format!("  <item>{}</item>\n", cells.collect::<String>())
                 })
                 .collect();
-            let (left, right) = (escape(&roots[0]), escape(&roots[1]));
-            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<comparison left=\"{left}\" right=\"{right}\" time=\"{made}\">\n{body}</comparison>\n")
+            let side = |side: &Side| {
+                let name = match side {
+                    Side::Left => "left",
+                    Side::Middle => "middle",
+                    Side::Right => "right",
+                };
+                format!(" {name}=\"{}\"", escape(&roots[side.index()]))
+            };
+            let folders: String = result.sides().iter().map(side).collect();
+            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<comparison{folders} time=\"{made}\">\n{body}</comparison>\n")
         }
     }
 }

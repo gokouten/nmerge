@@ -1,4 +1,4 @@
-//! 文件夹对比的画面：两侧路径、进度、条目列表和状态栏。
+//! 文件夹对比的画面：各侧路径、进度、条目列表和状态栏。
 
 use nmerge_core::{Item, Side, Status};
 use nsh_base::{
@@ -15,7 +15,7 @@ use super::{Folder, FolderCommand, Running, columns, menu};
 use crate::{
     command::Command,
     status::{cell, divider, press, row},
-    store::{SIDES, side_name},
+    store::side_name,
     ui::{
         icons::{Icon, Mark},
         theme,
@@ -31,7 +31,7 @@ pub fn folder_view(folder: Folder) -> impl IntoElement {
         .on_file_drop(move |e: &FileDropEvent| {
             folder.app.dropped(e.uris.iter().filter_map(|u| file_url_path(u)).collect());
         })
-        .child(view().flex_row().children(SIDES.map(|s| root_path(folder, s).into_element())))
+        .child(view().flex_row().children(folder.sides().iter().map(|&s| root_path(folder, s).into_element())))
         .child(when(move || folder.running.with(|r| r.is_some()), move || progress(folder)))
         .child(list(folder))
         .child(when(move || shared.view.with(|v| v.status_bar), move || status(folder)))
@@ -113,7 +113,9 @@ pub fn mark(item: &Item) -> Mark {
         Status::Identical => Mark::Same,
         Status::Different => Mark::Different,
         Status::Only(Side::Left) => Mark::Left,
-        Status::Only(_) => Mark::Right,
+        Status::Only(Side::Middle) => Mark::Middle,
+        Status::Only(Side::Right) => Mark::Right,
+        Status::Missing(side) => Mark::Missing(side),
         Status::Skipped | Status::Aborted => Mark::Skipped,
         Status::Pending => Mark::Pending,
         Status::Failed(_) => Mark::Failed,
@@ -124,7 +126,7 @@ fn list(folder: Folder) -> impl IntoElement {
     let shared = folder.app.shared;
     // 现在显示的列，按次序。
     let shown = computed(move || {
-        shared.folder.with(|s| s.columns.iter().filter(|(_, on)| *on).map(|(key, _)| *key).collect::<Vec<_>>())
+        shared.folder.with(|s| s.shown_columns(folder.three).iter().map(|c| c.key).collect::<Vec<_>>())
     });
     let name = Renderer::new(move |cell: &DataTableCell| name_cell(folder, cell.row as usize));
     let table_columns = move || -> Vec<DataTableColumn> {
@@ -167,7 +169,7 @@ fn list(folder: Folder) -> impl IntoElement {
             let class = |i: &usize| match result.items.get(*i).map(|i| &i.status) {
                 _ if selected.contains(i) => "bg-[#cce8ff]",
                 Some(Status::Different) => "bg-[#fff6cc]",
-                Some(Status::Only(_)) => "bg-[#ececec]",
+                Some(Status::Only(_) | Status::Missing(_)) => "bg-[#ececec]",
                 Some(Status::Failed(_)) => "bg-[#ffdede]",
                 Some(Status::Skipped | Status::Aborted) => "opacity-60",
                 _ => "",
@@ -253,8 +255,8 @@ fn list(folder: Folder) -> impl IntoElement {
         .on_column_move(move |moved: &DataTableColumnMove| {
             shared.folder.update(|s| {
                 let mut order: Vec<_> = moved.order.iter().filter_map(|k| columns::find(k)).map(|c| (c.key, true)).collect();
-                order.extend(s.columns.iter().filter(|(_, on)| !on));
-                s.columns = order;
+                order.extend(s.columns(folder.three).iter().filter(|(_, on)| !on));
+                s.columns[usize::from(folder.three)] = order;
             });
         })
         .flex_1()
@@ -361,7 +363,7 @@ fn rename_field(folder: Folder, name: String) -> impl IntoElement {
         .text_color(rgb(theme::TEXT))
 }
 
-/// 状态栏六格：消息、过滤器、比较方法、差异位置和两侧只读。
+/// 状态栏：消息、过滤器、比较方法、差异位置和各侧只读。
 fn status(folder: Folder) -> impl IntoElement {
     let shared = folder.app.shared;
     let message = move || {
@@ -396,8 +398,5 @@ fn status(folder: Folder) -> impl IntoElement {
         .child(cell(move || shared.folder.with(|s| s.method_name())))
         .child(divider())
         .child(cell(place))
-        .child(divider())
-        .child(locked(Side::Left))
-        .child(divider())
-        .child(locked(Side::Right))
+        .children(folder.sides().iter().flat_map(|&s| [divider().into_element(), locked(s).into_element()]))
 }

@@ -271,8 +271,8 @@ pub fn window() -> Vec<Row> {
 }
 
 fn bar(app: App) -> Vec<Row> {
-    if let Some(Doc::Folder(_)) = app.doc() {
-        return folder::menu_bar();
+    if let Some(Doc::Folder(folder)) = app.doc() {
+        return folder::menu_bar(folder.three);
     }
     let three = matches!(app.doc(), Some(Doc::Text(store)) if store.three);
     vec![

@@ -23,8 +23,8 @@ pub enum FolderCommand {
     Copy(Side, Target),
     Move(Side, Target),
     Delete(Side),
-    /// 两侧的都删。
-    DeleteBoth,
+    /// 各侧的都删。
+    DeleteAll,
     Rename,
     /// 把选中的条目从列表里藏起来。
     Hide,
@@ -36,7 +36,7 @@ pub enum FolderCommand {
     Extend(isize),
     OpenOutside { side: Side, folder: bool },
     CopyPaths(Side),
-    CopyBothPaths,
+    CopyAllPaths,
     CopyNames,
     CopyColumns,
 }
@@ -50,30 +50,33 @@ impl Folder {
         // 菜单一次问很多条，各侧能处理几个只数一遍就够，见 `counts`。
         let exists = |side: Side| self.counts.get().exists[side.index()] > 0;
         match command {
-            Refresh | SwapPanes(..) => !self.busy.get(),
-            ReadOnly(_) | SelectAll => true,
+            Refresh => !self.busy.get(),
+            SwapPanes(a, b) => !self.busy.get() && [a, b].iter().all(|s| self.sides().contains(s)),
+            ReadOnly(side) => self.sides().contains(&side),
+            SelectAll => true,
             GenerateReport => idle(),
             Next | Previous | First | Last => self.counts.get().differences,
             Current => self.lead.get().is_some(),
-            CopyFrom(side) => idle() && self.counts.get().copies[side.index()] > 0,
+            CopyFrom(side) => idle() && self.counts.get().copies(side, side.other()) > 0,
             Folder(own) => match own {
                 F::Open => any(),
                 F::RefreshSelected => any() && idle(),
-                F::Copy(side, Target::OtherSide) | F::Move(side, Target::OtherSide) => {
+                F::Copy(side, Target::Side(to)) | F::Move(side, Target::Side(to)) => {
                     let locked = matches!(own, F::Move(..)) && self.read_only[side.index()].get();
-                    idle() && !locked && self.counts.get().copies[side.index()] > 0
+                    idle() && !locked && self.counts.get().copies(side, to) > 0
                 }
                 F::Copy(side, Target::Elsewhere) => idle() && exists(side),
                 F::Move(side, Target::Elsewhere) | F::Delete(side) => {
                     idle() && exists(side) && !self.read_only[side.index()].get()
                 }
-                F::DeleteBoth => {
-                    idle() && [Side::Left, Side::Right].into_iter().any(|s| exists(s) && !self.read_only[s.index()].get())
+                F::DeleteAll => {
+                    idle() && self.sides().iter().copied().any(|s| exists(s) && !self.read_only[s.index()].get())
                 }
                 F::Rename => idle() && self.selected.with(|s| s.len() == 1),
                 F::OpenOutside { side, .. } => exists(side),
-                F::Hide | F::CopyPaths(_) | F::CopyBothPaths | F::CopyNames | F::CopyColumns => any(),
+                F::Hide | F::CopyPaths(_) | F::CopyAllPaths | F::CopyNames | F::CopyColumns => any(),
                 F::Expand(_) | F::Collapse => self.app.shared.folder.with(|s| s.tree),
+                F::Show(Show::Only(Side::Middle) | Show::Odd(_) | Show::Missing(_)) => self.three,
                 _ => true,
             },
             _ => false,
@@ -92,7 +95,7 @@ impl Folder {
         let settings = |f: &dyn Fn(&mut FolderSettings)| self.app.shared.folder.update(|s| f(s));
         match command {
             Refresh => self.refresh(),
-            SwapPanes(..) => self.swap(),
+            SwapPanes(a, b) => self.swap(a, b),
             ReadOnly(side) => self.read_only[side.index()].update(|r| *r = !*r),
             SelectAll => self.select_all(),
             First => self.jump(self.differences().first().copied()),
@@ -101,7 +104,7 @@ impl Folder {
             Previous => self.jump(self.beside(&self.differences(), false)),
             Current => self.jump(self.lead.get_untracked()),
             GenerateReport => dialogs::report(self.app),
-            CopyFrom(side) => self.copy(side, Target::OtherSide),
+            CopyFrom(side) => self.copy(side, Target::Side(side.other())),
             Folder(own) => match own {
                 F::Open => self.open(),
                 F::RefreshSelected => self.update(self.selected_keys()),
@@ -112,12 +115,12 @@ impl Folder {
                 F::Expand(which) => self.expand(which),
                 F::Collapse => self.expand(Expand::None),
                 F::Statistics => dialogs::statistics(*self),
-                F::Columns => dialogs::columns(self.app.shared),
+                F::Columns => dialogs::columns(self.app.shared, self.three),
                 F::Filters => dialogs::filters(self.app.shared),
                 F::Copy(side, to) => self.copy(side, to),
                 F::Move(side, to) => self.move_items(side, to),
                 F::Delete(side) => self.delete(&[side]),
-                F::DeleteBoth => self.delete(&[Side::Left, Side::Right]),
+                F::DeleteAll => self.delete(self.sides()),
                 F::Rename => self.renaming.set(self.selected.with_untracked(|s| s.first().copied())),
                 F::Hide => {
                     let keys = self.selected_keys();
@@ -129,7 +132,7 @@ impl Folder {
                 F::Extend(by) => self.extend(by),
                 F::OpenOutside { side, folder } => self.open_outside(side, folder),
                 F::CopyPaths(side) => self.copy_paths(&[side]),
-                F::CopyBothPaths => self.copy_paths(&[Side::Left, Side::Right]),
+                F::CopyAllPaths => self.copy_paths(self.sides()),
                 F::CopyNames => self.copy_names(),
                 F::CopyColumns => self.copy_columns(),
             },
