@@ -9,6 +9,7 @@ use crate::{
     app::{FileSettings, Shared},
     binary::BinarySettings,
     filter_files,
+    general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     image::ImageSettings,
     settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
@@ -61,6 +62,7 @@ struct Draft {
     folder: Signal<FolderSettings>,
     files: Signal<FileSettings>,
     colors: Signal<Colors>,
+    general: Signal<GeneralSettings>,
     backup_dir: Signal<String>,
     editor: Signal<String>,
     tab: Signal<String>,
@@ -138,6 +140,7 @@ pub fn options(shared: Shared) {
             folder: signal(shared.folder.get_untracked()),
             files: signal(shared.files.get_untracked()),
             colors: signal(shared.colors.get_untracked()),
+            general: signal(shared.general.get_untracked()),
             backup_dir: signal(shared.files.with_untracked(|f| f.backup_dir.clone())),
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
@@ -194,6 +197,7 @@ pub fn options(shared: Shared) {
                     i.in_folders = draft.image_in_folders.get_untracked();
                 });
                 shared.colors.set(colors);
+                shared.general.set(draft.general.get_untracked());
                 shared.folder.set(folder);
                 shared.options.set(options);
                 shared.view.set(view);
@@ -245,6 +249,7 @@ pub fn options(shared: Shared) {
 }
 
 type ViewFlag = (fn(&ViewOptions) -> bool, fn(&mut ViewOptions, bool));
+type GeneralFlag = (fn(&GeneralSettings) -> bool, fn(&mut GeneralSettings, bool));
 type FileFlag = (fn(&FileSettings) -> bool, fn(&mut FileSettings, bool));
 
 fn view_check(d: Draft, y: f32, title: &'static str, (get, set): ViewFlag) -> AnyElement {
@@ -253,6 +258,11 @@ fn view_check(d: Draft, y: f32, title: &'static str, (get, set): ViewFlag) -> An
 
 fn file_check(d: Draft, (x, y): (f32, f32), title: &'static str, (get, set): FileFlag) -> AnyElement {
     check((x, y, 299.0, 10.0), title, move || d.files.with(get), move |on| d.files.update(|f| set(f, on))).into_element()
+}
+
+fn general_check(d: Draft, y: f32, title: &'static str, (get, set): GeneralFlag) -> AnyElement {
+    let g = d.general;
+    check((7.0, y, 310.0, 10.0), title, move || g.with(get), move |on| g.update(|g| set(g, on))).into_element()
 }
 
 fn titles<T>(table: &[(T, &str, &str)]) -> Vec<(String, String)> {
@@ -265,15 +275,32 @@ fn general(d: Draft) -> Vec<AnyElement> {
     let reload = move || v.with(|v| RELOAD.iter().find(|r| r.0 == v.reload).map_or("", |r| r.1).to_owned());
     let set_esc = move |name: &str| v.update(|v| v.esc = ESC.iter().find(|e| e.1 == name).map_or(v.esc, |e| e.0));
     let set_reload = move |name: &str| v.update(|v| v.reload = RELOAD.iter().find(|r| r.1 == name).map_or(v.reload, |r| r.0));
+    let g = d.general;
+    let single = move || g.with(|g| name_in(&SINGLE, g.single).to_owned());
+    let set_single = move |name: &str| g.update(|g| g.single = settings::pick(&SINGLE, name, g.single));
+    let complete = move || g.with(|g| name_in(&COMPLETE, g.complete).to_owned());
+    let set_complete = move |name: &str| g.update(|g| g.complete = settings::pick(&COMPLETE, name, g.complete));
+    let chinese = vec![("zh".to_owned(), "简体中文".to_owned())];
     vec![
         view_check(d, 6.0, "打开后跳到第一处差异", (|v| v.scroll_to_first, |v, on| v.scroll_to_first = on)),
         view_check(d, 18.0, "打开后跳到第一处行内差异", (|v| v.scroll_to_first_inline, |v, on| v.scroll_to_first_inline = on)),
         label((7.0, 29.0, 310.0, 10.0), "按下 Esc 时：").into_element(),
         list((7.0, 39.0, 310.0, 14.0), "按 Esc 关闭窗口", titles(&ESC), esc, set_esc).into_element(),
+        general_check(d, 56.0, "在打开对话框里自动检查路径", (|g| g.verify, |g, on| g.verify = on)),
+        label((7.0, 67.0, 310.0, 10.0), "已经开着时再启动（重新启动后生效）：").into_element(),
+        list((7.0, 77.0, 310.0, 14.0), "单一实例模式", titles(&SINGLE), single, set_single).into_element(),
+        general_check(d, 95.0, "关闭多个标签时先询问", (|g| g.ask_many, |g, on| g.ask_many = on)),
         file_check(d, (7.0, 107.0), "保存后保留原来的修改时间", (|f| f.keep_times, |f, on| f.keep_times = on)),
+        general_check(d, 119.0, "启动时显示打开对话框", (|g| g.open_first, |g, on| g.open_first = on)),
+        general_check(d, 131.0, "点“比较”后关闭打开对话框", (|g| g.close_open, |g, on| g.close_open = on)),
+        label((7.0, 148.0, 310.0, 10.0), "在打开对话框里输入路径时提示：").into_element(),
+        list((7.0, 158.0, 310.0, 14.0), "自动完成", titles(&COMPLETE), complete, set_complete).into_element(),
         label((7.0, 174.0, 310.0, 10.0), "文件在外部改动后：").into_element(),
-        list((7.0, 185.0, 310.0, 14.0), "自动重新加载", titles(&RELOAD), reload, set_reload).into_element(),
+        list((7.0, 184.0, 310.0, 14.0), "自动重新加载", titles(&RELOAD), reload, set_reload).into_element(),
+        label((7.0, 200.0, 310.0, 10.0), "语言：").into_element(),
+        list((7.0, 210.0, 310.0, 14.0), "语言", chinese, || "zh".to_owned(), |_| {}).into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            g.set(GeneralSettings::default());
             let new = ViewOptions::default();
             v.update(|v| {
                 (v.scroll_to_first, v.scroll_to_first_inline) = (new.scroll_to_first, new.scroll_to_first_inline);

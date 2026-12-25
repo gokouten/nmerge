@@ -3,11 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use nmerge_core::Project;
-use nsh_core::{element::desktop::{MenuItem, popup_menu}, prelude::*};
+use nsh_core::{element::desktop::{MenuItem, popup_menu}, keymap::When, prelude::*};
 
 use crate::{
     app::App,
-    ui::form::{check, close, field, group, label, open_dialog, push},
+    general::{Complete, completions},
+    ui::form::{candidates, check, close, drop_button, field, group, label, open_dialog, push, typed_field},
 };
 
 /// 三组的标题。填两个时是左、右，填三个时是左、中、右。
@@ -37,6 +38,34 @@ fn verdict(paths: &[String; 3]) -> Result<&'static str, &'static str> {
     }
 }
 
+/// 候选最多几个，正好不超出对话框。
+const MOST: usize = 9;
+
+/// 输入框下面的候选：哪个输入框，有哪些，用键盘选到第几个。
+#[derive(Clone, PartialEq, Default)]
+struct Hints {
+    field: usize,
+    all: Vec<String>,
+    at: Option<usize>,
+}
+
+/// 第 `i` 个输入框以前用过的路径，最近的在前；`typed` 不空时只要含有它的。
+fn used(app: App, i: usize, typed: &str) -> Vec<String> {
+    let typed = typed.to_lowercase();
+    let mut all: Vec<String> = Vec::new();
+    app.shared.recent.with_untracked(|recent| {
+        // 输入时不分是第几个用过的，点开列表时先给同一个输入框的。
+        let same = recent.iter().filter_map(|paths| paths.get(i));
+        for path in same.chain(recent.iter().flatten()) {
+            if path.to_lowercase().contains(&typed) && *path != typed && !all.contains(path) {
+                all.push(path.clone());
+            }
+        }
+    });
+    all.truncate(MOST);
+    all
+}
+
 pub fn open(app: App) {
     open_dialog("open", "选择要比较的内容", (466.0, 242.0), move || {
         // 先填上正在比较的几个。
@@ -60,11 +89,60 @@ pub fn open(app: App) {
                 });
             }
         };
+        let general = app.shared.general;
+        // 设置里不要边输入边检查时，等按了“比较”再说。
+        let pressed = signal(false);
         let judged = move || verdict(&paths.map(|p| p.get()));
+        let hints = signal(Hints::default());
+        let ask = stored(0_u32);
+        let hint = move |i: usize, typed: &str| {
+            ask.replace(ask.get() + 1);
+            let mine = ask.get();
+            match general.with_untracked(|g| g.complete) {
+                Complete::Nothing => {}
+                Complete::Recent if typed.is_empty() => hints.set(Hints::default()),
+                Complete::Recent => hints.set(Hints { field: i, all: used(app, i, typed), at: None }),
+                Complete::Files => {
+                    let typed = typed.to_owned();
+                    spawn(async move {
+                        let all = blocking(move || completions(&typed, MOST)).await.unwrap_or_default();
+                        // 又输入了别的，这份就不用了。
+                        if ask.get() == mine {
+                            hints.set(Hints { field: i, all, at: None });
+                        }
+                    });
+                }
+            }
+        };
+        let hide = move || {
+            ask.replace(ask.get() + 1);
+            hints.set(Hints::default());
+        };
+        let take = move |path: String| {
+            paths[hints.with_untracked(|h| h.field)].set(path);
+            hide();
+        };
+        let showing = move || hints.with(|h| !h.all.is_empty());
+        let step = move |down: bool| {
+            hints.update(|h| {
+                let last = h.all.len() - 1;
+                h.at = match h.at {
+                    None => Some(if down { 0 } else { last }),
+                    Some(i) if down => (i < last).then_some(i + 1),
+                    Some(i) => i.checked_sub(1),
+                };
+            });
+        };
         let status = move || match judged() {
+            _ if !general.with(|g| g.verify) && !pressed.get() => "",
             Ok(text) | Err(text) => text,
         };
         let compare = move || {
+            if let Some(path) = hints.with_untracked(|h| Some(h.all[h.at?].clone())) {
+                return take(path);
+            }
+            hide();
+            pressed.set(true);
             if untracked(judged).is_err() {
                 return;
             }
@@ -76,7 +154,9 @@ pub fn open(app: App) {
                 s.include_subfolders = subfolders.get_untracked();
             });
             app.compare(chosen.collect());
-            close();
+            if general.with_untracked(|g| g.close_open) {
+                close();
+            }
         };
         // 项目按钮：弹出菜单里打开、载入（只填进这个窗口）、保存。
         let project = move || {
@@ -131,7 +211,15 @@ pub fn open(app: App) {
             let lock = read_only[i];
             all.extend([
                 group((6.0, top, 454.0, 46.0), GROUPS[i]).into_element(),
-                field((10.0, top + 12.0, 446.0, 13.0), FIELDS[i], paths[i], i == 0, compare).into_element(),
+                typed_field((10.0, top + 12.0, 434.0, 13.0), FIELDS[i], paths[i], i == 0, move |v| hint(i, v), compare).into_element(),
+                drop_button((443.0, top + 12.0, 13.0, 13.0), "以前用过的", move || {
+                    let open = untracked(showing);
+                    hide();
+                    if !open {
+                        hints.set(Hints { field: i, all: used(app, i, ""), at: None });
+                    }
+                })
+                .into_element(),
                 check((16.0, top + 30.0, 100.0, 10.0), "只读", move || lock.get(), move |v| lock.set(v)).into_element(),
                 push((120.0, top + 28.0, 80.0, 14.0), swap_label, false, swap(a, b)).into_element(),
                 push((306.0, top + 28.0, 73.0, 14.0), "文件夹...", false, browse(i, true)).into_element(),
@@ -146,6 +234,18 @@ pub fn open(app: App) {
             push((316.0, 197.0, 70.0, 20.0), "比较", true, compare).into_element(),
             push((390.0, 197.0, 70.0, 20.0), "取消", false, close).into_element(),
             label((6.0, 224.0, 440.0, 12.0), status).into_element(),
+            dynamic(move || {
+                let (i, all) = hints.with(|h| (h.field, h.all.clone()));
+                if all.is_empty() {
+                    return view().into_element();
+                }
+                for key in ["down", "up"] {
+                    on_key_with(key, KeyOptions { when: When::Always, over_focused: true.into(), ..KeyOptions::default() }, move |_| step(key == "down"));
+                }
+                on_key_with("escape", KeyOptions { over_focused: true.into(), ..KeyOptions::default() }, move |_| hide());
+                candidates((10.0, 6.0 + 48.0 * i as f32 + 25.0, 446.0), all, move || hints.with(|h| h.at), take).into_element()
+            })
+            .into_element(),
         ]);
         view().flex_1().children(all)
     });

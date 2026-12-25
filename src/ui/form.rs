@@ -157,11 +157,26 @@ pub fn field(
     focus: bool,
     on_submit: impl Fn() + 'static,
 ) -> impl IntoElement {
+    typed_field(place, name, value, focus, |_| {}, on_submit)
+}
+
+/// 单行输入框，每次输入后还做 `on_type`。
+pub fn typed_field(
+    place: Place,
+    name: &'static str,
+    value: Signal<String>,
+    focus: bool,
+    on_type: impl Fn(&str) + 'static,
+    on_submit: impl Fn() + 'static,
+) -> impl IntoElement {
     at(place).child(
         input()
             .label(name)
             .value(move || value.get())
-            .on_change(move |v: &str| value.set(v.to_owned()))
+            .on_change(move |v: &str| {
+                value.set(v.to_owned());
+                on_type(v);
+            })
             .submit_behavior(SubmitBehavior::Submit)
             .on_submit(move |_: &str| on_submit())
             .auto_focus(focus)
@@ -174,6 +189,52 @@ pub fn field(
             .text_size(theme::UI_TEXT)
             .text_color(theme::TEXT),
     )
+}
+
+/// 贴在输入框右端的小按钮，打开它的下拉列表。
+pub fn drop_button(place: Place, name: &'static str, on_press: impl Fn() + 'static) -> impl IntoElement {
+    at(place).child(
+        button()
+            .accessibility_label(name)
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .bg(theme::EDITOR)
+            .border_1()
+            .border_color(theme::BOX)
+            .hover(|s| s.bg(theme::CHROME_HOVER))
+            .on_press(on_press)
+            .child(words("▾")),
+    )
+}
+
+/// 输入框下面的候选，按 `chosen` 标出一个；点一个就选它。盖在别的控件上，要放在最后。
+pub fn candidates(
+    (x, y, w): (f32, f32, f32),
+    all: Vec<String>,
+    chosen: impl Fn() -> Option<usize> + Copy + 'static,
+    on_pick: impl Fn(String) + 'static,
+) -> impl IntoElement {
+    let on_pick = Rc::new(on_pick);
+    view()
+        .absolute()
+        .left(px(x * X))
+        .top(px(y * Y))
+        .w(px(w * X))
+        .bg(theme::EDITOR)
+        .border_1()
+        .border_color(theme::BOX)
+        .children(all.into_iter().enumerate().map(move |(i, one)| {
+            let (on_pick, shown) = (on_pick.clone(), one.clone());
+            button()
+                .h(px(20.0))
+                .px(px(4.0))
+                .justify_center()
+                .bg(move || if chosen() == Some(i) { theme::CHROME_PRESSED } else { theme::EDITOR })
+                .hover(|s| s.bg(theme::CHROME_HOVER))
+                .on_press(move || on_pick(one.clone()))
+                .child(words(shown).number_of_lines(1))
+        }))
 }
 
 /// 下拉框。

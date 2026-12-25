@@ -38,6 +38,8 @@ fn differences_are_copied_and_undone() {
 #[test]
 fn the_keyboard_works_without_a_click_first() {
     let mut t = open("keys");
+    // 画面出来后再过一帧才拿到焦点；慢的机器上，按键会赶在它前面。
+    t.app.idle(Duration::from_millis(200)).unwrap();
     t.keys(&["alt+down"]);
     t.see("第 1 处差异（共 2 处）");
     t.keys(&["Delete"]);

@@ -13,6 +13,7 @@ mod filter_bar;
 mod filter_files;
 mod folder;
 mod frames;
+pub mod general;
 mod history;
 mod image;
 mod launch;
@@ -70,6 +71,7 @@ pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
     let (minimized, mode) = (launch.minimized, if launch.maximized { WindowMode::Maximized } else { WindowMode::Normal });
     let app = State::new(launch.fresh);
     app.launch(launch);
+    general::listen(app);
     command::ask_before_quitting(app);
     menu::install(app);
     window()
@@ -90,6 +92,9 @@ pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
         .content(move || {
             if minimized {
                 current_window().minimize();
+            }
+            if app.opens_with_dialog() {
+                app.start(async move { dialogs::open(app) });
             }
             current_window().on_focus_change(move |focused| {
                 if focused {

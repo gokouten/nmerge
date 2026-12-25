@@ -19,6 +19,7 @@ use crate::{
     binary::{Binaries, BinarySettings},
     command::ToFile,
     files::Content,
+    general::GeneralSettings,
     launch::Launch,
     frames::Frames,
     folder::{Folder, FolderSettings},
@@ -109,6 +110,7 @@ pub struct Shared {
     pub image: Signal<ImageSettings>,
     pub binary: Signal<BinarySettings>,
     pub output: Signal<OutputSettings>,
+    pub general: Signal<GeneralSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
 }
@@ -273,6 +275,7 @@ impl App {
             rules: signal(RuleSettings::default()),
             files: signal(FileSettings::default()),
             output: signal(OutputSettings::default()),
+            general: signal(GeneralSettings::default()),
             table: signal(TableSettings::default()),
             image: signal(ImageSettings::default()),
             binary: signal(BinarySettings::default()),
@@ -685,8 +688,19 @@ impl App {
     pub fn close_all(&self) {
         let app = *self;
         self.start(async move {
-            app.close_every_tab().await;
+            if app.may_close_many().await {
+                app.close_every_tab().await;
+            }
         });
+    }
+
+    /// 设置里要求时，关掉几个标签前先问。
+    async fn may_close_many(self) -> bool {
+        let count = self.tabs.with_untracked(Vec::len);
+        count < 2
+            || !self.shared.general.with_untracked(|g| g.ask_many)
+            || self.launch.with(|l| l.quiet)
+            || self.ask("关闭多个标签", format!("要关掉全部 {count} 个标签吗？"), "关闭").await
     }
 
     /// 逐个关闭。用户取消时停下，返回 `false`。
@@ -707,15 +721,15 @@ impl App {
         }
         let app = *self;
         self.start(async move {
-            let mut free = true;
+            let mut free = app.may_close_many().await;
             for tab in app.tabs.get_untracked() {
+                if !free {
+                    break;
+                }
                 if untracked(|| tab.doc.has_changes()) {
                     app.active.set(tab.id);
                 }
-                if !tab.may_close().await {
-                    free = false;
-                    break;
-                }
+                free = tab.may_close().await;
             }
             ASKING.set(false);
             if free {

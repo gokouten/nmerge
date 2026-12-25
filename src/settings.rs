@@ -8,6 +8,7 @@ use nsh_core::{prelude::*, storage::Storage};
 use crate::{
     app::Shared,
     dialogs,
+    general,
     rules::RuleSettings,
     output::{FORMATS, PAPERS, Paper, REPORTS},
     store::{Esc, Reload},
@@ -85,6 +86,7 @@ pub fn keep(shared: Shared, fresh: bool) {
         shared.recent.set(all.filter(|paths| matches!(paths.len(), 2 | 3)).collect());
     }
     effect(move || write(SETTINGS, describe(shared)));
+    effect(move || general::note_single(shared.general.with(|g| g.single)));
     effect(move || {
         let lines = shared.recent.with(|r| r.iter().map(|paths| paths.join("\t") + "\n").collect::<String>());
         write(RECENT, lines);
@@ -188,6 +190,7 @@ fn describe(shared: Shared) -> String {
         ("markers", markers.enabled.to_string()),
     ];
     // 每个标记一行，读回时依次加上。
+    entries.extend(shared.general.with(|g| g.describe()));
     entries.extend(shared.rules.with(|r| r.describe()));
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
@@ -336,6 +339,7 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
         "color_schemes" => c.restore_saved(value),
         _ => {}
     });
+    shared.general.update(|g| g.restore(name, value));
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
     shared.image.update(|i| i.restore(name, value));

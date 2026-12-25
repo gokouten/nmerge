@@ -263,3 +263,41 @@ fn a_color_scheme_can_be_saved_and_the_mode_changed() {
     t.app.press("role:button[确定]").unwrap();
     t.see("有 1 处差异");
 }
+
+#[test]
+fn a_path_can_be_completed_while_typing() {
+    let mut t = open("complete", "a\n", "a\n");
+    t.see("完全相同");
+    let other = t.left.with_file_name("another.txt");
+    fs::write(&other, "b\n").unwrap();
+    t.keys(&["mod+o"]);
+    t.see("文件已选好");
+    let start = other.display().to_string();
+    t.app.clear("第一个路径").unwrap();
+    t.app.type_text("第一个路径", start.strip_suffix("ther.txt").unwrap()).unwrap();
+    t.see(&start);
+    // 选中候选的回车只填上，再按一次才比较。
+    t.keys(&["down", "enter"]);
+    t.see("文件已选好");
+    t.keys(&["enter"]);
+    t.see("有 1 处差异");
+}
+
+#[test]
+fn closing_many_tabs_asks_first_when_told_to() {
+    let mut t = open("many", "a\n", "b\n");
+    t.see("有 1 处差异");
+    t.keys(&["mod+,"]);
+    t.see("关闭多个标签时先询问");
+    t.app.press("关闭多个标签时先询问").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.keys(&["mod+n"]);
+    t.app.wait_until("第二个标签", Duration::from_secs(5), |s| s.texts().iter().any(|t| t.contains("未命名"))).unwrap();
+    t.app.on_dialog(|d| {
+        assert_eq!(d.title.as_deref(), Some("关闭多个标签"));
+        DialogAnswer::Press("关闭".to_owned())
+    });
+    t.choose(&["窗口(W)", "全部关闭(S)"]);
+    let empty = |s: &nsh_testing::Screen| !s.texts().iter().any(|t| t.contains("未命名") || t.contains("left.txt"));
+    t.app.wait_until("全部关掉", Duration::from_secs(5), empty).unwrap();
+}

@@ -42,6 +42,8 @@ pub struct Launch {
     pub quiet: bool,
     /// 退出时用返回值说明比较结果。
     exit_code: bool,
+    /// 三路比较完了就自动合并到中间。
+    merge: bool,
     /// 不读也不存设置。
     pub fresh: bool,
     new: bool,
@@ -158,6 +160,7 @@ impl Launch {
             "fl" => self.focus = Some(0),
             "fm" => self.focus = Some(1),
             "fr" => self.focus = Some(2),
+            "am" => self.merge = true,
             "new" => self.new = true,
             "self-compare" => self.twin = true,
             "clipboard-compare" => self.clipboard = true,
@@ -166,8 +169,8 @@ impl Launch {
             "noninteractive" => self.quiet = true,
             "noprefs" => self.fresh = true,
             "enableexitcode" => self.exit_code = true,
-            // 本来就是每次新开一个。
-            "s-" => {}
+            // 启动界面以前就看过了，见 `general::single_now`。
+            "s" | "sw" | "s-" => {}
             _ => return false,
         }
         true
@@ -212,6 +215,21 @@ fn setting(name: &str, value: &str) -> Option<(String, String)> {
 }
 
 impl App {
+    /// 后来启动的那个在 `cwd` 里要求的事。它已经退出了，不用等它，也不能替它退出。
+    pub fn launch_again(&self, mut launch: Launch, cwd: &Path) {
+        let places = launch.paths.iter_mut().chain(&mut launch.output).chain(&mut launch.report);
+        places.for_each(|p| *p = cwd.join(&p));
+        (launch.quiet, launch.exit_code, launch.close_if_same) = (false, false, None);
+        self.launched.replace(false);
+        self.launch(launch);
+    }
+
+    /// 启动时什么也没给，设置里又要求先选文件。
+    pub fn opens_with_dialog(&self) -> bool {
+        let empty = self.launch.with(|l| l.paths.is_empty() && !l.new && !l.clipboard && !l.quiet);
+        empty && self.shared.general.with_untracked(|g| g.open_first)
+    }
+
     /// 照命令行办事。
     pub fn launch(&self, launch: Launch) {
         self.launch.replace(launch.clone());
@@ -306,6 +324,9 @@ impl App {
                 let side = store.sides()[launch.focus.map_or(0, |f| if store.three { f } else { f.min(1) })];
                 store.go_to_position(side, launch.line.unwrap_or(1).max(1) - 1, launch.column.unwrap_or(1).max(1) - 1);
             }
+            if launch.merge && store.three {
+                store.auto_merge();
+            }
             if let Some(output) = launch.output.clone() {
                 store.begin_merge(Some(output));
             }
@@ -368,9 +389,9 @@ mod tests {
     #[test]
     fn what_is_not_understood_is_reported() {
         // 不认得的 `/名字` 在这里是路径。
-        let l = parse(&["/etc", "-nope", "/s", "-cfg", "Settings/DiffContextV2=-1", "-cfg", "x", "-cp", "1251", "-or"]);
+        let l = parse(&["/etc", "-nope", "/al", "-cfg", "Settings/DiffContextV2=-1", "-cfg", "x", "-cp", "1251", "-or"]);
         assert_eq!(l.paths, [PathBuf::from("/etc")]);
-        assert_eq!(l.unused, ["-nope", "/s", "-cfg x", "-or"]);
+        assert_eq!(l.unused, ["-nope", "/al", "-cfg x", "-or"]);
         assert_eq!(l.changes, [("context".into(), "all".into())]);
         assert_eq!(l.encoding.as_deref(), Some("windows-1251"));
     }
