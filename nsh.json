@@ -1,0 +1,9 @@
+{
+  "name": "nmerge",
+  "id": "io.github.gokouten.nmerge",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App",
+  "appearance": "light"
+}

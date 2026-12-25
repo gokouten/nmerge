@@ -1,0 +1,453 @@
+//! 行级对比：差异块、两侧对齐的行号、行内差异。
+
+use std::{borrow::Cow, ops::Range};
+
+use imara_diff::{Algorithm, Diff, InternedInput};
+
+use crate::{align::align, comments::CommentStyle, file::Eols, inline::inline_diff, moved::{Move, find_moves}};
+
+/// 两栏中的一栏。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    pub fn other(self) -> Side {
+        match self {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// 空白字符怎么参与比较。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Whitespace {
+    /// 逐字比较。
+    #[default]
+    Compare,
+    /// 空白数量不同视为相同，行尾空白忽略。
+    IgnoreChanges,
+    /// 完全忽略空白。
+    IgnoreAll,
+}
+
+/// 行级对比的算法。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiffAlgorithm {
+    #[default]
+    Myers,
+    /// 结果最短，大改动时较慢。
+    Minimal,
+    Histogram,
+}
+
+/// 比较选项。默认值与 WinMerge 相同。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    pub whitespace: Whitespace,
+    pub ignore_case: bool,
+    /// 只含空行的差异不算差异（仍会标成“忽略的差异”）。
+    pub ignore_blank_lines: bool,
+    pub ignore_numbers: bool,
+    /// 只差换行符（Windows/Unix/Mac）的行视为相同。
+    pub ignore_eol: bool,
+    /// 一个文件末尾有换行、另一个没有，不算差异。
+    pub ignore_missing_trailing_eol: bool,
+    /// 换行当成空格：只是断行位置不同的差异不算差异。
+    pub ignore_line_breaks: bool,
+    /// 只差在注释里的差异不算差异。
+    pub ignore_comments: bool,
+    /// 内容相同、编码不同时视为相同。不影响逐行比较。
+    pub ignore_codepage: bool,
+    pub algorithm: DiffAlgorithm,
+    /// 差异的边界靠近缩进变化处，读起来更自然。
+    pub indent_heuristic: bool,
+    /// 计算行内差异。
+    pub inline: bool,
+    /// 把一处差异里相似的行对到一起，对不上的行单独成为一处差异。
+    pub align_similar: bool,
+    /// 找出换了位置的行。
+    pub moved_blocks: bool,
+}
+
+/// 文本之外还要参与比较的信息。
+#[derive(Debug, Clone, Default)]
+pub struct Context {
+    /// 两侧的换行符；`None` 时不比较。
+    pub eols: Option<[Eols; 2]>,
+    /// 注释写法；`None` 时 `ignore_comments` 不起作用。
+    pub comments: Option<CommentStyle>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            whitespace: Whitespace::Compare,
+            ignore_case: false,
+            ignore_blank_lines: false,
+            ignore_numbers: false,
+            ignore_eol: false,
+            ignore_missing_trailing_eol: false,
+            ignore_line_breaks: false,
+            ignore_comments: false,
+            ignore_codepage: false,
+            algorithm: DiffAlgorithm::Myers,
+            indent_heuristic: true,
+            inline: true,
+            align_similar: false,
+            moved_blocks: false,
+        }
+    }
+}
+
+/// 一处差异。两侧的行按顺序一一对齐，较短一侧在末尾补空行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hunk {
+    pub left: Range<u32>,
+    pub right: Range<u32>,
+    /// 在对齐后的画面里从第几行开始。
+    pub row: u32,
+    /// 被选项忽略的差异：显示，但不计数，也不参与跳转。
+    pub ignored: bool,
+}
+
+impl Hunk {
+    pub fn range(&self, side: Side) -> Range<u32> {
+        match side {
+            Side::Left => self.left.clone(),
+            Side::Right => self.right.clone(),
+        }
+    }
+
+    /// 对齐后占多少行。
+    pub fn rows(&self) -> u32 {
+        (self.left.len() as u32).max(self.right.len() as u32)
+    }
+}
+
+/// 一段藏起来的行，两侧行数相同。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skip {
+    pub left: Range<u32>,
+    pub right: Range<u32>,
+    /// 对齐后的行号。
+    pub rows: Range<u32>,
+}
+
+impl Skip {
+    pub fn range(&self, side: Side) -> Range<u32> {
+        match side {
+            Side::Left => self.left.clone(),
+            Side::Right => self.right.clone(),
+        }
+    }
+}
+
+/// 某一侧为了对齐而补的空行。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ghost {
+    /// 空行位于这一行之前；等于总行数时位于全文末尾。
+    pub before_line: u32,
+    pub rows: u32,
+    /// 属于哪个差异块。
+    pub hunk: usize,
+}
+
+/// 一行之内不同的片段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineSpan {
+    pub line: u32,
+    /// UTF-16 列。
+    pub columns: Range<u32>,
+    pub hunk: usize,
+}
+
+/// 一次对比的结果。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Comparison {
+    pub hunks: Vec<Hunk>,
+    /// 两侧各有多少行（末尾换行后的空行也算一行，与编辑器一致）。
+    pub line_counts: [u32; 2],
+    /// 对齐后的总行数。
+    pub rows: u32,
+    inline: [Vec<InlineSpan>; 2],
+    /// 换了位置的行块，按左侧先后。
+    pub moves: Vec<Move>,
+}
+
+/// 超过这个长度的行不做行内对比，整行标色。
+const MAX_INLINE_LINE: usize = 4_000;
+
+/// 按编辑器的规则分行：`"a\n"` 是两行，第二行为空。
+pub fn lines_of(text: &str) -> Vec<&str> {
+    text.split('\n').collect()
+}
+
+impl Comparison {
+    /// 对比两段文本（换行须已统一为 `\n`）。
+    pub fn new(left: &str, right: &str, options: &Options) -> Comparison {
+        Comparison::with_context(left, right, options, &Context::default())
+    }
+
+    /// 对比两段文本，连同换行符和注释。
+    pub fn with_context(left: &str, right: &str, options: &Options, context: &Context) -> Comparison {
+        let left = lines_of(left);
+        let right = lines_of(right);
+        let mut result = Comparison {
+            line_counts: [left.len() as u32, right.len() as u32],
+            ..Comparison::default()
+        };
+
+        let eols = context.eols.as_ref().filter(|[l, r]| !options.ignore_eol && l != r);
+        let keys = |lines: &[&'_ str], side: Side| -> Vec<String> {
+            let eols = eols.map(|e| &e[side.index()]);
+            lines
+                .iter()
+                .enumerate()
+                .map(|(i, line)| {
+                    let mut key = normalize(line, options).into_owned();
+                    // 正文里没有换行，加在末尾不会与内容相混。
+                    key.push_str(eols.map_or("", |e| e.of_line(i).as_str()));
+                    key
+                })
+                .collect()
+        };
+        let (left_keys, right_keys) = (keys(&left, Side::Left), keys(&right, Side::Right));
+        let mut input = InternedInput::<&str>::default();
+        input.update_before(left_keys.iter().map(String::as_str));
+        input.update_after(right_keys.iter().map(String::as_str));
+        let algorithm = match options.algorithm {
+            DiffAlgorithm::Myers => Algorithm::Myers,
+            DiffAlgorithm::Minimal => Algorithm::MyersMinimal,
+            DiffAlgorithm::Histogram => Algorithm::Histogram,
+        };
+        let mut diff = Diff::compute(algorithm, &input);
+        if options.indent_heuristic {
+            diff.postprocess_lines(&input);
+        } else {
+            diff.postprocess_no_heuristic(&input);
+        }
+        let code = context.comments.filter(|_| options.ignore_comments).map(|c| [c.strip(&left), c.strip(&right)]);
+        let ignored = |l: &Range<u32>, r: &Range<u32>| {
+            let blank = |lines: &[&str]| lines.iter().all(|l| l.trim().is_empty());
+            let (a, b) = (&left[range(l)], &right[range(r)]);
+            if options.ignore_blank_lines && blank(a) && blank(b) {
+                return true;
+            }
+            // 文末多一个换行，表现为多一个空的最后一行。
+            let last = |lines: &[&str], own: &Range<u32>, other: &Range<u32>| {
+                other.is_empty() && own.len() == 1 && own.end as usize == lines.len() && lines[own.start as usize].is_empty()
+            };
+            if options.ignore_missing_trailing_eol && (last(&left, l, r) || last(&right, r, l)) {
+                return true;
+            }
+            if options.ignore_line_breaks {
+                let words = |lines: &[&str]| normalize(&lines.join(" "), options).split_whitespace().collect::<String>();
+                let spaced = |lines: &[&str]| normalize(&lines.join(" "), options).split_whitespace().collect::<Vec<_>>().join(" ");
+                let same = match options.whitespace {
+                    Whitespace::IgnoreAll => words(a) == words(b),
+                    _ => spaced(a) == spaced(b),
+                };
+                if same {
+                    return true;
+                }
+            }
+            code.as_ref().is_some_and(|[a, b]| {
+                let kept = |lines: &[String]| -> Vec<String> {
+                    let kept = lines.iter().map(|l| normalize(l.trim_end(), options).into_owned());
+                    kept.filter(|l| !l.trim().is_empty()).collect()
+                };
+                kept(&a[range(l)]) == kept(&b[range(r)])
+            })
+        };
+
+        // 差异块之前累计的行数。
+        let mut row = 0;
+        let mut left_end = 0;
+        let mut found: Vec<_> = diff.hunks().map(|h| (h.before, h.after)).collect();
+        if options.align_similar {
+            found = found.into_iter().flat_map(|(l, r)| align(&left_keys, &right_keys, l, r)).collect();
+        }
+        for (before, after) in found {
+            row += before.start - left_end;
+            let ignored = ignored(&before, &after);
+            let hunk = Hunk { left: before.clone(), right: after.clone(), row, ignored };
+            row += hunk.rows();
+            left_end = before.end;
+            if options.inline && !ignored {
+                let index = result.hunks.len();
+                for (l, r) in before.clone().zip(after.clone()) {
+                    let (a, b) = (left[l as usize], right[r as usize]);
+                    if a.len() > MAX_INLINE_LINE || b.len() > MAX_INLINE_LINE {
+                        continue;
+                    }
+                    let spans = inline_diff(a, b, options);
+                    for (side, (line, spans)) in [(l, spans.0), (r, spans.1)].into_iter().enumerate() {
+                        result.inline[side].extend(
+                            spans.into_iter().map(|columns| InlineSpan { line, columns, hunk: index }),
+                        );
+                    }
+                }
+            }
+            result.hunks.push(hunk);
+        }
+        if options.moved_blocks {
+            result.moves = find_moves(&result.hunks, &left_keys, &right_keys);
+        }
+        result.rows = row + (left.len() as u32 - left_end);
+        result
+    }
+
+    /// 计入数量、参与跳转的差异数。
+    pub fn significant(&self) -> usize {
+        self.hunks.iter().filter(|h| !h.ignored).count()
+    }
+
+    /// 某一侧的行内差异，按位置排序。
+    pub fn inline(&self, side: Side) -> &[InlineSpan] {
+        &self.inline[side.index()]
+    }
+
+    /// 只看差异和前后 `context` 行时，要藏起来的行。
+    ///
+    /// 每一段相同的行至少留第一行：编辑器折叠时要有一行露在外面。
+    pub fn skips(&self, context: u32) -> Vec<Skip> {
+        let mut skips = Vec::new();
+        let shown: Vec<&Hunk> = self.hunks.iter().filter(|h| !h.ignored).collect();
+        // 没有差异时全部显示。
+        if shown.is_empty() {
+            return skips;
+        }
+        let [left, right] = self.line_counts;
+        let end = Hunk { left: left..left, right: right..right, row: self.rows, ignored: false };
+        let (mut l, mut r, mut row) = (0, 0, 0);
+        for (i, h) in shown.iter().copied().chain([&end]).enumerate() {
+            let count = h.row - row;
+            // 中间夹着被忽略的差异而且补了空行时，两侧行数对不上，这样的一段不藏。
+            let same = h.left.start - l == count && h.right.start - r == count;
+            let head = if i == 0 { 1 } else { context.max(1) };
+            let last = i == shown.len();
+            // 文件末尾补的空行挂在最后一行下面，那一行不能藏。
+            let hangs = !last && (h.left.start == left || h.right.start == right);
+            let tail = if last { 0 } else { context.max(u32::from(hangs)) };
+            if same && count > head + tail {
+                let (from, to) = (head, count - tail);
+                skips.push(Skip { left: l + from..l + to, right: r + from..r + to, rows: row + from..row + to });
+            }
+            (l, r, row) = (h.left.end, h.right.end, h.row + h.rows());
+        }
+        skips
+    }
+
+    /// `side` 第 `line` 行属于哪个移动的块。
+    pub fn move_at(&self, side: Side, line: u32) -> Option<&Move> {
+        self.moves.iter().find(|m| m.range(side).contains(&line))
+    }
+
+    /// 某一侧要补的空行。
+    pub fn ghosts(&self, side: Side) -> Vec<Ghost> {
+        self.hunks
+            .iter()
+            .enumerate()
+            .filter_map(|(hunk, h)| {
+                let own = h.range(side);
+                let rows = h.rows() - own.len() as u32;
+                (rows > 0).then_some(Ghost { before_line: own.end, rows, hunk })
+            })
+            .collect()
+    }
+
+    /// `side` 第 `line` 行在对齐画面里的行号。
+    pub fn row_of(&self, side: Side, line: u32) -> u32 {
+        let after = self.hunks.partition_point(|h| h.range(side).start <= line);
+        let Some(h) = after.checked_sub(1).map(|i| &self.hunks[i]) else {
+            return line;
+        };
+        let own = h.range(side);
+        if line < own.end {
+            h.row + (line - own.start)
+        } else {
+            h.row + h.rows() + (line - own.end)
+        }
+    }
+
+    /// 对齐后第 `row` 行上 `side` 的那一行；是补的空行时取它上面最近的一行。
+    pub fn line_at(&self, side: Side, row: u32) -> u32 {
+        let after = self.hunks.partition_point(|h| h.row <= row);
+        let line = match after.checked_sub(1).map(|i| &self.hunks[i]) {
+            None => row,
+            Some(h) if row < h.row + h.rows() => {
+                let own = h.range(side);
+                (own.start + (row - h.row)).min(own.end.max(1) - 1).max(own.start.saturating_sub(1))
+            }
+            Some(h) => h.range(side).end + (row - h.row - h.rows()),
+        };
+        line.min(self.line_counts[side.index()].saturating_sub(1))
+    }
+
+    /// `side` 第 `line` 行所在的差异块。
+    pub fn hunk_at(&self, side: Side, line: u32) -> Option<usize> {
+        let after = self.hunks.partition_point(|h| h.range(side).start <= line);
+        let i = after.checked_sub(1)?;
+        self.hunks[i].range(side).contains(&line).then_some(i)
+    }
+
+    /// 从 `from`（不含）往后第一个满足 `keep` 的差异；`None` 表示从头开始。
+    pub fn next(&self, from: Option<usize>, keep: impl Fn(&Hunk) -> bool) -> Option<usize> {
+        let start = from.map_or(0, |i| i + 1);
+        (start..self.hunks.len()).find(|&i| !self.hunks[i].ignored && keep(&self.hunks[i]))
+    }
+
+    /// 从 `from`（不含）往前第一个满足 `keep` 的差异；`None` 表示从末尾开始。
+    pub fn previous(&self, from: Option<usize>, keep: impl Fn(&Hunk) -> bool) -> Option<usize> {
+        let end = from.unwrap_or(self.hunks.len()).min(self.hunks.len());
+        (0..end).rev().find(|&i| !self.hunks[i].ignored && keep(&self.hunks[i]))
+    }
+
+    /// 第 `hunk` 块在计数里排第几（从 1 开始）；被忽略的没有序号。
+    pub fn ordinal(&self, hunk: usize) -> Option<usize> {
+        let h = self.hunks.get(hunk)?;
+        (!h.ignored).then(|| self.hunks[..=hunk].iter().filter(|h| !h.ignored).count())
+    }
+}
+
+fn range(r: &Range<u32>) -> Range<usize> {
+    r.start as usize..r.end as usize
+}
+
+/// 比较用的键：两行的键相同即视为相同。
+pub(crate) fn normalize<'a>(line: &'a str, options: &Options) -> Cow<'a, str> {
+    let spaced: Cow<'a, str> = match options.whitespace {
+        Whitespace::Compare => Cow::Borrowed(line),
+        Whitespace::IgnoreAll if !line.contains(char::is_whitespace) => Cow::Borrowed(line),
+        Whitespace::IgnoreAll => line.chars().filter(|c| !c.is_whitespace()).collect(),
+        Whitespace::IgnoreChanges => {
+            let mut out = String::with_capacity(line.len());
+            let mut space = false;
+            for c in line.trim_end().chars() {
+                if c.is_whitespace() {
+                    space = true;
+                    continue;
+                }
+                if std::mem::take(&mut space) {
+                    out.push(' ');
+                }
+                out.push(c);
+            }
+            Cow::Owned(out)
+        }
+    };
+    let counted: Cow<'a, str> = if options.ignore_numbers && spaced.contains(|c: char| c.is_ascii_digit()) {
+        spaced.chars().filter(|c| !c.is_ascii_digit()).collect()
+    } else {
+        spaced
+    };
+    if options.ignore_case { Cow::Owned(counted.to_lowercase()) } else { counted }
+}

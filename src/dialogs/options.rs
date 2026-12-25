@@ -1,0 +1,424 @@
+//! 选项。左边选页，右边改设置，按“确定”才生效。
+
+use nmerge_core::{DiffAlgorithm, Options, Whitespace};
+use nsh_base::button;
+use nsh_core::{element::AnyElement, prelude::*};
+
+use super::folder::reset_compare_page;
+use crate::{
+    app::{FileSettings, Shared},
+    folder::{FolderSettings, settings::{EXPANDS, METHODS}},
+    settings::{ESC, RELOAD},
+    store::ViewOptions,
+    ui::{
+        form::{check, choice, close, field, group, label, list, open_dialog, push},
+        theme::{self, Palette, Shade},
+    },
+};
+use super::color::swatch;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    General,
+    Compare,
+    Folder,
+    Editor,
+    Merge,
+    Colors,
+    System,
+    Backup,
+}
+
+/// 页、名字、缩进。
+const PAGES: [(Page, &str, f32); 8] = [
+    (Page::General, "常规", 0.0),
+    (Page::Compare, "比较", 0.0),
+    (Page::Folder, "文件夹", 14.0),
+    (Page::Editor, "编辑器", 0.0),
+    (Page::Merge, "比较/合并", 14.0),
+    (Page::Colors, "颜色", 0.0),
+    (Page::System, "系统", 0.0),
+    (Page::Backup, "备份文件", 0.0),
+];
+
+#[derive(Clone, Copy)]
+struct Draft {
+    options: Signal<Options>,
+    view: Signal<ViewOptions>,
+    folder: Signal<FolderSettings>,
+    files: Signal<FileSettings>,
+    palette: Signal<Palette>,
+    backup_dir: Signal<String>,
+    editor: Signal<String>,
+    tab: Signal<String>,
+    quick: Signal<String>,
+    binary: Signal<String>,
+}
+
+pub fn options(shared: Shared) {
+    open_dialog("options", "选项", (454.0, 332.0), move || {
+        let page = signal(Page::General);
+        let draft = Draft {
+            options: signal(shared.options.get_untracked()),
+            view: signal(shared.view.get_untracked()),
+            folder: signal(shared.folder.get_untracked()),
+            files: signal(shared.files.get_untracked()),
+            palette: signal(shared.palette.get_untracked()),
+            backup_dir: signal(shared.files.with_untracked(|f| f.backup_dir.clone())),
+            editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
+            quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
+            binary: signal(shared.folder.with_untracked(|f| f.binary_limit).to_string()),
+            tab: signal(shared.view.with_untracked(|v| v.tab_size).to_string()),
+        };
+        let apply = move || {
+            let mut view = draft.view.get_untracked();
+            if let Ok(size) = draft.tab.get_untracked().trim().parse::<u32>() {
+                view.tab_size = size.clamp(1, 64);
+            }
+            let mut folder = draft.folder.get_untracked();
+            // 填错的数字不改原来的。
+            for (text, limit) in [(draft.quick, &mut folder.quick_limit), (draft.binary, &mut folder.binary_limit)] {
+                *limit = text.get_untracked().trim().parse().map_or(*limit, |n: u64| n.clamp(1, 1 << 20));
+            }
+            let mut files = draft.files.get_untracked();
+            files.backup_dir = draft.backup_dir.get_untracked().trim().to_owned();
+            files.editor = draft.editor.get_untracked().trim().to_owned();
+            let mut palette = draft.palette.get_untracked();
+            if palette != shared.palette.get_untracked() {
+                palette.version = palette.version.wrapping_add(1);
+            }
+            batch(|| {
+                shared.files.set(files);
+                shared.palette.set(palette);
+                shared.folder.set(folder);
+                shared.options.set(draft.options.get_untracked());
+                shared.view.set(view);
+            });
+            close();
+        };
+        let tree = PAGES.map(move |(p, title, indent)| {
+            button()
+                .h(px(20.0))
+                .pl(px(6.0 + indent))
+                .justify_center()
+                .bg(move || rgb(if page.get() == p { theme::CHROME_PRESSED } else { theme::EDITOR }))
+                .on_press(move || page.set(p))
+                .child(text(title).text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT)))
+        });
+        view()
+            .flex_1()
+            .child(
+                view()
+                    .absolute()
+                    .left(px(9.0))
+                    .top(px(10.0))
+                    .w(px(164.0))
+                    .h(px(474.0))
+                    .bg(rgb(theme::EDITOR))
+                    .border_1()
+                    .border_color(rgb(theme::BOX))
+                    .children(tree),
+            )
+            .child(view().absolute().left(px(183.0)).top_0().w(px(488.0)).h(px(478.0)).child(dynamic(move || {
+                view().flex_1().children(match page.get() {
+                    Page::General => general(draft),
+                    Page::Compare => compare(draft),
+                    Page::Folder => folder(draft),
+                    Page::Editor => editor(draft),
+                    Page::Merge => merge(draft),
+                    Page::Colors => colors(draft),
+                    Page::System => system(draft),
+                    Page::Backup => backup(draft),
+                })
+            })))
+            .child(push((289.0, 309.0, 50.0, 14.0), "确定", true, apply))
+            .child(push((343.0, 309.0, 50.0, 14.0), "取消", false, close))
+    });
+}
+
+type ViewFlag = (fn(&ViewOptions) -> bool, fn(&mut ViewOptions, bool));
+type FileFlag = (fn(&FileSettings) -> bool, fn(&mut FileSettings, bool));
+
+fn view_check(d: Draft, y: f32, title: &'static str, (get, set): ViewFlag) -> AnyElement {
+    check((7.0, y, 310.0, 10.0), title, move || d.view.with(get), move |on| d.view.update(|v| set(v, on))).into_element()
+}
+
+fn file_check(d: Draft, (x, y): (f32, f32), title: &'static str, (get, set): FileFlag) -> AnyElement {
+    check((x, y, 299.0, 10.0), title, move || d.files.with(get), move |on| d.files.update(|f| set(f, on))).into_element()
+}
+
+fn titles<T>(table: &[(T, &str, &str)]) -> Vec<(String, String)> {
+    table.iter().map(|t| (t.1.to_owned(), t.2.to_owned())).collect()
+}
+
+fn general(d: Draft) -> Vec<AnyElement> {
+    let v = d.view;
+    let esc = move || v.with(|v| ESC.iter().find(|e| e.0 == v.esc).map_or("", |e| e.1).to_owned());
+    let reload = move || v.with(|v| RELOAD.iter().find(|r| r.0 == v.reload).map_or("", |r| r.1).to_owned());
+    let set_esc = move |name: &str| v.update(|v| v.esc = ESC.iter().find(|e| e.1 == name).map_or(v.esc, |e| e.0));
+    let set_reload = move |name: &str| v.update(|v| v.reload = RELOAD.iter().find(|r| r.1 == name).map_or(v.reload, |r| r.0));
+    vec![
+        view_check(d, 6.0, "打开后跳到第一处差异", (|v| v.scroll_to_first, |v, on| v.scroll_to_first = on)),
+        view_check(d, 18.0, "打开后跳到第一处行内差异", (|v| v.scroll_to_first_inline, |v, on| v.scroll_to_first_inline = on)),
+        label((7.0, 29.0, 310.0, 10.0), "按下 Esc 时：").into_element(),
+        list((7.0, 39.0, 310.0, 14.0), "按 Esc 关闭窗口", titles(&ESC), esc, set_esc).into_element(),
+        file_check(d, (7.0, 107.0), "保存后保留原来的修改时间", (|f| f.keep_times, |f, on| f.keep_times = on)),
+        label((7.0, 174.0, 310.0, 10.0), "文件在外部改动后：").into_element(),
+        list((7.0, 185.0, 310.0, 14.0), "自动重新加载", titles(&RELOAD), reload, set_reload).into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            let new = ViewOptions::default();
+            v.update(|v| {
+                (v.scroll_to_first, v.scroll_to_first_inline) = (new.scroll_to_first, new.scroll_to_first_inline);
+                (v.esc, v.reload) = (new.esc, new.reload);
+            });
+            d.files.update(|f| f.keep_times = false);
+        })
+        .into_element(),
+    ]
+}
+
+fn colors(d: Draft) -> Vec<AnyElement> {
+    let p = d.palette;
+    let rows = [
+        (Shade::Difference, "差异", 29.0),
+        (Shade::Selected, "选中的差异", 49.0),
+        (Shade::Ignored, "忽略的差异", 69.0),
+        (Shade::Moved, "移动的行", 89.0),
+        (Shade::SelectedMoved, "选中的移动行", 109.0),
+        (Shade::Word, "单词差异", 169.0),
+        (Shade::SelectedWord, "选中的单词差异", 189.0),
+    ];
+    let mut all = vec![
+        label((115.0, 15.0, 45.0, 10.0), "背景").into_element(),
+        label((163.0, 15.0, 38.0, 10.0), "已删除").into_element(),
+        label((207.0, 15.0, 29.0, 10.0), "文字").into_element(),
+    ];
+    for (shade, title, y) in rows {
+        let i = shade as usize;
+        all.push(label((4.0, y, 116.0, 14.0), format!("{title}：")).into_element());
+        all.push(swatch((132.0, y, 17.0, 14.0), title, move || p.with(|p| p[shade].back), move |c| p.update(|p| p.shades[i].back = c)).into_element());
+        // 行内不同的字没有“已删除”这一栏可画，不列。
+        if !matches!(shade, Shade::Word | Shade::SelectedWord) {
+            all.push(
+                swatch((174.0, y, 17.0, 14.0), "已删除", move || p.with(|p| p[shade].ghost), move |c| p.update(|p| p.shades[i].ghost = c))
+                    .into_element(),
+            );
+        }
+        all.push(
+            check((203.0, y, 10.0, 14.0), "", move || p.with(|p| p[shade].text.is_some()), move |on| {
+                p.update(|p| p.shades[i].text = on.then_some(p.shades[i].text.unwrap_or(0)));
+            })
+            .into_element(),
+        );
+        all.push(
+            swatch((214.0, y, 17.0, 14.0), "文字颜色", move || p.with(|p| p[shade].text.unwrap_or(0)), move |c| {
+                p.update(|p| p.shades[i].text = Some(c));
+            })
+            .into_element(),
+        );
+    }
+    all.push(
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || p.update(|p| p.shades = Palette::default().shades)).into_element(),
+    );
+    all
+}
+
+/// 选文件或文件夹填进输入框。
+fn pick(value: Signal<String>, folder: bool) -> impl Fn() + Copy + 'static {
+    move || {
+        spawn(async move {
+            let dialog = file_dialog().title("浏览");
+            let picked = if folder { dialog.open_folder().await } else { dialog.open_file().await };
+            if let Ok(Some(path)) = picked {
+                let path = path.display().to_string();
+                // 编辑器的命令里，带空格的路径要加引号。
+                value.set(if !folder && path.contains(' ') { format!("\"{path}\"") } else { path });
+            }
+        });
+    }
+}
+
+fn system(d: Draft) -> Vec<AnyElement> {
+    let f = d.folder;
+    vec![
+        check((7.0, 6.0, 309.0, 10.0), "删除时放进回收站", move || f.with(|f| f.recycle), move |on| f.update(|f| f.recycle = on))
+            .into_element(),
+        label((7.0, 18.0, 309.0, 10.0), "外部编辑器：").into_element(),
+        field((7.0, 30.0, 257.0, 14.0), "外部编辑器", d.editor, false, || {}).into_element(),
+        push((269.0, 30.0, 50.0, 14.0), "浏览...", false, pick(d.editor, false)).into_element(),
+        label((7.0, 46.0, 309.0, 10.0), "不填时用系统默认程序；命令里可以写 $file 和 $linenum").into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            f.update(|f| f.recycle = true);
+            d.editor.set(FileSettings::default().editor);
+        })
+        .into_element(),
+    ]
+}
+
+fn backup(d: Draft) -> Vec<AnyElement> {
+    let f = d.files;
+    vec![
+        label((7.0, 6.0, 309.0, 10.0), "哪些操作前先留备份：").into_element(),
+        file_check(d, (17.0, 18.0), "文件夹比较", (|f| f.backup_folders, |f, on| f.backup_folders = on)),
+        file_check(d, (17.0, 30.0), "文件比较", (|f| f.backup_files, |f, on| f.backup_files = on)),
+        label((7.0, 42.0, 309.0, 10.0), "备份放在哪里：").into_element(),
+        choice((17.0, 54.0, 299.0, 10.0), "原文件旁边", move || !f.with(|f| f.backup_elsewhere), move || {
+            f.update(|f| f.backup_elsewhere = false);
+        })
+        .into_element(),
+        choice((17.0, 66.0, 299.0, 10.0), "统一放进这个文件夹：", move || f.with(|f| f.backup_elsewhere), move || {
+            f.update(|f| f.backup_elsewhere = true);
+        })
+        .into_element(),
+        field((29.0, 78.0, 235.0, 14.0), "统一放进这个文件夹", d.backup_dir, false, || {}).into_element(),
+        push((269.0, 78.0, 50.0, 14.0), "浏览...", false, pick(d.backup_dir, true)).into_element(),
+        label((7.0, 96.0, 309.0, 10.0), "备份怎么命名：").into_element(),
+        file_check(d, (17.0, 108.0), "名称后加 .bak", (|f| f.backup_bak, |f, on| f.backup_bak = on)),
+        file_check(d, (17.0, 120.0), "名称里加上时间", (|f| f.backup_time, |f, on| f.backup_time = on)),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            let new = FileSettings::default();
+            f.update(|f| {
+                let (editor, keep_times) = (f.editor.clone(), f.keep_times);
+                *f = FileSettings { editor, keep_times, ..new };
+            });
+            d.backup_dir.set(String::new());
+        })
+        .into_element(),
+    ]
+}
+
+fn compare(d: Draft) -> Vec<AnyElement> {
+    let o = d.options;
+    let space = |y: f32, title, w: Whitespace| {
+        choice((14.0, y, 256.0, 10.0), title, move || o.get().whitespace == w, move || o.update(|o| o.whitespace = w))
+            .into_element()
+    };
+    let flag = |y: f32, title, get: fn(&Options) -> bool, set: fn(&mut Options, bool)| {
+        check((7.0, y, 309.0, 10.0), title, move || o.with(get), move |v| o.update(|o| set(o, v))).into_element()
+    };
+    let algorithms = [("myers", "默认 (Myers)"), ("minimal", "最小 (Minimal)"), ("histogram", "直方图 (Histogram)")];
+    vec![
+        group((7.0, 5.0, 311.0, 52.0), "空白").into_element(),
+        space(19.0, "空白也要比较", Whitespace::Compare),
+        space(30.0, "空白多少不算差异", Whitespace::IgnoreChanges),
+        space(41.0, "完全不看空白", Whitespace::IgnoreAll),
+        flag(60.0, "忽略空行", |o| o.ignore_blank_lines, |o, v| o.ignore_blank_lines = v),
+        flag(72.0, "忽略大小写", |o| o.ignore_case, |o, v| o.ignore_case = v),
+        flag(84.0, "不比较换行符种类（CRLF/LF/CR）", |o| o.ignore_eol, |o, v| o.ignore_eol = v),
+        flag(96.0, "忽略数字", |o| o.ignore_numbers, |o, v| o.ignore_numbers = v),
+        flag(108.0, "编码不同不算差异", |o| o.ignore_codepage, |o, v| o.ignore_codepage = v),
+        flag(120.0, "注释不同不算差异", |o| o.ignore_comments, |o, v| o.ignore_comments = v),
+        flag(132.0, "文件末尾少个换行不算差异", |o| o.ignore_missing_trailing_eol, |o, v| o.ignore_missing_trailing_eol = v),
+        flag(144.0, "把换行当作空格", |o| o.ignore_line_breaks, |o, v| o.ignore_line_breaks = v),
+        flag(156.0, "识别移动过的行", |o| o.moved_blocks, |o, v| o.moved_blocks = v),
+        flag(168.0, "对齐相似的行", |o| o.align_similar, |o, v| o.align_similar = v),
+        label((7.0, 180.0, 309.0, 10.0), "比较算法：").into_element(),
+        list(
+            (6.0, 192.0, 310.0, 14.0),
+            "比较算法",
+            algorithms.map(|(v, t)| (v.to_owned(), t.to_owned())).to_vec(),
+            move || o.with(|o| algorithm_name(o.algorithm).to_owned()),
+            move |v| o.update(|o| o.algorithm = algorithm(v)),
+        )
+        .into_element(),
+        flag(210.0, "按缩进调整差异边界", |o| o.indent_heuristic, |o, v| o.indent_heuristic = v),
+        check(
+            (7.0, 222.0, 309.0, 10.0),
+            "被忽略的差异不涂颜色",
+            move || d.view.with(|v| v.hide_ignored),
+            move |on| d.view.update(|v| v.hide_ignored = on),
+        )
+        .into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            // 行内差异在另一页，不动它。
+            o.update(|o| *o = Options { inline: o.inline, ..Options::default() });
+            d.view.update(|v| v.hide_ignored = false);
+        })
+        .into_element(),
+    ]
+}
+
+fn folder(d: Draft) -> Vec<AnyElement> {
+    let f = d.folder;
+    let flag = |y: f32, title, get: fn(&FolderSettings) -> bool, set: fn(&mut FolderSettings, bool)| {
+        check((6.0, y, 279.0, 10.0), title, move || f.with(get), move |v| f.update(|f| set(f, v))).into_element()
+    };
+    let pairs = |all: Vec<(&str, &str)>| all.into_iter().map(|(v, t)| (v.to_owned(), t.to_owned())).collect::<Vec<_>>();
+    let methods = pairs(METHODS.iter().map(|m| (m.1, m.2)).collect());
+    let expands = pairs(EXPANDS.iter().map(|e| (e.1, e.2)).collect());
+    let method = move || f.with(|f| METHODS.iter().find(|m| m.0 == f.method).map_or("", |m| m.1).to_owned());
+    let expand = move || f.with(|f| EXPANDS.iter().find(|e| e.0 == f.expand).map_or("", |e| e.1).to_owned());
+    vec![
+        label((7.0, 6.0, 309.0, 10.0), "比较方法：").into_element(),
+        list((6.0, 18.0, 310.0, 14.0), "比较方法", methods, method, move |v| f.update(|f| f.restore("folder_method", v))).into_element(),
+        flag(46.0, "时间相差不到 3 秒算相同", |f| f.ignore_small_time_difference, |f, v| f.ignore_small_time_difference = v),
+        flag(58.0, "包含子目录", |f| f.include_subfolders, |f, v| f.include_subfolders = v),
+        label((7.0, 70.0, 309.0, 10.0), "比较完后展开哪些子文件夹").into_element(),
+        list((6.0, 82.0, 310.0, 14.0), "自动展开", expands, expand, move |v| f.update(|f| f.restore("folder_expand", v))).into_element(),
+        flag(98.0, "列出单侧子文件夹里的内容", |f| f.walk_unique_folders, |f, v| f.walk_unique_folders = v),
+        label((6.0, 122.0, 279.0, 10.0), "超过多少 MB 改用快速比较：").into_element(),
+        field((285.0, 122.0, 30.0, 14.0), "快速比较的最小值", d.quick, false, || {}).into_element(),
+        label((6.0, 138.0, 279.0, 10.0), "超过多少 MB 改按二进制比较：").into_element(),
+        field((285.0, 138.0, 30.0, 14.0), "二进制比较的最小值", d.binary, false, || {}).into_element(),
+        flag(172.0, "复制文件前先确认", |f| f.confirm_copy, |f, v| f.confirm_copy = v),
+        flag(184.0, "移动文件前先确认", |f| f.confirm_move, |f, v| f.confirm_move = v),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            f.update(reset_compare_page);
+            d.quick.set(f.with_untracked(|f| f.quick_limit).to_string());
+            d.binary.set(f.with_untracked(|f| f.binary_limit).to_string());
+        })
+        .into_element(),
+    ]
+}
+
+fn editor(d: Draft) -> Vec<AnyElement> {
+    let v = d.view;
+    vec![
+        check((7.0, 6.0, 309.0, 10.0), "语法高亮", move || v.with(|v| v.highlight), move |on| v.update(|v| v.highlight = on))
+            .into_element(),
+        group((7.0, 24.0, 311.0, 72.0), "制表符").into_element(),
+        label((14.0, 36.0, 256.0, 10.0), "制表符宽度").into_element(),
+        field((24.0, 48.0, 24.0, 13.0), "制表符宽度", d.tab, false, || {}).into_element(),
+        choice((14.0, 66.0, 256.0, 10.0), "插入制表符", move || !v.with(|v| v.tab_spaces), move || v.update(|v| v.tab_spaces = false))
+            .into_element(),
+        choice((14.0, 78.0, 256.0, 10.0), "插入空格", move || v.with(|v| v.tab_spaces), move || v.update(|v| v.tab_spaces = true))
+            .into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            d.tab.set("4".to_owned());
+            v.update(|v| (v.highlight, v.tab_spaces) = (true, false));
+        })
+        .into_element(),
+    ]
+}
+
+fn merge(d: Draft) -> Vec<AnyElement> {
+    let (o, v) = (d.options, d.view);
+    vec![
+        check((7.0, 6.0, 309.0, 10.0), "编辑时自动重新比较", move || v.with(|v| v.auto_rescan), move |on| v.update(|v| v.auto_rescan = on))
+            .into_element(),
+        group((7.0, 24.0, 311.0, 30.0), "行内差异").into_element(),
+        check((14.0, 38.0, 296.0, 10.0), "显示行内差异", move || o.with(|o| o.inline), move |on| o.update(|o| o.inline = on))
+            .into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            v.update(|v| v.auto_rescan = true);
+            o.update(|o| o.inline = true);
+        })
+        .into_element(),
+    ]
+}
+
+pub fn algorithm_name(a: DiffAlgorithm) -> &'static str {
+    match a {
+        DiffAlgorithm::Myers => "myers",
+        DiffAlgorithm::Minimal => "minimal",
+        DiffAlgorithm::Histogram => "histogram",
+    }
+}
+
+pub fn algorithm(name: &str) -> DiffAlgorithm {
+    match name {
+        "minimal" => DiffAlgorithm::Minimal,
+        "histogram" => DiffAlgorithm::Histogram,
+        _ => DiffAlgorithm::Myers,
+    }
+}

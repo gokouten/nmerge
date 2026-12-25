@@ -1,0 +1,402 @@
+//! 文件夹对比的画面：两侧路径、进度、条目列表和状态栏。
+
+use nmerge_core::{Item, Side, Status};
+use nsh_base::{
+    button, data_table,
+    data_table::{
+        DataTableAlign, DataTableApi, DataTableCell, DataTableClasses, DataTableColumn, DataTableColumnMove, DataTableColumnPress, DataTableContextMenu, DataTableEvent,
+        DataTablePress, DataTableRows, DataTableSelection, DataTableSort, DataTableSortDirection,
+    },
+    input,
+};
+use nsh_core::{access::file_url_path, element::{Renderer, desktop::popup_menu}, prelude::*};
+
+use super::{Folder, FolderCommand, Running, columns, menu};
+use crate::{
+    command::Command,
+    status::{cell, divider, press, row},
+    store::{SIDES, side_name},
+    ui::{
+        icons::{Icon, Mark},
+        theme,
+        tool_button::ToolSize,
+    },
+};
+
+pub fn folder_view(folder: Folder) -> impl IntoElement {
+    let shared = folder.app.shared;
+    view()
+        .flex_1()
+        .min_h(px(0.0))
+        .on_file_drop(move |e: &FileDropEvent| {
+            folder.app.dropped(e.uris.iter().filter_map(|u| file_url_path(u)).collect());
+        })
+        .child(view().flex_row().children(SIDES.map(|s| root_path(folder, s).into_element())))
+        .child(when(move || folder.running.with(|r| r.is_some()), move || progress(folder)))
+        .child(list(folder))
+        .child(when(move || shared.view.with(|v| v.status_bar), move || status(folder)))
+}
+
+/// 一侧的根文件夹路径。
+fn root_path(folder: Folder, side: Side) -> impl IntoElement {
+    let name = move || SharedString::from(folder.root_names()[side.index()].clone());
+    view()
+        .flex_1()
+        .min_w(px(0.0))
+        .h(px(22.0))
+        .px_1()
+        .justify_center()
+        .bg(rgb(theme::INACTIVE_HEADER))
+        .border_1()
+        .border_color(rgb(theme::LINE))
+        .child(cell(name))
+}
+
+/// 比较时的进度条：位置照 WinMerge 的进度面板，停止、暂停和继续在右边。
+fn progress(folder: Folder) -> impl IntoElement {
+    let running = move || folder.running.get().unwrap_or_default();
+    let words = move |f: fn(&Running) -> String| cell(move || SharedString::from(f(&running())));
+    let done = move || {
+        let r = running();
+        if r.total == 0 { 0.0 } else { r.done as f32 / r.total as f32 }
+    };
+    let tool = |title: &'static str, on_press: Box<dyn Fn()>| {
+        button()
+            .w(px(84.0))
+            .h(px(22.0))
+            .items_center()
+            .justify_center()
+            .bg(rgb(theme::BUTTON))
+            .border_1()
+            .border_color(rgb(theme::BOX))
+            .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
+            .on_press(on_press)
+            .child(cell(title))
+    };
+    view()
+        .px_2()
+        .py_1()
+        .gap(px(4.0))
+        .bg(rgb(theme::CHROME))
+        .border_b_1()
+        .border_color(rgb(theme::LINE))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(16.0))
+                .child(words(|r| format!("条目总计：{}", r.total)))
+                .child(words(|r| format!("已比较条目：{}", r.done)))
+                .child(words(|r| format!("{} 条目/秒", r.per_second)))
+                .child(words(|r| super::shown_path(&r.current)).flex_1())
+                .child(dynamic(move || {
+                    let paused = folder.running.with(|r| r.as_ref().is_some_and(|r| r.paused));
+                    let title = if paused { "继续" } else { "暂停" };
+                    tool(title, Box::new(move || folder.pause(!paused)))
+                }))
+                .child(tool("停止", Box::new(move || folder.stop()))),
+        )
+        .child(
+            view()
+                .flex_row()
+                .h(px(10.0))
+                .bg(rgb(theme::EDITOR))
+                .border_1()
+                .border_color(rgb(theme::BOX))
+                .child(view().flex_1().flex_grow(done).bg(rgb(0x06b025)))
+                .child(view().flex_1().flex_grow(move || 1.0 - done())),
+        )
+}
+
+pub fn mark(item: &Item) -> Mark {
+    match item.status {
+        Status::Identical => Mark::Same,
+        Status::Different => Mark::Different,
+        Status::Only(Side::Left) => Mark::Left,
+        Status::Only(Side::Right) => Mark::Right,
+        Status::Skipped | Status::Aborted => Mark::Skipped,
+        Status::Pending => Mark::Pending,
+        Status::Failed(_) => Mark::Failed,
+    }
+}
+
+fn list(folder: Folder) -> impl IntoElement {
+    let shared = folder.app.shared;
+    // 现在显示的列，按次序。
+    let shown = computed(move || {
+        shared.folder.with(|s| s.columns.iter().filter(|(_, on)| *on).map(|(key, _)| *key).collect::<Vec<_>>())
+    });
+    let name = Renderer::new(move |cell: &DataTableCell| name_cell(folder, cell.row as usize));
+    let table_columns = move || -> Vec<DataTableColumn> {
+        // 拖动列宽时表格自己记着，不用每一步都换一遍列。
+        let widths = shared.folder.with_untracked(|s| s.widths.clone());
+        shown.with(|shown| {
+            shown
+                .iter()
+                .filter_map(|key| columns::find(key))
+                .map(|c| {
+                    let mut column = DataTableColumn::default();
+                    column.key = c.key.into();
+                    column.title = Some(c.title.into());
+                    column.width = Some(px(widths.get(c.key).copied().unwrap_or(c.width)));
+                    column.align = if c.right { DataTableAlign::End } else { DataTableAlign::Start };
+                    column.sortable = true;
+                    if c.kind == columns::Kind::Name {
+                        column.render_cell = Some(name.clone());
+                        column.fit_padding = Some(px(56.0));
+                    }
+                    column
+                })
+                .collect()
+        })
+    };
+    let data = move || {
+        let (result, rows, roots) = (folder.result.get(), folder.rows.get(), folder.root_names());
+        shown.with(|shown| {
+            let columns = shown.iter().filter_map(|key| columns::find(key));
+            columns.fold(DataTableRows::new(rows.len()), |data, c| {
+                // 结果和行分别更新，中间可能差一拍。
+                let items = rows.iter().filter_map(|&i| result.items.get(i));
+                data.texts(c.key, items.map(|item| columns::cell(c.kind, item, &roots)))
+            })
+        })
+    };
+    let row_classes = move || -> Vec<SharedString> {
+        let (result, rows) = (folder.result.get(), folder.rows.get());
+        folder.selected.with(|selected| {
+            let class = |i: &usize| match result.items.get(*i).map(|i| &i.status) {
+                _ if selected.contains(i) => "bg-[#cce8ff]",
+                Some(Status::Different) => "bg-[#fff6cc]",
+                Some(Status::Only(_)) => "bg-[#ececec]",
+                Some(Status::Failed(_)) => "bg-[#ffdede]",
+                Some(Status::Skipped | Status::Aborted) => "opacity-60",
+                _ => "",
+            };
+            rows.iter().map(|i| class(i).into()).collect()
+        })
+    };
+    let sort = move || {
+        shared.folder.with(|s| s.sort).map(|(key, ascending)| {
+            let mut sort = DataTableSort::default();
+            sort.key = key.into();
+            sort.direction = if ascending { DataTableSortDirection::Ascending } else { DataTableSortDirection::Descending };
+            sort
+        })
+    };
+    data_table()
+        .component_ref(&folder.table)
+        .accessibility_label("比较结果")
+        .columns(table_columns)
+        .data(data)
+        .row_classes(row_classes)
+        .sort(sort)
+        .row_height(move || px((shared.view.with(|v| v.font_size()) * 1.6).round().max(18.0)))
+        .header_height(px(22.0))
+        .font_size(move || px(shared.view.with(|v| v.font_size()) - 1.0))
+        .column_selectable(false)
+        .select_on_modifier_press(false)
+        .loop_selection(false)
+        .classes(classes())
+        .on_selection_change(move |s: &Option<DataTableSelection>| {
+            if let Some(item) = s.and_then(|s| s.row).and_then(|r| folder.item_at(r as usize)) {
+                folder.select(item);
+            }
+        })
+        .on_row_press(move |p: &DataTablePress| {
+            let Some(item) = folder.item_at(p.row as usize) else { return };
+            let add = if cfg!(target_os = "macos") { p.platform } else { p.control };
+            if p.shift {
+                folder.select_to(item);
+            } else if add {
+                folder.toggle(item);
+            } else {
+                folder.select(item);
+                if p.clicks == 2 {
+                    folder.open_item(item);
+                }
+            }
+        })
+        .on_context_menu(move |m: &DataTableContextMenu| {
+            let Some(item) = m.row.and_then(|r| folder.item_at(r as usize)) else {
+                let _ = popup_menu(menu::header_context(folder));
+                return;
+            };
+            if !folder.selected.with_untracked(|s| s.contains(&item)) {
+                folder.select(item);
+                folder.follow();
+            }
+            spawn(async move {
+                let _ = popup_menu(menu::context(folder)).await;
+                if let Some(api) = folder.table.api::<DataTableApi>() {
+                    api.clear_menu_target();
+                }
+            });
+        })
+        // 点标题或标题里的箭头都是排序：先升序，再点反过来。
+        .on_column_press(move |p: &DataTableColumnPress| {
+            let key = shown.with_untracked(|s| s.get(p.column as usize).copied());
+            sort_by(folder, key);
+        })
+        .on_sort_change(move |sort: &Option<DataTableSort>| {
+            // 第三次点时表格给的是“不排序”，这时仍按原来那一列。
+            let key = sort.as_ref().and_then(|s| columns::find(&s.key)).map(|c| c.key);
+            sort_by(folder, key.or(shared.folder.with_untracked(|s| s.sort).map(|s| s.0)));
+        })
+        .on_column_resize(move |e: &DataTableEvent| {
+            let DataTableEvent::ColumnResize(key, width) = e else { return };
+            if let Some(c) = columns::find(key) {
+                shared.folder.update(|s| {
+                    s.widths.insert(c.key, width.0.round());
+                });
+            }
+        })
+        .on_column_move(move |moved: &DataTableColumnMove| {
+            shared.folder.update(|s| {
+                let mut order: Vec<_> = moved.order.iter().filter_map(|k| columns::find(k)).map(|c| (c.key, true)).collect();
+                order.extend(s.columns.iter().filter(|(_, on)| !on));
+                s.columns = order;
+            });
+        })
+        .flex_1()
+        .min_h(px(0.0))
+        .bg(rgb(theme::EDITOR))
+}
+
+fn sort_by(folder: Folder, key: Option<&'static str>) {
+    let Some(key) = key else { return };
+    folder.app.shared.folder.update(|s| {
+        s.sort = Some((key, !matches!(s.sort, Some((now, true)) if now == key)));
+    });
+    folder.follow();
+}
+
+fn classes() -> DataTableClasses {
+    let mut classes = DataTableClasses::default();
+    classes.header = Some("bg-[#f7f7f7] border-b border-[#d0d0d0]".into());
+    classes.header_cell = Some("px-1 text-xs text-black border-r border-[#d8d8d8]".into());
+    classes.cell = Some("px-1 text-black".into());
+    // 选中的行由 `row_classes` 画，可以有好几行；表格自己的选中只标出键盘在哪一行。
+    classes.row_selected = Some("border-y border-[#6aa9d8]".into());
+    // 只有排序的那一列看得见箭头。
+    classes.sort_indicator = Some("w-4 h-4 text-[#404040]".into());
+    classes.sort_ascending = Some("opacity-0 selected:opacity-100".into());
+    classes.sort_descending = Some("opacity-0 selected:opacity-100".into());
+    classes
+}
+
+/// 第一列：缩进、展开按钮、图标和名字。改名时名字换成输入框。
+fn name_cell(folder: Folder, row: usize) -> impl IntoElement {
+    let settings = folder.app.shared.folder;
+    let item = computed(move || {
+        let index = folder.rows.with(|r| r.get(row).copied())?;
+        let result = folder.result.get();
+        let item = result.items.get(index)?;
+        let tree = settings.with(|s| s.tree);
+        // 里面有东西才能展开。
+        let opens = tree && item.is_folder && result.items.get(index + 1).is_some_and(|next| next.parent == Some(index));
+        let icon = Icon::Entry { folder: item.is_folder, mark: mark(item) };
+        Some((index, item.name().to_owned(), if tree { item.depth } else { 0 }, opens, icon))
+    });
+    dynamic(move || {
+        let Some((index, name, depth, opens, icon)) = item.get() else { return view().into_element() };
+        let open = folder.is_expanded(index);
+        let expander: AnyElement = if opens {
+            button()
+                .accessibility_label(if open { "收起" } else { "展开" })
+                .size(px(11.0))
+                .mx(px(3.0))
+                .items_center()
+                .justify_center()
+                .bg(rgb(theme::EDITOR))
+                .border_1()
+                .border_color(rgb(theme::BOX))
+                .on_press(move || {
+                    folder.select(index);
+                    folder.fold(index, !open);
+                })
+                .child(view().absolute().left(px(2.0)).top(px(4.0)).w(px(5.0)).h(px(1.0)).bg(rgb(theme::TEXT)))
+                .children((!open).then(|| view().absolute().left(px(4.0)).top(px(2.0)).w(px(1.0)).h(px(5.0)).bg(rgb(theme::TEXT))))
+                .into_element()
+        } else {
+            view().w(px(17.0)).into_element()
+        };
+        let label: AnyElement = if folder.renaming.get() == Some(index) {
+            rename_field(folder, name).into_element()
+        } else {
+            let size = move || px(folder.app.shared.view.with(|v| v.font_size()) - 1.0);
+            text(name).text_size(size).text_color(rgb(theme::TEXT)).number_of_lines(1).flex_1().into_element()
+        };
+        view()
+            .flex_1()
+            .flex_row()
+            .items_center()
+            .pl(px(depth as f32 * 16.0))
+            .child(expander)
+            .child(svg(icon.source()).size(ToolSize::Small.icon()).mr(px(4.0)))
+            .child(label)
+            .into_element()
+    })
+}
+
+fn rename_field(folder: Folder, name: String) -> impl IntoElement {
+    let value = signal(name);
+    on_key_with("escape", KeyOptions { over_focused: true.into(), ..KeyOptions::default() }, move |_| {
+        folder.renaming.set(None);
+        folder.focus();
+    });
+    input()
+        .label("新的名字")
+        .value(move || value.get())
+        .on_change(move |v: &str| value.set(v.to_owned()))
+        .on_submit(move |_: &str| folder.finish_rename(&value.get_untracked()))
+        .on_blur(move || folder.finish_rename(&value.get_untracked()))
+        .auto_focus(true)
+        .select_text_on_focus(true)
+        .flex_1()
+        .px(px(2.0))
+        .bg(rgb(theme::EDITOR))
+        .border_1()
+        .border_color(rgb(theme::SELECTION))
+        .text_size(theme::UI_TEXT)
+        .text_color(rgb(theme::TEXT))
+}
+
+/// 状态栏六格：消息、过滤器、比较方法、差异位置和两侧只读。
+fn status(folder: Folder) -> impl IntoElement {
+    let shared = folder.app.shared;
+    let message = move || {
+        // 与 WinMerge 相同：选了几个时显示个数，否则显示上一次操作的消息。
+        let n = folder.counts.get().selected;
+        if n > 1 { SharedString::from(format!("已选 {n} 个条目")) } else { folder.message.get() }
+    };
+    let place = move || {
+        let total = folder.rows.with(|r| r.len());
+        let at = folder.lead.get().and_then(|i| folder.rows.with(|r| r.iter().position(|&x| x == i)));
+        SharedString::from(match at {
+            Some(row) => format!("第 {} 项，共 {total} 项", row + 1),
+            None => format!("共 {total} 项"),
+        })
+    };
+    let locked = move |side: Side| {
+        let text = move || if folder.read_only[side.index()].get() { format!("{}只读", side_name(side)) } else { String::new() };
+        let label = match side {
+            Side::Left => "左侧只读",
+            Side::Right => "右侧只读",
+        };
+        press(label, cell(move || SharedString::from(text())).w(px(56.0)), move || Command::ReadOnly(side).run(folder.app))
+    };
+    row()
+        .child(cell(message).flex_1())
+        .child(divider())
+        .child(press("过滤器", cell(move || SharedString::from(shared.folder.with(|s| s.filter.clone()))), move || {
+            Command::Folder(FolderCommand::Filters).run(folder.app);
+        }))
+        .child(divider())
+        .child(cell(move || shared.folder.with(|s| s.method_name())))
+        .child(divider())
+        .child(cell(place))
+        .child(divider())
+        .child(locked(Side::Left))
+        .child(divider())
+        .child(locked(Side::Right))
+}

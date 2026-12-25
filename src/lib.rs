@@ -1,0 +1,149 @@
+//! nmerge：对标 WinMerge 的文件和文件夹对比工具。界面用 NSH，对比引擎在 `nmerge-core`。
+
+use std::path::PathBuf;
+
+use nmerge_core::Side;
+use nsh_core::{desktop::WindowAttributes, element::desktop::{current_window, window}, prelude::*};
+
+mod app;
+mod command;
+mod detail;
+mod dialogs;
+mod folder;
+mod history;
+mod location;
+mod menu;
+mod output;
+mod pane;
+mod ruler;
+mod scroll;
+mod search;
+mod settings;
+mod status;
+mod store;
+mod tabs;
+mod toolbar;
+mod ui;
+
+use app::{App as State, Doc};
+use store::Store;
+
+#[native_module("nmerge/native")]
+fn native(registry: &mut Registry) {
+    registry.register::<App>();
+}
+
+/// 命令行 `nmerge 左文件 右文件` 给出的文件。
+fn launch_files() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .filter_map(|a| a.into_string().ok())
+        .filter(|a| !a.starts_with('-'))
+        .take(2)
+        .collect()
+}
+
+#[component]
+pub fn App() -> impl IntoElement {
+    workspace().files(launch_files())
+}
+
+#[derive(Clone, PartialEq, Props)]
+pub struct WorkspaceProps {
+    /// 启动时打开的文件，先左后右。
+    pub files: Prop<Vec<String>>,
+}
+
+/// 主窗口。
+#[component]
+pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
+    let app = State::new();
+    let files = props.files.get_untracked().into_iter().map(PathBuf::from).collect();
+    app.dropped(files);
+    command::ask_before_quitting(app);
+    menu::install(app);
+    window()
+        .id("main")
+        .default_size(size(px(1100.0), px(720.0)))
+        .attributes(move || {
+            let mut attributes = WindowAttributes::default();
+            attributes.title = Some(match app.tab() {
+                Some(tab) => format!("{} - nmerge", tab.title()),
+                None => "nmerge".to_owned(),
+            });
+            // 有没保存的修改时先问，见 `close_window`。
+            attributes.close_on_press = Some(false);
+            attributes
+        })
+        .on_close_press(move |_| command::close_window(app))
+        .content(move || {
+            current_window().on_focus_change(move |focused| {
+                if focused {
+                    app.returned();
+                }
+            });
+            content(app)
+        })
+}
+
+fn content(app: State) -> impl IntoElement {
+    command::bind_shortcuts(app);
+    view()
+        .flex_1()
+        .bg(rgb(ui::theme::CHROME))
+        .child(menu::linux_menu_bar())
+        .child(toolbar::toolbar(app))
+        .child(when(move || app.shared.view.with(|v| v.tab_bar) && app.tab().is_some(), move || tabs::tab_bar(app)))
+        // 所有标签都留在界面上，只显示一个，这样切回来时滚动位置和撤销都还在。
+        .child(each(app.tabs, |tab| tab.id, move |tab, _| {
+            let tab = tab.get_untracked();
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .style_when(move || app.active.get() != tab.id, |s| s.hidden())
+                .child(match tab.doc {
+                    Doc::Text(store) => text_view(store).into_element(),
+                    Doc::Folder(folder) => folder::folder_view(folder).into_element(),
+                })
+        }))
+        .child(when(move || app.tab().is_none(), move || tabs::empty(app)))
+}
+
+/// 双栏文本对比。
+fn text_view(store: Store) -> impl IntoElement {
+    let shows = move |f: fn(&store::ViewOptions) -> bool| move || store.view.with(f);
+    view()
+        .flex_1()
+        .min_h(px(0.0))
+        .child(
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .flex_row()
+                .child(when(shows(|v| v.location_pane), move || location::location_pane(store)))
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(
+                            view()
+                                .flex_1()
+                                .min_h(px(0.0))
+                                .flex_row()
+                                .on_layout(move |b: &Bounds<Points>| store.panes_width.set(b.size.width.0))
+                                .child(pane::pane(store, Side::Left))
+                                .child(pane::splitter(store))
+                                .child(pane::pane(store, Side::Right)),
+                        )
+                        .child(when(shows(|v| v.status_bar), move || {
+                            view()
+                                .flex_row()
+                                .child(status::pane_status(store, Side::Left))
+                                .child(pane::splitter(store))
+                                .child(status::pane_status(store, Side::Right))
+                        }))
+                        .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store))),
+                ),
+        )
+        .child(when(shows(|v| v.status_bar), move || status::main_status(store)))
+}

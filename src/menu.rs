@@ -1,0 +1,454 @@
+//! 菜单：结构、顺序和文字照 WinMerge 的文件对比窗口。
+//!
+//! 还没实现的命令也列出来，但不可选，这样位置不会随版本变动。
+
+use nmerge_core::{Eol, Side, Whitespace};
+use nsh_base::menu_bar;
+use nsh_core::{
+    element::desktop::{MenuItem, set_application_menu},
+    desktop::MenuRole,
+    prelude::*,
+};
+
+use crate::{
+    app::{App, Doc},
+    command::Command::{self, *},
+    folder,
+    store::Store,
+    ui::tool_button::ToolSize,
+};
+
+/// 菜单里的一行。
+pub enum Row {
+    Run(&'static str, Command),
+    /// 尚未实现。
+    Todo(&'static str),
+    Line,
+    More(&'static str, Vec<Row>),
+    /// 最近比较过的文件，运行时才知道有哪些。
+    Recent,
+    /// 活动窗格可选的语言。
+    Languages,
+}
+
+use Row::{Languages, Line, More, Recent, Run, Todo};
+
+pub fn todo(labels: &[&'static str]) -> Vec<Row> {
+    labels.iter().map(|l| Todo(l)).collect()
+}
+
+const L: Side = Side::Left;
+const R: Side = Side::Right;
+
+fn file() -> Vec<Row> {
+    let kinds = ["表格(T)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
+    let mut new = vec![Run("文本(T)", New)];
+    new.extend(todo(&kinds));
+    let mut new3 = todo(&["文本(T)"]);
+    new3.extend(todo(&kinds));
+    vec![
+        More("新建(N)", new),
+        More("新建(3 个窗格)", new3),
+        Run("打开(O)...", Open),
+        Todo("打开带冲突的文件(T)..."),
+        Run("打开剪贴板(L)", OpenClipboard),
+        Line,
+        Todo("打开项目(J)..."),
+        Todo("保存项目(V)..."),
+        Line,
+        Run("保存(S)", Save),
+        More("保存(E)", vec![
+            Run("保存左侧(L)", SaveSide(L)),
+            Todo("保存中间(M)"),
+            Run("保存右侧(R)", SaveSide(R)),
+            Todo("保存合并结果(S)"),
+        ]),
+        More("另存为(A)", vec![
+            Run("左侧另存为(L)...", SaveAs(L)),
+            Todo("中间另存为(M)..."),
+            Run("右侧另存为(R)...", SaveAs(R)),
+            Todo("另存合并结果(A)..."),
+        ]),
+        Line,
+        Run("打印(P)...", Print),
+        Todo("页面设置(U)..."),
+        Run("打印预览(W)...", PrintPreview),
+        Line,
+        More("只读(R)", vec![
+            Run("左侧只读(E)", ReadOnly(L)),
+            Todo("中间只读(I)"),
+            Run("右侧只读(G)", ReadOnly(R)),
+        ]),
+        Line,
+        More("转换换行符为(C)", eols()),
+        Line,
+        Run("合并模式(G)", MergeMode),
+        Line,
+        Run("重新加载(D)", Reload),
+        Run("文件编码(F)...", Encoding),
+        More("重新比较为(M)", todo(&["文本(T)", "表格(A)", "二进制(B)", "图像(I)", "网页(W)", "压缩包(R)"])),
+        Line,
+        More("最近比较过的(I)", vec![Recent]),
+        Line,
+        Run("退出(X)", Exit),
+    ]
+}
+
+fn edit() -> Vec<Row> {
+    vec![
+        Run("撤销(U)", Undo),
+        Run("重作(R)", Redo),
+        Line,
+        Run("剪切(T)", Cut),
+        Run("复制(C)", Copy),
+        Run("粘贴(P)", Paste),
+        Line,
+        Run("选取下一段行内差异(D)", SelectLineDifference),
+        Run("全选(A)", SelectAll),
+        Line,
+        Run("查找(I)...", Find),
+        Run("替换(C)...", Replace),
+        Run("标记(M)...", Markers),
+        Line,
+        More("高级", vec![Run("复制并带上行号(C)", CopyWithLineNumbers)]),
+        More("书签(B)", vec![
+            Run("切换书签(T)", ToggleBookmark),
+            Run("下一个书签(N)", NextBookmark),
+            Run("上一个书签(P)", PreviousBookmark),
+            Run("去掉全部书签(C)", ClearBookmarks),
+        ]),
+        Run("转到(G)...", GoTo),
+        Run("转到定义(D)", GoToDefinition),
+        Line,
+        Run("选项(O)...", Options),
+    ]
+}
+
+/// 工具栏“选项”按钮的下拉菜单。
+fn compare_options() -> Vec<Row> {
+    vec![
+        Run("空白也要比较", CompareWhitespace(Whitespace::Compare)),
+        Run("空白多少不算差异", CompareWhitespace(Whitespace::IgnoreChanges)),
+        Run("完全不看空白", CompareWhitespace(Whitespace::IgnoreAll)),
+        Line,
+        Run("忽略空行", IgnoreBlankLines),
+        Run("忽略大小写", IgnoreCase),
+        Run("忽略数字", IgnoreNumbers),
+        Run("注释不同不算差异", IgnoreComments),
+        Run("不比较换行符种类（CRLF/LF/CR）", IgnoreEol),
+        Run("编码不同不算差异", IgnoreCodepage),
+        Run("文件末尾少个换行不算差异", IgnoreTrailingEol),
+        Run("把换行当作空格", IgnoreLineBreaks),
+        Line,
+        Run("选项(O)...", Options),
+    ]
+}
+
+fn view() -> Vec<Row> {
+    vec![
+        Run("选择字体(F)...", SelectFont),
+        Run("使用默认字体", DefaultFont),
+        More("缩放(Z)", vec![
+            Run("放大(I)", ZoomIn),
+            Run("缩小(O)", ZoomOut),
+            Line,
+            Run("正常(N)", ZoomNormal),
+        ]),
+        More("语法高亮", vec![Run("启用语法高亮", Highlight), Line, Languages]),
+        Line,
+        More("差异上下文(D)", vec![
+            Run("所有行(A)", Context(None)),
+            Run("0 行(0)", Context(Some(0))),
+            Run("1 行(1)", Context(Some(1))),
+            Run("3 行(3)", Context(Some(3))),
+            Run("5 行(5)", Context(Some(5))),
+            Run("7 行(7)", Context(Some(7))),
+            Run("9 行(9)", Context(Some(9))),
+        ]),
+        Line,
+        Run("锁定窗格(L)", LockPanes),
+        Run("显示空白字符(V)", ViewWhitespace),
+        Run("显示换行符(O)", ViewEol),
+        Run("显示行内差异(W)", ViewLineDifferences),
+        Run("显示行号(N)", ViewLineNumbers),
+        Run("显示页边距(M)", Margins),
+        Run("显示顶部标尺(P)", Ruler),
+        Run("自动换行(R)", Wrap),
+        Line,
+        More("交换窗格(A)", vec![
+            Run("交换组1与组2", SwapPanes),
+            Todo("交换组2与组3"),
+            Todo("交换组1与组3"),
+        ]),
+        Todo("垂直拆分(E)"),
+        Line,
+        Run("标签栏(B)", TabBar),
+        More("工具栏(T)", vec![
+            Run("无(N)", Toolbar(ToolSize::Hidden)),
+            Run("小(S)", Toolbar(ToolSize::Small)),
+            Run("中(M)", Toolbar(ToolSize::Medium)),
+            Run("大(B)", Toolbar(ToolSize::Big)),
+            Run("特大(H)", Toolbar(ToolSize::Huge)),
+        ]),
+        Todo("菜单栏(U)"),
+        Todo("显示过滤栏(Y)"),
+        Run("状态栏(S)", StatusBar),
+        Run("对比窗格(P)", DiffPane),
+        Run("定位窗格(C)", LocationPane),
+        Todo("合并结果窗格"),
+        Todo("输出窗格"),
+        Line,
+        Run("刷新", Refresh),
+    ]
+}
+
+fn merge() -> Vec<Row> {
+    vec![
+        Run("下一处差异(N)", Next),
+        Run("上一处差异(P)", Previous),
+        Line,
+        Todo("下一处冲突(X)"),
+        Todo("上一处冲突(V)"),
+        Line,
+        Run("第一处差异(F)", First),
+        Run("当前差异(C)", Current),
+        Run("最后一处差异(L)", Last),
+        Line,
+        More("高级(D)", vec![
+            Run("下一处左侧独有", NextOnly(L)),
+            Run("上一处左侧独有", PreviousOnly(L)),
+            Line,
+            Run("下一处右侧独有", NextOnly(R)),
+            Run("上一处右侧独有", PreviousOnly(R)),
+        ]),
+        Line,
+        Run("复制到右侧(R)", CopyFrom(L)),
+        Run("复制到左侧(E)", CopyFrom(R)),
+        Line,
+        Run("从左侧复制", CopyIntoActive(L)),
+        Run("从右侧复制", CopyIntoActive(R)),
+        Line,
+        Run("复制到右侧，跳到下一处(O)", CopyAndAdvance(L)),
+        Run("复制到左侧，跳到下一处(T)", CopyAndAdvance(R)),
+        Line,
+        Run("全部复制到右侧(A)", CopyAll(L)),
+        Run("全部复制到左侧(Y)", CopyAll(R)),
+        Line,
+        Todo("开始三方合并(I)"),
+        Todo("自动合并(U)"),
+        Line,
+        Todo("添加同步点(S)"),
+        Todo("去掉全部同步点(H)"),
+    ]
+}
+
+pub fn window() -> Vec<Row> {
+    vec![
+        Run("关闭(O)", CloseTab),
+        Run("全部关闭(S)", CloseAllTabs),
+        Line,
+        Run("切换窗格(P)", NextPane),
+        Line,
+        Todo("拆分(L)"),
+        Line,
+        Todo("水平平铺(H)"),
+        Todo("垂直平铺(V)"),
+        Todo("层叠(C)"),
+    ]
+}
+
+fn bar(app: App) -> Vec<Row> {
+    if let Some(Doc::Folder(_)) = app.doc() {
+        return folder::menu_bar();
+    }
+    vec![
+        More("文件(F)", file()),
+        More("编辑(E)", edit()),
+        More("视图(V)", view()),
+        More("合并(M)", merge()),
+        More("工具(T)", vec![
+            Todo("过滤器(F)..."),
+            Run("生成补丁(G)...", GeneratePatch),
+            Run("生成报告(R)...", GenerateReport),
+            Todo("生成压缩包(A)..."),
+        ]),
+        More("插件(P)", todo(&["插件设置(L)...", "重新读取插件(R)"])),
+        More("窗口(W)", window()),
+        More("帮助(H)", vec![Todo("nmerge 帮助(W)"), Run("关于 nmerge(A)...", About)]),
+    ]
+}
+
+pub fn items(rows: Vec<Row>, app: App) -> Vec<MenuItem> {
+    rows.into_iter()
+        .flat_map(|row| match row {
+            Line => vec![MenuItem::separator()],
+            Todo(label) => vec![MenuItem::new(label).disabled(true)],
+            More(label, rows) => vec![MenuItem::submenu(label, items(rows, app))],
+            Recent => recent(app),
+            Languages => match app.doc() {
+                Some(Doc::Text(store)) => languages(store, store.active.get()),
+                _ => Vec::new(),
+            },
+            Run(label, command) => {
+                // 带上标准角色，NSH 才不会另外插系统的“编辑”菜单和 Quit。
+                let item = match command {
+                    Copy => MenuItem::role(MenuRole::Copy).label(label),
+                    SelectAll => MenuItem::role(MenuRole::SelectAll).label(label),
+                    Exit => MenuItem::role(MenuRole::Quit).label(label),
+                    _ => MenuItem::new(label),
+                };
+                let mut item = item
+                    .disabled(!command.enabled(app))
+                    .on_select(move || command.run(app));
+                // macOS 的菜单快捷键在对话框里也管用，单独的回车和删除键会抢走对话框的。
+                let bare = |k: &&str| cfg!(target_os = "macos") && matches!(*k, "enter" | "delete");
+                if let Some(keys) = command.shortcut(app).filter(|k| !bare(k)) {
+                    item = item.shortcut(keys);
+                }
+                match command.checked(app) {
+                    Some(on) => vec![item.checked(on)],
+                    None => vec![item],
+                }
+            }
+        })
+        .collect()
+}
+
+fn recent(app: App) -> Vec<MenuItem> {
+    let pairs = app.shared.recent.get();
+    if pairs.is_empty() {
+        return vec![MenuItem::new("（还没有）").disabled(true)];
+    }
+    let label = |i: usize, [l, r]: &[String; 2]| format!("{} {l} - {r}", i + 1);
+    let item = |(i, pair)| MenuItem::new(label(i, pair)).on_select(move || Command::Recent(i).run(app));
+    pairs.iter().enumerate().map(item).collect()
+}
+
+/// 名字和 NSH 编辑器认得的语言。
+const LANGUAGES: &[(&str, &str)] = &[
+    ("纯文本", "text"),
+    ("Bash", "bash"),
+    ("C", "c"),
+    ("C#", "csharp"),
+    ("C++", "cpp"),
+    ("CSS", "css"),
+    ("Go", "go"),
+    ("HTML", "html"),
+    ("Java", "java"),
+    ("JavaScript", "js"),
+    ("JSON", "json"),
+    ("Kotlin", "kt"),
+    ("Lua", "lua"),
+    ("Markdown", "md"),
+    ("Objective-C", "objc"),
+    ("PHP", "php"),
+    ("PowerShell", "ps1"),
+    ("Python", "py"),
+    ("Ruby", "rb"),
+    ("Rust", "rs"),
+    ("SQL", "sql"),
+    ("Swift", "swift"),
+    ("TOML", "toml"),
+    ("TypeScript", "ts"),
+    ("XML", "xml"),
+    ("YAML", "yaml"),
+];
+
+/// 选择一栏的语言。
+pub fn languages(store: Store, side: Side) -> Vec<MenuItem> {
+    let automatic = [("按文件名判断", None)];
+    let all = automatic.into_iter().chain(LANGUAGES.iter().map(|(label, name)| (*label, Some(*name))));
+    items(all.map(|(label, name)| Run(label, Language(side, name))).collect(), store.app)
+}
+
+pub fn line_endings(store: Store) -> Vec<MenuItem> {
+    items(eols(), store.app)
+}
+
+fn eols() -> Vec<Row> {
+    vec![
+        Run("Windows (CRLF)", ConvertEol(Eol::CrLf)),
+        Run("Unix (LF)", ConvertEol(Eol::Lf)),
+        Run("Mac (CR)", ConvertEol(Eol::Cr)),
+    ]
+}
+
+/// 文本栏的右键菜单。
+pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
+    let (to, from) = match side {
+        Side::Left => ("复制到右侧(R)", "从右侧复制"),
+        Side::Right => ("复制到左侧(L)", "从左侧复制"),
+    };
+    let rows = vec![
+        Run(to, CopyFrom(side)),
+        Run(from, CopyFrom(side.other())),
+        Line,
+        Run("选取下一段行内差异(D)", SelectLineDifference),
+        Line,
+        Run("撤销(U)", Undo),
+        Run("重复(R)", Redo),
+        Line,
+        Run("剪切(T)", Cut),
+        Run("复制(C)", Copy),
+        Run("粘贴(P)", Paste),
+        Line,
+        Run("复制这处差异的左侧内容", CopyDifferenceText(L)),
+        Run("复制这处差异的右侧内容", CopyDifferenceText(R)),
+        Line,
+        Run("转到(G)...", GoTo),
+        Run("转到定义(D)", GoToDefinition),
+        Line,
+        More("打开(O)", vec![
+            Run("用默认程序打开(A)", OpenOutside { folder: false }),
+            Run("用外部编辑器打开(E)", OpenInEditor),
+            Todo("用其他程序打开(W)..."),
+            Run("在文件管理器中显示(F)...", OpenOutside { folder: true }),
+        ]),
+    ];
+    items(rows, store.app)
+}
+
+/// 设置应用菜单。Windows 和 macOS 由系统画菜单栏。
+pub fn install(app: App) {
+    effect(move || set_application_menu(items(bar(app), app)));
+}
+
+/// NSH 的 GTK 后端还不显示应用菜单，Linux 上自己画一条。
+pub fn linux_menu_bar() -> impl IntoElement {
+    menu_bar()
+        .h(px(22.0))
+        .title_class("px-2 h-[22px] justify-center text-xs text-black hover:bg-[#d8e6f2] aria-expanded:bg-[#c0dcf3]")
+        .popup_class("min-w-56 bg-[#f9f9f9] border border-[#cccccc] py-0.5 shadow-md")
+        .item_class("px-2 h-[22px] flex-row items-center text-xs text-black hover:bg-[#d8e6f2] focus:bg-[#d8e6f2] disabled:opacity-40")
+        .shortcut_class("text-xs text-black pl-6")
+        .check_class("text-xs text-black w-4")
+        .separator_class("my-0.5 h-px bg-[#d7d7d7]")
+}
+
+/// 工具栏按钮的下拉菜单。
+pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
+    let rows = match of {
+        New => {
+            let mut rows = vec![Run("文本(T)", New)];
+            rows.extend(todo(&["表格(A)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"]));
+            rows
+        }
+        Open => vec![
+            Run("打开(O)...", Open),
+            Run("打开左侧文件...", OpenSide(L)),
+            Run("打开右侧文件...", OpenSide(R)),
+            Line,
+            More("最近比较过的(I)", vec![Recent]),
+        ],
+        Save => vec![
+            Run("保存左侧(L)", SaveSide(L)),
+            Run("保存右侧(R)", SaveSide(R)),
+            Line,
+            Run("左侧另存为(L)...", SaveAs(L)),
+            Run("右侧另存为(R)...", SaveAs(R)),
+        ],
+        _ if matches!(app.doc(), Some(Doc::Folder(_))) => vec![Run("选项(O)...", Options)],
+        _ => compare_options(),
+    };
+    items(rows, app)
+}

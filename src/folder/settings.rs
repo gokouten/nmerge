@@ -1,0 +1,239 @@
+//! 文件夹对比的设置：比较方法、列表里显示什么、列的样子。全部标签共用，会保存。
+
+use std::collections::BTreeMap;
+
+use nmerge_core::{Filter, FolderOptions, Item, Method, Options, Side, Status};
+
+use super::columns;
+
+/// 比较后自动展开哪些子文件夹。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Expand {
+    #[default]
+    None,
+    All,
+    Different,
+    Identical,
+}
+
+/// 菜单“视图”里决定列出哪些条目的开关。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Show {
+    Identical,
+    Different,
+    LeftOnly,
+    RightOnly,
+    Skipped,
+    Binaries,
+    /// 手工隐藏的条目。
+    Hidden,
+    EmptyFolders,
+    Tree,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct FolderSettings {
+    pub method: Method,
+    pub ignore_small_time_difference: bool,
+    pub include_subfolders: bool,
+    pub expand: Expand,
+    pub walk_unique_folders: bool,
+    /// 单位 MB。
+    pub quick_limit: u64,
+    pub binary_limit: u64,
+    pub filter: String,
+    pub identical: bool,
+    pub different: bool,
+    pub left_only: bool,
+    pub right_only: bool,
+    pub skipped: bool,
+    pub binaries: bool,
+    pub hidden: bool,
+    pub empty_folders: bool,
+    pub tree: bool,
+    /// 删除时放进回收站。
+    pub recycle: bool,
+    pub confirm_copy: bool,
+    pub confirm_move: bool,
+    /// 全部列的次序和是否显示。
+    pub columns: Vec<(&'static str, bool)>,
+    /// 用户拖过的列宽。
+    pub widths: BTreeMap<&'static str, f32>,
+    /// 按哪一列排序、是否升序；`None` 是文件夹在前、按名字。
+    pub sort: Option<(&'static str, bool)>,
+}
+
+impl Default for FolderSettings {
+    fn default() -> FolderSettings {
+        FolderSettings {
+            method: Method::FullContents,
+            ignore_small_time_difference: false,
+            include_subfolders: true,
+            expand: Expand::None,
+            walk_unique_folders: true,
+            quick_limit: 4,
+            binary_limit: 64,
+            filter: "*.*".to_owned(),
+            identical: true,
+            different: true,
+            left_only: true,
+            right_only: true,
+            skipped: false,
+            binaries: true,
+            hidden: false,
+            empty_folders: true,
+            tree: true,
+            recycle: true,
+            confirm_copy: true,
+            confirm_move: true,
+            columns: columns::default_order(),
+            widths: BTreeMap::new(),
+            sort: None,
+        }
+    }
+}
+
+pub const METHODS: [(Method, &str, &str); 7] = [
+    (Method::FullContents, "contents", "全部内容"),
+    (Method::QuickContents, "quick", "快速内容"),
+    (Method::BinaryContents, "binary", "二进制内容"),
+    (Method::Date, "date", "修改日期"),
+    (Method::DateAndSize, "date_size", "日期加大小"),
+    (Method::Size, "size", "文件大小"),
+    (Method::Existence, "existence", "存在性"),
+];
+
+pub const EXPANDS: [(Expand, &str, &str); 4] = [
+    (Expand::None, "none", "不展开"),
+    (Expand::All, "all", "展开全部子文件夹"),
+    (Expand::Different, "different", "展开不同的子目录"),
+    (Expand::Identical, "identical", "展开相同的子目录"),
+];
+
+impl FolderSettings {
+    pub fn show(&mut self, what: Show) -> &mut bool {
+        match what {
+            Show::Identical => &mut self.identical,
+            Show::Different => &mut self.different,
+            Show::LeftOnly => &mut self.left_only,
+            Show::RightOnly => &mut self.right_only,
+            Show::Skipped => &mut self.skipped,
+            Show::Binaries => &mut self.binaries,
+            Show::Hidden => &mut self.hidden,
+            Show::EmptyFolders => &mut self.empty_folders,
+            Show::Tree => &mut self.tree,
+        }
+    }
+
+    pub fn method_name(&self) -> &'static str {
+        METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| m.2)
+    }
+
+    /// 交给引擎的部分。内容怎样算相同，与文本对比用同一份选项。
+    pub fn options(&self, content: Options) -> FolderOptions {
+        FolderOptions {
+            method: self.method,
+            include_subfolders: self.include_subfolders,
+            walk_unique_folders: self.walk_unique_folders,
+            ignore_small_time_difference: self.ignore_small_time_difference,
+            quick_limit: self.quick_limit << 20,
+            binary_limit: self.binary_limit << 20,
+            filter: Filter::new(&self.filter),
+            content,
+        }
+    }
+
+    /// 条目按自己的结果该不该列出来。
+    pub fn lists(&self, item: &Item) -> bool {
+        if item.details.binary && !self.binaries {
+            return false;
+        }
+        match item.status {
+            Status::Identical => self.identical,
+            Status::Only(Side::Left) => self.left_only,
+            Status::Only(Side::Right) => self.right_only,
+            // 不包含子目录时，两侧都有的文件夹没有比较，但还要能点进去。
+            Status::Skipped => self.skipped || item.is_folder && !self.include_subfolders,
+            Status::Different | Status::Failed(_) | Status::Aborted | Status::Pending => self.different,
+        }
+    }
+
+    /// 存成“名字、值”。
+    pub fn describe(&self) -> Vec<(&'static str, String)> {
+        let method = METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| m.1);
+        let expand = EXPANDS.iter().find(|e| e.0 == self.expand).map_or("", |e| e.1);
+        let columns: Vec<String> = self.columns.iter().map(|(k, on)| format!("{}{k}", if *on { "+" } else { "-" })).collect();
+        let widths: Vec<String> = self.widths.iter().map(|(k, w)| format!("{k}:{w}")).collect();
+        let sort = self.sort.map_or(String::new(), |(k, up)| format!("{}{k}", if up { "+" } else { "-" }));
+        vec![
+            ("folder_method", method.to_owned()),
+            ("folder_small_time", self.ignore_small_time_difference.to_string()),
+            ("folder_subfolders", self.include_subfolders.to_string()),
+            ("folder_expand", expand.to_owned()),
+            ("folder_walk_unique", self.walk_unique_folders.to_string()),
+            ("folder_quick_limit", self.quick_limit.to_string()),
+            ("folder_binary_limit", self.binary_limit.to_string()),
+            ("folder_filter", self.filter.clone()),
+            ("folder_show_identical", self.identical.to_string()),
+            ("folder_show_different", self.different.to_string()),
+            ("folder_show_left", self.left_only.to_string()),
+            ("folder_show_right", self.right_only.to_string()),
+            ("folder_show_skipped", self.skipped.to_string()),
+            ("folder_show_binaries", self.binaries.to_string()),
+            ("folder_show_empty", self.empty_folders.to_string()),
+            ("folder_tree", self.tree.to_string()),
+            ("folder_recycle", self.recycle.to_string()),
+            ("folder_confirm_copy", self.confirm_copy.to_string()),
+            ("folder_confirm_move", self.confirm_move.to_string()),
+            ("folder_columns", columns.join(",")),
+            ("folder_widths", widths.join(",")),
+            ("folder_sort", sort),
+        ]
+    }
+
+    /// 读回一项。认不出的名字和值跳过。
+    pub fn restore(&mut self, name: &str, value: &str) {
+        let on = value == "true";
+        match name {
+            "folder_method" => self.method = METHODS.iter().find(|m| m.1 == value).map_or(self.method, |m| m.0),
+            "folder_small_time" => self.ignore_small_time_difference = on,
+            "folder_subfolders" => self.include_subfolders = on,
+            "folder_expand" => self.expand = EXPANDS.iter().find(|e| e.1 == value).map_or(self.expand, |e| e.0),
+            "folder_walk_unique" => self.walk_unique_folders = on,
+            "folder_quick_limit" => self.quick_limit = value.parse().unwrap_or(self.quick_limit),
+            "folder_binary_limit" => self.binary_limit = value.parse().unwrap_or(self.binary_limit),
+            "folder_filter" => self.filter = value.to_owned(),
+            "folder_show_identical" => self.identical = on,
+            "folder_show_different" => self.different = on,
+            "folder_show_left" => self.left_only = on,
+            "folder_show_right" => self.right_only = on,
+            "folder_show_skipped" => self.skipped = on,
+            "folder_show_binaries" => self.binaries = on,
+            "folder_show_empty" => self.empty_folders = on,
+            "folder_tree" => self.tree = on,
+            "folder_recycle" => self.recycle = on,
+            "folder_confirm_copy" => self.confirm_copy = on,
+            "folder_confirm_move" => self.confirm_move = on,
+            "folder_columns" => {
+                let signed = |w: &str| Some((columns::find(w.get(1..)?)?.key, w.starts_with('+')));
+                let mut order: Vec<_> = value.split(',').filter_map(signed).collect();
+                // 新版本加的列排在最后。
+                for (key, _) in columns::default_order() {
+                    if !order.iter().any(|(k, _)| *k == key) {
+                        order.push((key, false));
+                    }
+                }
+                self.columns = order;
+            }
+            "folder_widths" => {
+                let one = |w: &str| {
+                    let (key, width) = w.split_once(':')?;
+                    Some((columns::find(key)?.key, width.parse().ok()?))
+                };
+                self.widths = value.split(',').filter_map(one).collect();
+            }
+            "folder_sort" => self.sort = value.get(1..).and_then(columns::find).map(|c| (c.key, value.starts_with('+'))),
+            _ => {}
+        }
+    }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "nmerge-core"
+version = "0.2.0"
+edition = "2024"
+publish = false
+description = "nmerge 的对比引擎：不依赖任何界面库，桌面与移动端共用"
+
+[dependencies]
+chardetng = "1"
+encoding_rs = "0.8"
+imara-diff = "0.2"
+regex = "1"
+trash = "5"
+
+[dev-dependencies]
+proptest = "1"

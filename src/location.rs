@@ -1,0 +1,126 @@
+//! 定位窗格：把两个文件整体缩成两根竖条，标出差异和当前视口，点击或拖动可跳转。
+
+use nmerge_core::Side;
+use nsh_core::prelude::*;
+
+use crate::{store::{SIDES, Store}, ui::theme::{self, Shade}};
+
+const WIDTH: f32 = 72.0;
+/// 竖条上下的留白。
+const MARGIN: f32 = 5.0;
+
+pub fn location_pane(store: Store) -> impl IntoElement {
+    let height = signal(0.0_f32);
+    let this = element_ref();
+    // 每行在竖条上占多高，短文件不超过 4 点。
+    let scale = move || {
+        let rows = store.compared.with(|c| c.comparison.rows).max(1) as f32;
+        ((height.get() - 2.0 * MARGIN) / rows).clamp(0.0, 4.0)
+    };
+    let top = stored(0.0_f32);
+    let follow = move |page_y: f32| {
+        store.center_row((page_y - top.get() - MARGIN) / untracked(scale).max(f32::EPSILON));
+    };
+    view()
+        .w(px(WIDTH))
+        .bg(rgb(theme::CHROME))
+        .border_r_1()
+        .border_color(rgb(theme::LINE))
+        .child(
+            view()
+                .h(px(20.0))
+                .px_1()
+                .justify_center()
+                .bg(rgb(theme::INACTIVE_HEADER))
+                .child(text("定位窗格").text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT))),
+        )
+        .child(
+            view()
+                .element_ref(&this)
+                .flex_1()
+                .label("定位窗格")
+                .on_layout(move |b: &Bounds<Points>| height.set(b.size.height.0))
+                .claim_touches(TouchClaim::on_start())
+                .on_responder_grant(move |e: &ResponderEvent| {
+                    // 事件里有相对本视图的位置，由此得出竖条顶端。
+                    top.replace(e.page.y.0 - e.location.y.0);
+                    follow(e.page.y.0);
+                    store.focus();
+                })
+                .on_responder_move(move |e: &ResponderEvent| follow(e.page.y.0))
+                .relative()
+                .child(canvas(move || draw(store, scale())).flex_1())
+                .child(viewport(store, scale)),
+        )
+}
+
+/// 视口框。单独一个视图，滚动时只动它，不重画竖条。
+fn viewport(store: Store, scale: impl Fn() -> f32 + Copy + 'static) -> impl IntoElement {
+    let frame = computed(move || {
+        let (first, last) = store.visible_rows();
+        let all = store.compared.with(|c| c.comparison.rows) as f32 * scale();
+        // 取整到点：大文件里滚几行还不到一个点，不用动。
+        let top = (MARGIN + first * scale()).round();
+        (top, ((last - first) * scale()).min(all).max(4.0).round())
+    });
+    view()
+        .absolute()
+        .left(px(2.0))
+        .w(px(WIDTH - 5.0))
+        .top(move || Length::from(px(frame.get().0)))
+        .h(move || Length::from(px(frame.get().1)))
+        .bg(rgba(0x0000_0030))
+        .pointer_events(PointerEvents::None)
+}
+
+fn draw(store: Store, scale: f32) -> Painter {
+    let bar = WIDTH / 4.0;
+    let gap = (WIDTH - 2.0 * bar) / 3.0;
+    let x = |side: Side| if side == Side::Left { gap } else { 2.0 * gap + bar };
+    let current = store.current.get();
+    let palette = store.palette.get();
+    store.compared.with(|c| {
+        let comparison = &c.comparison;
+        let all = comparison.rows as f32 * scale;
+        let mut p = Painter::new();
+        for side in SIDES {
+            p = p.fill_color(rgb(theme::EDITOR)).fill_rect(x(side), MARGIN, bar, all);
+            // 大文件里许多差异落在同一像素上，画过的高度不再重画。
+            let mut drawn = f32::MIN;
+            for (i, h) in comparison.hunks.iter().enumerate() {
+                let y = MARGIN + h.row as f32 * scale;
+                let selected = current == Some(i);
+                if y + 1.0 < drawn && !selected {
+                    continue;
+                }
+                let colors = palette.line(selected, h.ignored);
+                let own = h.range(side).len() as f32 * scale;
+                let full = (h.rows() as f32 * scale).max(2.0);
+                p = p.fill_color(rgb(colors.ghost)).fill_rect(x(side), y, bar, full);
+                if own > 0.0 {
+                    p = p.fill_color(rgb(colors.back)).fill_rect(x(side), y, bar, own.max(2.0));
+                }
+                drawn = drawn.max(y + full);
+            }
+            for m in &comparison.moves {
+                let r = m.range(side);
+                let y = MARGIN + comparison.row_of(side, r.start) as f32 * scale;
+                p = p.fill_color(rgb(palette[Shade::Moved].back)).fill_rect(x(side), y, bar, (r.len() as f32 * scale).max(2.0));
+            }
+            p = p.stroke_color(rgb(0x808080)).line_width(1.0).stroke_rect(bounds(point(px(x(side)), px(MARGIN)), size(px(bar), px(all))));
+        }
+        // 移动的块在两侧的位置用线连起来。
+        for m in &comparison.moves {
+            let middle = |side: Side| {
+                let r = m.range(side);
+                MARGIN + (comparison.row_of(side, r.start) as f32 + r.len() as f32 / 2.0) * scale
+            };
+            p = p
+                .begin_path()
+                .move_to(x(Side::Left) + bar, middle(Side::Left))
+                .line_to(x(Side::Right), middle(Side::Right))
+                .stroke();
+        }
+        p
+    })
+}

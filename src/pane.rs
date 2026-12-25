@@ -1,0 +1,322 @@
+//! 一栏文本：路径栏和编辑器。差异底色用编辑器的装饰画，补的空行用编辑器的块占位。
+
+use std::ops::Range;
+
+use nmerge_core::{Comparison, Eol, Eols, InlineSpan, Marker, Side};
+use nsh_base::{
+    button, editor,
+    editor::{EditorBlock, EditorContextMenuEvent, EditorDecoration, EditorEvent, EditorFoldRange, EditorGutterMark, EditorPosition, EditorRange, EditorSearchResult, EditorSelection, EditorStyles},
+};
+use nsh_core::{access::file_url_path, element::{Style, StyleRefinement, desktop::popup_menu}, prelude::*};
+
+use crate::{
+    menu,
+    ruler::ruler,
+    store::{Compared, Store, side_name},
+    ui::theme::{self, Palette, Shade, Swatch},
+};
+
+/// 这一侧占的宽度比例，由中间的分隔条决定。
+pub fn share(store: Store, side: Side) -> f32 {
+    let left = store.split.get();
+    if side == Side::Left { left } else { 1.0 - left }
+}
+
+/// 两栏之间的分隔条，拖动改变宽度，双栏、状态栏和对比窗格一起变。
+pub fn splitter(store: Store) -> impl IntoElement {
+    let start = stored((0.0_f32, 0.0_f32));
+    view()
+        .w(px(4.0))
+        .bg(rgb(theme::CHROME))
+        .cursor(move || if store.view.with(|v| v.lock_panes) { Cursor::Default } else { Cursor::ColResize })
+        .claim_touches(TouchClaim::on_start())
+        .on_responder_grant(move |e: &ResponderEvent| {
+            start.replace((e.page.x.0, store.split.get_untracked()));
+        })
+        .on_responder_move(move |e: &ResponderEvent| {
+            let width = store.panes_width.get_untracked();
+            if width > 0.0 && !store.view.with_untracked(|v| v.lock_panes) {
+                let (x, split) = start.get();
+                store.split.set((split + (e.page.x.0 - x) / width).clamp(0.1, 0.9));
+            }
+        })
+}
+
+pub fn pane(store: Store, side: Side) -> impl IntoElement {
+    let pane = store.pane(side);
+    store.keep_folded(side);
+    // 标记随文本走，与差异无关，单独算。
+    let markers = store.app.shared.markers;
+    let marked = computed(move || {
+        let text = pane.text.get();
+        markers.with(|m| if m.enabled { m.list.iter().flat_map(|m| marks(m, &text)).collect() } else { Vec::new() })
+    });
+    view()
+        .flex_1()
+        .flex_grow(move || share(store, side))
+        .min_w(px(0.0))
+        .on_file_drop(move |e: &FileDropEvent| {
+            store.dropped(side, e.uris.iter().filter_map(|u| file_url_path(u)).collect());
+        })
+        .child(header(store, side))
+        .child(when(move || store.view.with(|v| v.ruler), move || ruler(store, side)))
+        .child(
+            editor()
+                .component_ref(&pane.editor)
+                .accessibility_label(side_name(side))
+                .value(move || Some(pane.text.get()))
+                .on_change(move |text: &SharedString| store.edited(side, text.clone()))
+                .on_focus(move || store.active.set(side))
+                .on_selection_change(move |all: &Vec<EditorSelection>| {
+                    if let Some(s) = all.last() {
+                        pane.caret.set((s.head.line, s.head.column));
+                        pane.selection.set(*s);
+                    }
+                })
+                .on_search_change(move |r: &EditorSearchResult| {
+                    if store.active.get_untracked() == side {
+                        store.find.result.set(r.clone());
+                    }
+                })
+                .on_context_menu(move |_: &EditorContextMenuEvent| {
+                    store.active.set(side);
+                    let _ = popup_menu(menu::context(store, side));
+                })
+                // 只有活动窗格需要查找，匹配数也以它为准。
+                .search(move || if store.active.get() == side { store.find.search() } else { None })
+                .on_scroll(move |e: &EditorEvent| {
+                    if let EditorEvent::Scroll(offset, _, size) = e {
+                        store.scrolled(side, *offset, size.height);
+                    }
+                })
+                .language(move || pane.language.get().map(SharedString::from).or_else(|| pane.document.with(|d| {
+                    d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned().into())
+                })))
+                .highlighting(move || store.view.with(|v| v.highlight))
+                .tab_size(move || Some(store.view.with(|v| v.tab_size)))
+                .hard_tabs(move || Some(!store.view.with(|v| v.tab_spaces)))
+                .gutter_decorations_width(move || {
+                    // 有书签时即使没开边距也要看得见。
+                    let shown = store.view.with(|v| v.margins) || pane.bookmarks.with(|b| !b.is_empty());
+                    px(if shown { 14.0 } else { 0.0 })
+                })
+                .read_only(move || pane.read_only.get())
+                .line_numbers(move || store.view.with(|v| v.line_numbers))
+                .show_whitespaces(move || store.view.with(|v| v.whitespace))
+                .font_family(move || store.font.get())
+                .font_size(move || px(store.view.with(|v| v.font_size())))
+                .line_height(move || px(store.view.with(|v| v.line_height())))
+                // 与 WinMerge 一致：只管文本，不自动补括号。折叠只用来藏起差异之外的行，
+                // 用户自己不能折叠。
+                .folding(move || store.view.with(|v| v.context.is_some()))
+                .fold_ranges(Some(Vec::new()))
+                .on_fold_change(move |folds: &Vec<EditorFoldRange>| store.folds_changed(side, folds))
+                .soft_wrap(move || store.view.with(|v| v.wrap))
+                .auto_close(false)
+                .indent_guides(false)
+                .active_line(false)
+                .scroll_beyond_last_line(false)
+                .cursor_surrounding_lines(0)
+                .decorations(move || {
+                    let look = Look { current: store.current.get(), hide_ignored: store.view.with(|v| v.hide_ignored), palette: store.palette.get() };
+                    let eols = store.view.with(|v| v.eol_marks).then(|| store.compared.with(|c| eol_marks(c, side)));
+                    let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, eols.unwrap_or_default()));
+                    all.extend(marked.get());
+                    all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
+                    // 差异行的底色盖住了编辑器自己的匹配高亮，正在看的匹配要另外标出来。
+                    if store.active.get() == side && store.find.result.with(|r| r.current.is_some()) {
+                        let s = pane.selection.get();
+                        let (from, to) = ((s.anchor.line, s.anchor.column), (s.head.line, s.head.column));
+                        let mut d = EditorDecoration::default();
+                        d.range = range(from.min(to), from.max(to));
+                        d.style = Some(background(theme::MATCH));
+                        all.push(d);
+                    }
+                    all
+                })
+                .blocks(move || {
+                    let height = store.view.with(|v| v.line_height());
+                    store.compared.with(|c| blocks(&c.comparison, side, height))
+                })
+                .render_block(move |block: &EditorBlock| ghost(store, block))
+                .styles(styles())
+                .flex_1()
+                .bg(rgb(theme::EDITOR)),
+        )
+}
+
+fn styles() -> EditorStyles {
+    let style = |f: fn(StyleRefinement) -> StyleRefinement| Some(Style::from(f(StyleRefinement::default())).into());
+    let mut styles = EditorStyles::default();
+    styles.gutter = style(|s| s.bg(rgb(theme::MARGIN)));
+    styles.line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
+    styles.active_line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
+    styles
+}
+
+/// 路径栏：当前窗格用标题栏的蓝色，改过的文件名前有星号。
+fn header(store: Store, side: Side) -> impl IntoElement {
+    let pane = store.pane(side);
+    let active = move || store.active.get() == side;
+    button()
+        .accessibility_label(move || Some(SharedString::from(format!("{}文件：{}", side_name(side), pane.title()))))
+        .on_press(move || store.open(Some(side)))
+        .h(px(20.0))
+        .px_1()
+        .justify_center()
+        .bg(move || rgb(if active() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER }))
+        .child(
+            text(move || format!("{}{}", if pane.modified.get() { "* " } else { "" }, pane.title()))
+                .text_size(theme::UI_TEXT)
+                .number_of_lines(1)
+                .text_color(rgb(theme::TEXT)),
+        )
+}
+
+fn range(start: (u32, u32), end: (u32, u32)) -> EditorRange {
+    EditorRange::new(EditorPosition::new(start.0, start.1), EditorPosition::new(end.0, end.1))
+}
+
+fn background(color: u32) -> Style {
+    StyleRefinement::default().bg(rgb(color)).into()
+}
+
+/// 透明的行底色，见 [`decorations`]。
+pub fn blank() -> EditorDecoration {
+    let mut d = EditorDecoration::default();
+    d.line_style = Some(StyleRefinement::default().bg(rgba(0)).into());
+    d
+}
+
+/// 画差异要知道的状态。
+pub struct Look {
+    pub current: Option<usize>,
+    pub hide_ignored: bool,
+    pub palette: Palette,
+}
+
+/// 差异行的底色，每处差异一个装饰；行内不同的字再各加一个。`eols` 是行尾的换行符标记。
+///
+/// NSH 0.11.0 的编辑器有两处要绕开：
+/// - 一行只在它的装饰“序号”变化时重画，同一个装饰换颜色不会重画。所以当前差异和
+///   被忽略的差异不改原来的装饰，而是在末尾再叠一个；改了配色就在最前面多垫一个或
+///   少垫一个，让全部序号都变。
+/// - 一行建立时如果还没有任何带 `line_style` 的装饰，以后也不会有底色。所以第一个
+///   装饰总是一个透明的。
+pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<EditorDecoration>) -> Vec<EditorDecoration> {
+    let lines = |r: Range<u32>| range((r.start, 0), if r.len() == 1 { (r.start, 0) } else { (r.end - 1, 1) });
+    let line = |r: Range<u32>, swatch: Swatch| {
+        let mut d = EditorDecoration::default();
+        if let Some(color) = swatch.text {
+            // 文字颜色要盖到最后一行的末尾。
+            d.range = range((r.start, 0), (r.end - 1, u32::MAX));
+            d.style = Some(StyleRefinement::default().text_color(rgb(color)).into());
+        } else {
+            d.range = lines(r);
+        }
+        d.line_style = Some(background(swatch.back));
+        d
+    };
+    let word = |span: &InlineSpan, swatch: Swatch| {
+        let mut d = EditorDecoration::default();
+        d.range = range((span.line, span.columns.start), (span.line, span.columns.end));
+        let style = StyleRefinement::default().bg(rgb(swatch.back));
+        d.style = Some(match swatch.text {
+            Some(color) => style.text_color(rgb(color)).into(),
+            None => style.into(),
+        });
+        d
+    };
+    let (palette, current) = (&look.palette, look.current);
+    let hunks = || comparison.hunks.iter().enumerate().filter(|(_, h)| !h.range(side).is_empty() && !(h.ignored && look.hide_ignored));
+    let words = comparison.inline(side);
+    // 移动的块盖在差异的底色上。
+    let moved = |shade: Shade, chosen: &dyn Fn(&Range<u32>) -> bool| -> Vec<EditorDecoration> {
+        comparison.moves.iter().map(|m| m.range(side)).filter(chosen).map(|r| line(r, palette[shade])).collect()
+    };
+    let selected = current.and_then(|i| comparison.hunks.get(i)).filter(|h| !h.ignored).map(|h| h.range(side));
+    let in_selected = |r: &Range<u32>| selected.as_ref().is_some_and(|s| s.start < r.end && r.start < s.end);
+
+    let mut all = vec![blank(); 1 + (palette.version % 2) as usize];
+    all.extend(eols);
+    all.extend(hunks().map(|(_, h)| line(h.range(side), palette[Shade::Difference])));
+    all.extend(moved(Shade::Moved, &|_| true));
+    all.extend(words.iter().map(|s| word(s, palette[Shade::Word])));
+    all.extend(hunks().filter(|(_, h)| h.ignored).map(|(_, h)| line(h.range(side), palette[Shade::Ignored])));
+    all.extend(selected.iter().filter(|r| !r.is_empty()).map(|r| line(r.clone(), palette[Shade::Selected])));
+    all.extend(moved(Shade::SelectedMoved, &in_selected));
+    all.extend(words.iter().filter(|s| current == Some(s.hunk)).map(|s| word(s, palette[Shade::SelectedWord])));
+    all
+}
+
+fn bookmark(line: u32) -> EditorDecoration {
+    let mut mark = EditorGutterMark::default();
+    mark.style = Some(StyleRefinement::default().bg(rgb(theme::BOOKMARK)).w(px(8.0)).h(px(8.0)).rounded(px(2.0)).into());
+    let mut d = EditorDecoration::default();
+    d.range = range((line, 0), (line, 0));
+    d.gutter = Some(mark);
+    d
+}
+
+/// 一种标记最多标这么多处。
+const MARKS: usize = 10_000;
+
+fn marks(marker: &Marker, text: &str) -> Vec<EditorDecoration> {
+    let mark = |(line, columns): (u32, Range<u32>)| {
+        let mut d = EditorDecoration::default();
+        d.range = range((line, columns.start), (line, columns.end));
+        d.style = Some(background(marker.color));
+        d
+    };
+    marker.find(text, MARKS).into_iter().map(mark).collect()
+}
+
+/// 每行末尾标出是哪种换行符。最后一行没有换行，不标。
+fn eol_marks(compared: &Compared, side: Side) -> Vec<EditorDecoration> {
+    let text = &compared.source.texts[side.index()];
+    let eols: Eols = compared.source.eols()[side.index()].clone();
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    lines.pop();
+    let style = || StyleRefinement::default().text_size(px(9.0)).text_color(rgb(theme::EOL_MARK));
+    let mark = |(i, line): (usize, &str)| {
+        let mut d = EditorDecoration::default();
+        let end = line.encode_utf16().count() as u32;
+        d.range = range((i as u32, end), (i as u32, end));
+        d.label = Some(SharedString::from(match eols.of_line(i) {
+            Eol::CrLf => "CR LF",
+            Eol::Lf => "LF",
+            Eol::Cr => "CR",
+        }));
+        d.label_style = Some(style().into());
+        d
+    };
+    lines.into_iter().enumerate().map(mark).collect()
+}
+
+/// 为对齐而补的空行。
+fn blocks(comparison: &Comparison, side: Side, line_height: f32) -> Vec<EditorBlock> {
+    let count = comparison.line_counts[side.index()];
+    comparison
+        .ghosts(side)
+        .into_iter()
+        .map(|g| {
+            let (id, height) = (g.hunk.to_string(), px(g.rows as f32 * line_height));
+            if g.before_line < count {
+                EditorBlock::above(id, g.before_line, height)
+            } else {
+                EditorBlock::below(id, count.saturating_sub(1), height)
+            }
+        })
+        .collect()
+}
+
+fn ghost(store: Store, block: &EditorBlock) -> impl IntoElement + use<> {
+    let hunk: Option<usize> = block.id.parse().ok();
+    view().flex_1().bg(move || {
+        let ignored = store.compared.with(|c| hunk.and_then(|i| c.comparison.hunks.get(i)).is_some_and(|h| h.ignored));
+        if ignored && store.view.with(|v| v.hide_ignored) {
+            return rgb(theme::EDITOR);
+        }
+        rgb(store.palette.get().line(store.current.get() == hunk, ignored).ghost)
+    })
+}

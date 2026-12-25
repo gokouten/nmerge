@@ -1,0 +1,24 @@
+//! 对话框，布局照 WinMerge 的资源尺寸。
+
+mod about;
+mod color;
+mod encoding;
+mod find;
+mod folder;
+mod font;
+mod go_to;
+mod open;
+mod markers;
+mod options;
+mod output;
+
+pub use about::about;
+pub use encoding::encoding;
+pub use find::{find, replace};
+pub use folder::{Transfer, columns, confirm_transfer, filters, statistics};
+pub use font::font;
+pub use go_to::go_to;
+pub use markers::markers;
+pub use open::open;
+pub use output::{patch, report};
+pub use options::{algorithm, algorithm_name, options};

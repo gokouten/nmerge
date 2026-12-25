@@ -1,0 +1,268 @@
+//! 设置和最近的文件，存在 NSH 的本机存储里，每行一个“名字=值”。
+
+use nmerge_core::{Marker, Whitespace};
+use nsh_core::{prelude::*, storage::Storage};
+
+use crate::{
+    app::Shared,
+    dialogs,
+    output::{FORMATS, REPORTS},
+    store::{Esc, Reload},
+    ui::{theme::Palette, tool_button::ToolSize},
+};
+
+const SETTINGS: &str = "settings";
+const RECENT: &str = "recent";
+const RECENT_COUNT: usize = 10;
+
+/// 选项里“按 Esc 关闭窗口”的几种，次序与 WinMerge 相同。
+pub const ESC: [(Esc, &str, &str); 4] = [
+    (Esc::Nothing, "nothing", "不关闭"),
+    (Esc::TabThenWindow, "tab_then_window", "关闭标签，没有标签时关闭主窗口"),
+    (Esc::Tab, "tab", "只关闭标签"),
+    (Esc::Window, "window", "只有一个标签时关闭主窗口"),
+];
+
+pub const RELOAD: [(Reload, &str, &str); 2] =
+    [(Reload::Ask, "ask", "先询问"), (Reload::OnReturn, "return", "回到窗口时自动加载")];
+
+/// 启动时读回设置，之后一有变化就保存。
+pub fn keep(shared: Shared) {
+    if let Some(saved) = Storage::get_item(SETTINGS) {
+        for (name, value) in saved.lines().filter_map(|l| l.split_once('=')) {
+            restore(shared, name, value);
+        }
+    }
+    if let Some(saved) = Storage::get_item(RECENT) {
+        let pairs = saved.lines().filter_map(|l| l.split_once('\t'));
+        shared.recent.set(pairs.map(|(l, r)| [l.to_owned(), r.to_owned()]).collect());
+    }
+    effect(move || write(SETTINGS, describe(shared)));
+    effect(move || {
+        let lines = shared.recent.with(|r| r.iter().map(|[l, r]| format!("{l}\t{r}\n")).collect::<String>());
+        write(RECENT, lines);
+    });
+}
+
+fn write(key: &str, value: String) {
+    if Storage::get_item(key).as_deref() != Some(&value) && Storage::set_item(key, value).is_err() {
+        log::warn!("设置没有保存：存储空间已满");
+    }
+}
+
+fn describe(shared: Shared) -> String {
+    let o = shared.options.get();
+    let v = shared.view.get();
+    let whitespace = match o.whitespace {
+        Whitespace::Compare => "compare",
+        Whitespace::IgnoreChanges => "changes",
+        Whitespace::IgnoreAll => "all",
+    };
+    let (files, output, markers) = (shared.files.get(), shared.output.get(), shared.markers.get());
+    let context = v.context.map_or_else(|| "all".to_owned(), |n| n.to_string());
+    let mut entries = vec![
+        ("whitespace", whitespace.to_owned()),
+        ("ignore_case", o.ignore_case.to_string()),
+        ("ignore_blank_lines", o.ignore_blank_lines.to_string()),
+        ("ignore_numbers", o.ignore_numbers.to_string()),
+        ("ignore_eol", o.ignore_eol.to_string()),
+        ("ignore_missing_trailing_eol", o.ignore_missing_trailing_eol.to_string()),
+        ("ignore_comments", o.ignore_comments.to_string()),
+        ("ignore_codepage", o.ignore_codepage.to_string()),
+        ("algorithm", dialogs::algorithm_name(o.algorithm).to_owned()),
+        ("indent_heuristic", o.indent_heuristic.to_string()),
+        ("inline", o.inline.to_string()),
+        ("toolbar", v.toolbar.name().to_owned()),
+        ("status_bar", v.status_bar.to_string()),
+        ("tab_bar", v.tab_bar.to_string()),
+        ("location_pane", v.location_pane.to_string()),
+        ("diff_pane", v.diff_pane.to_string()),
+        ("whitespace_shown", v.whitespace.to_string()),
+        ("line_numbers", v.line_numbers.to_string()),
+        ("margins", v.margins.to_string()),
+        ("zoom", v.zoom.to_string()),
+        ("base_size", v.base_size.to_string()),
+        ("tab_size", v.tab_size.to_string()),
+        ("tab_spaces", v.tab_spaces.to_string()),
+        ("highlight", v.highlight.to_string()),
+        ("hide_ignored", v.hide_ignored.to_string()),
+        ("auto_rescan", v.auto_rescan.to_string()),
+        ("lock_panes", v.lock_panes.to_string()),
+        ("font", shared.font.get().to_string()),
+        ("ignore_line_breaks", o.ignore_line_breaks.to_string()),
+        ("align_similar", o.align_similar.to_string()),
+        ("moved_blocks", o.moved_blocks.to_string()),
+        ("eol_marks", v.eol_marks.to_string()),
+        ("context", context),
+        ("ruler", v.ruler.to_string()),
+        ("wrap", v.wrap.to_string()),
+        ("scroll_to_first", v.scroll_to_first.to_string()),
+        ("scroll_to_first_inline", v.scroll_to_first_inline.to_string()),
+        ("esc", name_in(&ESC, v.esc).to_owned()),
+        ("reload", name_in(&RELOAD, v.reload).to_owned()),
+        ("colors", shared.palette.get().describe()),
+        ("backup_files", files.backup_files.to_string()),
+        ("backup_folders", files.backup_folders.to_string()),
+        ("backup_elsewhere", files.backup_elsewhere.to_string()),
+        ("backup_dir", files.backup_dir),
+        ("backup_bak", files.backup_bak.to_string()),
+        ("backup_time", files.backup_time.to_string()),
+        ("keep_times", files.keep_times.to_string()),
+        ("editor", files.editor),
+        ("patch_format", name_in(&FORMATS, output.format).to_owned()),
+        ("patch_context", output.context.to_string()),
+        ("patch_command_line", output.command_line.to_string()),
+        ("patch_clipboard", output.clipboard.to_string()),
+        ("patch_append", output.append.to_string()),
+        ("patch_edit", output.edit.to_string()),
+        ("report_clipboard", output.report_clipboard.to_string()),
+        ("report_open", output.report_open.to_string()),
+        ("report_style", name_in(&REPORTS, output.report_style).to_owned()),
+        ("report_files", output.report_files.to_string()),
+        ("markers", markers.enabled.to_string()),
+    ];
+    // 每个标记一行，读回时依次加上。
+    entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
+    let folder = shared.folder.with(|f| f.describe());
+    entries.iter().chain(&folder).map(|(name, value)| format!("{name}={value}\n")).collect()
+}
+
+/// 一张“值、保存用的名字、界面上的名字”的表里，`value` 的保存名。
+fn name_in<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], value: T) -> &'static str {
+    table.iter().find(|t| t.0 == value).map_or("", |t| t.1)
+}
+
+/// [`name_in`] 反过来；认不出时保留 `now`。
+fn pick<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], name: &str, now: T) -> T {
+    table.iter().find(|t| t.1 == name).map_or(now, |t| t.0)
+}
+
+fn describe_marker(m: &Marker) -> String {
+    let flags = [m.enabled, m.whole_word, m.match_case, m.regex].map(|on| if on { '1' } else { '0' });
+    // 文字放最后，里面有逗号也不要紧；它总在一行以内。
+    format!("{:06x},{},{}", m.color, flags.iter().collect::<String>(), m.text)
+}
+
+fn parse_marker(value: &str) -> Option<Marker> {
+    let mut parts = value.splitn(3, ',');
+    let color = u32::from_str_radix(parts.next()?, 16).ok()?;
+    let flags: Vec<bool> = parts.next()?.chars().map(|c| c == '1').collect();
+    let [enabled, whole_word, match_case, regex] = flags[..] else { return None };
+    Some(Marker { text: parts.next()?.to_owned(), color, whole_word, match_case, regex, enabled })
+}
+
+/// 认不出的名字和值跳过，保留默认。
+fn restore(shared: Shared, name: &str, value: &str) {
+    let on = value == "true";
+    shared.options.update(|o| match name {
+        "whitespace" => {
+            o.whitespace = match value {
+                "changes" => Whitespace::IgnoreChanges,
+                "all" => Whitespace::IgnoreAll,
+                _ => Whitespace::Compare,
+            }
+        }
+        "ignore_case" => o.ignore_case = on,
+        "ignore_blank_lines" => o.ignore_blank_lines = on,
+        "ignore_numbers" => o.ignore_numbers = on,
+        "ignore_eol" => o.ignore_eol = on,
+        "ignore_missing_trailing_eol" => o.ignore_missing_trailing_eol = on,
+        "ignore_comments" => o.ignore_comments = on,
+        "ignore_codepage" => o.ignore_codepage = on,
+        "algorithm" => o.algorithm = dialogs::algorithm(value),
+        "indent_heuristic" => o.indent_heuristic = on,
+        "inline" => o.inline = on,
+        "ignore_line_breaks" => o.ignore_line_breaks = on,
+        "align_similar" => o.align_similar = on,
+        "moved_blocks" => o.moved_blocks = on,
+        _ => {}
+    });
+    shared.view.update(|v| match name {
+        "toolbar" => v.toolbar = ToolSize::from_name(value),
+        "status_bar" => v.status_bar = on,
+        "tab_bar" => v.tab_bar = on,
+        "location_pane" => v.location_pane = on,
+        "diff_pane" => v.diff_pane = on,
+        "whitespace_shown" => v.whitespace = on,
+        "line_numbers" => v.line_numbers = on,
+        "margins" => v.margins = on,
+        "zoom" => v.zoom = value.parse().unwrap_or(v.zoom),
+        "base_size" => v.base_size = value.parse().unwrap_or(v.base_size),
+        "tab_size" => v.tab_size = value.parse().unwrap_or(v.tab_size),
+        "tab_spaces" => v.tab_spaces = on,
+        "highlight" => v.highlight = on,
+        "hide_ignored" => v.hide_ignored = on,
+        "auto_rescan" => v.auto_rescan = on,
+        "lock_panes" => v.lock_panes = on,
+        "eol_marks" => v.eol_marks = on,
+        "context" => v.context = value.parse().ok(),
+        "ruler" => v.ruler = on,
+        "wrap" => v.wrap = on,
+        "scroll_to_first" => v.scroll_to_first = on,
+        "scroll_to_first_inline" => v.scroll_to_first_inline = on,
+        "esc" => v.esc = pick(&ESC, value, v.esc),
+        "reload" => v.reload = pick(&RELOAD, value, v.reload),
+        _ => {}
+    });
+    shared.files.update(|f| match name {
+        "backup_files" => f.backup_files = on,
+        "backup_folders" => f.backup_folders = on,
+        "backup_elsewhere" => f.backup_elsewhere = on,
+        "backup_dir" => f.backup_dir = value.to_owned(),
+        "backup_bak" => f.backup_bak = on,
+        "backup_time" => f.backup_time = on,
+        "keep_times" => f.keep_times = on,
+        "editor" => f.editor = value.to_owned(),
+        _ => {}
+    });
+    shared.output.update(|f| match name {
+        "patch_format" => f.format = pick(&FORMATS, value, f.format),
+        "patch_context" => f.context = value.parse().unwrap_or(f.context),
+        "patch_command_line" => f.command_line = on,
+        "patch_clipboard" => f.clipboard = on,
+        "patch_append" => f.append = on,
+        "patch_edit" => f.edit = on,
+        "report_clipboard" => f.report_clipboard = on,
+        "report_open" => f.report_open = on,
+        "report_style" => f.report_style = pick(&REPORTS, value, f.report_style),
+        "report_files" => f.report_files = on,
+        _ => {}
+    });
+    shared.markers.update(|m| match name {
+        "markers" => m.enabled = on,
+        "marker" => m.list.extend(parse_marker(value)),
+        _ => {}
+    });
+    if name == "colors" {
+        shared.palette.set(Palette::parse(value));
+    }
+    shared.folder.update(|f| f.restore(name, value));
+    if name == "font" && !value.is_empty() {
+        shared.font.set(SharedString::from(value.to_owned()));
+    }
+}
+
+/// 记下刚比较的一对文件或文件夹，最近的排在最前。
+pub fn remember(shared: Shared, pair: [String; 2]) {
+    shared.recent.update(|r| {
+        r.retain(|p| *p != pair);
+        r.insert(0, pair);
+        r.truncate(RECENT_COUNT);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markers_and_colors_survive_saving() {
+        let marker = Marker { text: "a,b=c".to_owned(), color: 0x99ff, regex: true, enabled: true, ..Marker::default() };
+        assert_eq!(parse_marker(&describe_marker(&marker)), Some(marker));
+        assert_eq!(parse_marker("zz,1,x"), None);
+        let mut palette = Palette::default();
+        palette.shades[2].text = Some(0x123456);
+        assert_eq!(Palette::parse(&palette.describe()), palette);
+        assert_eq!(Palette::parse("xx"), Palette::default());
+    }
+}

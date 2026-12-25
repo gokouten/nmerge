@@ -1,0 +1,29 @@
+//! nmerge 的对比引擎。
+//!
+//! 只处理文本和文件，不认识任何界面类型。行号从 0 开始；一行之内的列用 UTF-16
+//! 单元计数，与编辑器控件一致。
+
+mod align;
+mod comments;
+mod compare;
+mod file;
+mod files;
+mod filter;
+mod folder;
+mod inline;
+mod mark;
+mod merge;
+mod moved;
+mod patch;
+
+pub use comments::CommentStyle;
+pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Options, Side, Skip, Whitespace, lines_of};
+pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile};
+pub use files::{Backup, copy, move_to, remove, rename};
+pub use filter::Filter;
+pub use folder::{Details, FolderComparison, FolderOptions, Info, Item, Method, Progress, Status, name_of};
+pub use inline::inline_diff;
+pub use mark::{Marker, definition, word_at};
+pub use merge::{Edit, apply_edits, copy_all, copy_hunk, copy_hunks};
+pub use moved::Move;
+pub use patch::{PatchFile, PatchStyle, html_report, patch};

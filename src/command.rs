@@ -1,0 +1,524 @@
+//! 命令：菜单、工具栏和快捷键共用的一份定义。
+
+use nmerge_core::{Eol, Side, Whitespace};
+use nsh_base::editor::EditorCommand;
+use nsh_core::element::desktop::{on_quit_request, quit};
+use nsh_core::{element::desktop::current_window, keymap::When, prelude::*};
+
+use crate::{
+    app::{App, Doc},
+    dialogs,
+    folder::FolderCommand,
+    store::{Esc, SIDES, Store, ViewOptions},
+    ui::{theme, tool_button::ToolSize},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Command {
+    New,
+    Open,
+    OpenSide(Side),
+    Save,
+    SaveSide(Side),
+    SaveAs(Side),
+    ReadOnly(Side),
+    ConvertEol(Eol),
+    Reload,
+    Exit,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    SelectLineDifference,
+    SelectPreviousLineDifference,
+    ZoomIn,
+    ZoomOut,
+    ZoomNormal,
+    ViewWhitespace,
+    ViewLineDifferences,
+    ViewLineNumbers,
+    ViewEol,
+    /// 只显示差异和前后几行；`None` 显示全部。
+    Context(Option<u32>),
+    Ruler,
+    Wrap,
+    SwapPanes,
+    Toolbar(ToolSize),
+    StatusBar,
+    DiffPane,
+    LocationPane,
+    Refresh,
+    Next,
+    Previous,
+    First,
+    Current,
+    Last,
+    NextOnly(Side),
+    PreviousOnly(Side),
+    CopyFrom(Side),
+    /// 从另一侧复制到活动窗格，或反过来：WinMerge 的“从左侧/右侧复制”。
+    CopyIntoActive(Side),
+    CopyAndAdvance(Side),
+    CopyAll(Side),
+    NextPane,
+    CompareWhitespace(Whitespace),
+    IgnoreCase,
+    IgnoreBlankLines,
+    IgnoreNumbers,
+    IgnoreComments,
+    IgnoreEol,
+    IgnoreCodepage,
+    IgnoreTrailingEol,
+    IgnoreLineBreaks,
+    Find,
+    FindAgain(bool),
+    Replace,
+    Markers,
+    GoTo,
+    GoToDefinition,
+    ToggleBookmark,
+    NextBookmark,
+    PreviousBookmark,
+    ClearBookmarks,
+    CopyWithLineNumbers,
+    CopyDifferenceText(Side),
+    Options,
+    Encoding,
+    /// 打开最近的第几对文件。
+    Recent(usize),
+    Highlight,
+    /// 指定一栏的语言；`None` 按文件名判断。
+    Language(Side, Option<&'static str>),
+    LockPanes,
+    Margins,
+    SelectFont,
+    DefaultFont,
+    OpenOutside { folder: bool },
+    OpenInEditor,
+    /// 对比剪贴板里的内容。
+    OpenClipboard,
+    GeneratePatch,
+    GenerateReport,
+    Print,
+    PrintPreview,
+    MergeMode,
+    About,
+    /// 从文件夹里打开的文件：换看文件夹里的另一个文件。
+    ToFile(ToFile),
+    CloseTab,
+    CloseAllTabs,
+    /// 后一个标签，或前一个。
+    SwitchTab(bool),
+    TabBar,
+    /// 只有文件夹对比才有的命令。
+    Folder(FolderCommand),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToFile {
+    First,
+    Previous,
+    Next,
+    Last,
+}
+
+use Command::*;
+
+/// 哪种标签都有的快捷键。
+const SHARED: &[(&str, Command)] = &[
+    ("mod+n", New),
+    ("mod+o", Open),
+    ("mod+,", Options),
+    ("mod+w", CloseTab),
+    ("ctrl+tab", SwitchTab(true)),
+    ("ctrl+shift+tab", SwitchTab(false)),
+    ("mod+pagedown", SwitchTab(true)),
+    ("mod+pageup", SwitchTab(false)),
+];
+
+/// 文件夹对比的快捷键。
+const IN_FOLDER: &[(&str, Command)] = &[
+    ("f5", Refresh),
+    ("mod+f5", Folder(FolderCommand::RefreshSelected)),
+    ("mod+a", SelectAll),
+    ("alt+down", Next),
+    ("alt+up", Previous),
+    ("f8", Next),
+    ("f7", Previous),
+    ("alt+home", First),
+    ("alt+enter", Current),
+    ("alt+end", Last),
+    ("alt+right", CopyFrom(Side::Left)),
+    ("alt+left", CopyFrom(Side::Right)),
+];
+
+/// 键盘在列表里时才有的快捷键；在改名的输入框里要留给输入框。
+const IN_LIST: &[(&str, Command)] = &[
+    ("enter", Folder(FolderCommand::Open)),
+    ("delete", Folder(FolderCommand::DeleteBoth)),
+    ("f2", Folder(FolderCommand::Rename)),
+    ("backspace", Folder(FolderCommand::Up)),
+    ("left", Folder(FolderCommand::Fold(false))),
+    ("right", Folder(FolderCommand::Fold(true))),
+    ("shift+down", Folder(FolderCommand::Extend(1))),
+    ("shift+up", Folder(FolderCommand::Extend(-1))),
+];
+
+/// 文本对比的快捷键。都与 WinMerge 相同，macOS 上 `mod` 是 Command。
+const IN_TEXT: &[(&str, Command)] = &[
+    ("mod+s", Save),
+    ("mod+f5", Reload),
+    ("f5", Refresh),
+    ("mod+z", Undo),
+    ("mod+y", Redo),
+    ("mod+x", Cut),
+    ("mod+c", Copy),
+    ("mod+v", Paste),
+    ("mod+a", SelectAll),
+    ("f4", SelectLineDifference),
+    ("shift+f4", SelectPreviousLineDifference),
+    ("mod+plus", ZoomIn),
+    ("mod+minus", ZoomOut),
+    ("mod+0", ZoomNormal),
+    ("alt+down", Next),
+    ("alt+up", Previous),
+    ("f8", Next),
+    ("f7", Previous),
+    ("alt+home", First),
+    ("alt+enter", Current),
+    ("alt+end", Last),
+    ("alt+7", NextOnly(Side::Left)),
+    ("alt+shift+7", PreviousOnly(Side::Left)),
+    ("alt+9", NextOnly(Side::Right)),
+    ("alt+shift+9", PreviousOnly(Side::Right)),
+    ("alt+right", CopyFrom(Side::Left)),
+    ("alt+left", CopyFrom(Side::Right)),
+    ("alt+shift+right", CopyIntoActive(Side::Left)),
+    ("alt+shift+left", CopyIntoActive(Side::Right)),
+    ("ctrl+alt+right", CopyAndAdvance(Side::Left)),
+    ("ctrl+alt+left", CopyAndAdvance(Side::Right)),
+    ("f6", NextPane),
+    ("mod+f", Find),
+    ("f3", FindAgain(true)),
+    ("shift+f3", FindAgain(false)),
+    ("mod+h", Replace),
+    ("mod+g", GoTo),
+    ("f12", GoToDefinition),
+    ("mod+shift+m", Markers),
+    ("mod+p", Print),
+    ("mod+f2", ToggleBookmark),
+    ("f2", NextBookmark),
+    ("shift+f2", PreviousBookmark),
+    ("mod+shift+f2", ClearBookmarks),
+    ("mod+shift+c", CopyWithLineNumbers),
+    ("mod+1", CopyDifferenceText(Side::Left)),
+    ("mod+2", CopyDifferenceText(Side::Right)),
+    ("mod+shift+z", Redo),
+    ("f9", MergeMode),
+    ("mod+f7", ToFile(self::ToFile::Previous)),
+    ("mod+f8", ToFile(self::ToFile::Next)),
+];
+
+impl Command {
+    /// 菜单里显示的快捷键：第一个。
+    pub fn shortcut(self, app: App) -> Option<&'static str> {
+        let own: &[&[(&'static str, Command)]] = match app.doc() {
+            Some(Doc::Text(_)) => &[IN_TEXT],
+            Some(Doc::Folder(_)) => &[IN_FOLDER, IN_LIST],
+            None => &[],
+        };
+        own.iter().copied().chain([SHARED]).flatten().find(|(_, c)| *c == self).map(|(k, _)| *k)
+    }
+
+    pub fn enabled(self, app: App) -> bool {
+        // 菜单也会替带快捷键的项目接键盘，消息框开着时要一起停下。
+        if app.asking.get() > 0 {
+            return false;
+        }
+        match self {
+            New | Open | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar => true,
+            CloseTab | CloseAllTabs => app.doc().is_some(),
+            SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
+            _ => match app.doc() {
+                Some(Doc::Text(store)) => !matches!(self, Folder(_)) && self.enabled_in_text(&store),
+                Some(Doc::Folder(folder)) => folder.enabled(self),
+                None => false,
+            },
+        }
+    }
+
+    /// 可勾选的命令现在是否勾选。
+    pub fn checked(self, app: App) -> Option<bool> {
+        let shown = |f: fn(&ViewOptions) -> bool| Some(app.shared.view.with(f));
+        match self {
+            Toolbar(size) => Some(app.shared.view.with(|v| v.toolbar == size)),
+            StatusBar => shown(|v| v.status_bar),
+            TabBar => shown(|v| v.tab_bar),
+            _ => match app.doc() {
+                Some(Doc::Text(store)) => self.checked_in_text(&store),
+                Some(Doc::Folder(folder)) => folder.checked(self),
+                None => None,
+            },
+        }
+    }
+
+    pub fn run(self, app: App) {
+        if !untracked(|| self.enabled(app)) {
+            return;
+        }
+        let view = |f: &dyn Fn(&mut ViewOptions)| app.shared.view.update(|v| f(v));
+        match self {
+            New => {
+                app.new_text();
+            }
+            Open => dialogs::open(app),
+            OpenClipboard => app.open_clipboard(),
+            GeneratePatch => dialogs::patch(app),
+            Exit => close_window(app),
+            Options => dialogs::options(app.shared),
+            Recent(i) => app.open_recent(i),
+            SelectFont => dialogs::font(app.shared),
+            DefaultFont => {
+                app.shared.font.set(theme::FONT.into());
+                view(&|v| v.base_size = theme::FONT_SIZE);
+            }
+            About => dialogs::about(),
+            Toolbar(size) => view(&|v| v.toolbar = size),
+            StatusBar => view(&|v| v.status_bar = !v.status_bar),
+            TabBar => view(&|v| v.tab_bar = !v.tab_bar),
+            CloseTab => app.close(app.active.get_untracked()),
+            CloseAllTabs => app.close_all(),
+            SwitchTab(forward) => app.cycle(forward),
+            _ => match untracked(|| app.doc()) {
+                Some(Doc::Text(store)) => self.run_in_text(store),
+                Some(Doc::Folder(folder)) => folder.run(self),
+                None => {}
+            },
+        }
+    }
+
+    fn enabled_in_text(self, store: &Store) -> bool {
+        let modified = |s: Side| store.pane(s).modified.get();
+        match self {
+            Save => SIDES.into_iter().any(modified),
+            SaveSide(s) => modified(s),
+            CopyDifferenceText(_) => store.significant() > 0,
+            OpenOutside { .. } => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
+            OpenInEditor => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
+            Reload => SIDES.into_iter().any(|s| store.pane(s).document.with(|d| d.path.is_some())),
+            Undo => store.history.can_undo(),
+            Redo => store.history.can_redo(),
+            Cut | Paste => !store.pane(store.active.get()).read_only.get(),
+            Next | Previous | First | Current | Last | SelectLineDifference | SelectPreviousLineDifference
+            | NextOnly(_) | PreviousOnly(_) => store.significant() > 0,
+            CopyFrom(s) | CopyAndAdvance(s) | CopyAll(s) => store.can_copy_to(s.other()),
+            ToFile(_) => store.origin.with(|o| o.is_some()),
+            CopyIntoActive(s) => store.active.get() != s && store.can_copy_to(s.other()),
+            _ => true,
+        }
+    }
+
+    fn checked_in_text(self, store: &Store) -> Option<bool> {
+        let view = |f: fn(&ViewOptions) -> bool| Some(store.view.with(f));
+        let options = store.options.get();
+        match self {
+            ReadOnly(s) => Some(store.pane(s).read_only.get()),
+            ViewWhitespace => view(|v| v.whitespace),
+            ViewLineNumbers => view(|v| v.line_numbers),
+            ViewEol => view(|v| v.eol_marks),
+            Context(lines) => Some(store.view.with(|v| v.context == lines)),
+            Ruler => view(|v| v.ruler),
+            Wrap => view(|v| v.wrap),
+            ViewLineDifferences => Some(options.inline),
+            DiffPane => view(|v| v.diff_pane),
+            LocationPane => view(|v| v.location_pane),
+            CompareWhitespace(w) => Some(options.whitespace == w),
+            IgnoreCase => Some(options.ignore_case),
+            IgnoreBlankLines => Some(options.ignore_blank_lines),
+            IgnoreNumbers => Some(options.ignore_numbers),
+            IgnoreComments => Some(options.ignore_comments),
+            IgnoreEol => Some(options.ignore_eol),
+            IgnoreCodepage => Some(options.ignore_codepage),
+            IgnoreTrailingEol => Some(options.ignore_missing_trailing_eol),
+            IgnoreLineBreaks => Some(options.ignore_line_breaks),
+            Highlight => view(|v| v.highlight),
+            Language(s, name) => Some(store.pane(s).language.get() == name),
+            LockPanes => view(|v| v.lock_panes),
+            Margins => view(|v| v.margins),
+            MergeMode => Some(store.merging.get()),
+            _ => None,
+        }
+    }
+
+    fn run_in_text(self, store: Store) {
+        let view = |f: &dyn Fn(&mut ViewOptions)| store.view.update(|v| f(v));
+        match self {
+            OpenSide(s) => store.open(Some(s)),
+            Save => store.save(&SIDES),
+            SaveSide(s) => store.save(&[s]),
+            SaveAs(s) => store.save_as(s),
+            ReadOnly(s) => {
+                let pane = store.pane(s);
+                // 有认不出来的字节时，编辑了也存不了。
+                if !pane.document.with_untracked(|d| d.file.is_lossy()) {
+                    pane.read_only.update(|r| *r = !*r);
+                }
+            }
+            ConvertEol(eol) => store.convert_eol(eol),
+            Reload => store.reload(),
+            Undo => store.undo(),
+            Redo => store.redo(),
+            Cut => store.edit_command(EditorCommand::Cut),
+            Copy => store.edit_command(EditorCommand::Copy),
+            Paste => store.edit_command(EditorCommand::Paste),
+            SelectAll => store.edit_command(EditorCommand::SelectAll),
+            SelectLineDifference => store.select_line_difference(false),
+            SelectPreviousLineDifference => store.select_line_difference(true),
+            ZoomIn => view(&|v| v.zoom = (v.zoom + 1).min(24)),
+            ZoomOut => view(&|v| v.zoom = (v.zoom - 1).max(-6)),
+            ZoomNormal => view(&|v| v.zoom = 0),
+            ViewWhitespace => view(&|v| v.whitespace = !v.whitespace),
+            ViewLineNumbers => view(&|v| v.line_numbers = !v.line_numbers),
+            ViewEol => view(&|v| v.eol_marks = !v.eol_marks),
+            Context(lines) => view(&|v| v.context = lines),
+            Ruler => view(&|v| v.ruler = !v.ruler),
+            Wrap => view(&|v| v.wrap = !v.wrap),
+            ViewLineDifferences => store.options.update(|o| o.inline = !o.inline),
+            SwapPanes => store.swap(),
+            DiffPane => view(&|v| v.diff_pane = !v.diff_pane),
+            LocationPane => view(&|v| v.location_pane = !v.location_pane),
+            Refresh => store.refresh(),
+            Next => store.next(|_| true),
+            Previous => store.previous(|_| true),
+            First => store.first(),
+            Current => store.current(),
+            Last => store.last(),
+            NextOnly(s) => store.next(move |h| h.range(s.other()).is_empty()),
+            PreviousOnly(s) => store.previous(move |h| h.range(s.other()).is_empty()),
+            CopyFrom(s) | CopyIntoActive(s) => store.copy(s, false),
+            CopyAndAdvance(s) => store.copy(s, true),
+            CopyAll(s) => store.copy_everything(s),
+            NextPane => {
+                let next = store.active.get_untracked().other();
+                if let Some(api) = store.pane(next).api() {
+                    api.focus();
+                }
+            }
+            CompareWhitespace(w) => store.options.update(|o| o.whitespace = w),
+            IgnoreCase => store.options.update(|o| o.ignore_case = !o.ignore_case),
+            IgnoreBlankLines => store.options.update(|o| o.ignore_blank_lines = !o.ignore_blank_lines),
+            IgnoreNumbers => store.options.update(|o| o.ignore_numbers = !o.ignore_numbers),
+            IgnoreComments => store.options.update(|o| o.ignore_comments = !o.ignore_comments),
+            IgnoreEol => store.options.update(|o| o.ignore_eol = !o.ignore_eol),
+            IgnoreCodepage => store.options.update(|o| o.ignore_codepage = !o.ignore_codepage),
+            IgnoreTrailingEol => {
+                store.options.update(|o| o.ignore_missing_trailing_eol = !o.ignore_missing_trailing_eol);
+            }
+            IgnoreLineBreaks => store.options.update(|o| o.ignore_line_breaks = !o.ignore_line_breaks),
+            Find => dialogs::find(store),
+            FindAgain(forward) => {
+                if store.find.query.with_untracked(|q| q.is_empty()) {
+                    dialogs::find(store);
+                } else {
+                    store.find_next(forward);
+                }
+            }
+            Replace => dialogs::replace(store),
+            Markers => dialogs::markers(store),
+            GoTo => dialogs::go_to(store),
+            GoToDefinition => store.go_to_definition(),
+            GenerateReport => dialogs::report(store.app),
+            Print => store.print(true),
+            PrintPreview => store.print(false),
+            OpenInEditor => store.open_in_editor(),
+            ToggleBookmark => store.toggle_bookmark(),
+            NextBookmark => store.next_bookmark(true),
+            PreviousBookmark => store.next_bookmark(false),
+            ClearBookmarks => store.clear_bookmarks(),
+            CopyWithLineNumbers => store.copy_with_line_numbers(),
+            CopyDifferenceText(s) => store.copy_difference_text(s),
+            Encoding => dialogs::encoding(store),
+            Highlight => view(&|v| v.highlight = !v.highlight),
+            Language(s, name) => store.pane(s).language.set(name),
+            LockPanes => view(&|v| v.lock_panes = !v.lock_panes),
+            Margins => view(&|v| v.margins = !v.margins),
+            OpenOutside { folder } => store.open_outside(folder),
+            MergeMode => store.merging.update(|m| *m = !*m),
+            ToFile(to) => store.to_file(to),
+            // 其余的在 `run` 里做完了。
+            _ => {}
+        }
+    }
+}
+
+/// 关窗口；有没保存的修改时先问。
+pub fn close_window(app: App) {
+    let window = current_window();
+    app.leave(move || window.close());
+}
+
+/// 退出（Ctrl+Q、macOS 的 Command+Q）同样先问。没有这个，NSH 会直接退出，丢掉修改。
+pub fn ask_before_quitting(app: App) {
+    on_quit_request(move || app.leave(quit));
+}
+
+/// 合并模式下直接用方向键跳转和复制，与 WinMerge 的 F9 相同。
+const MERGE_KEYS: &[(&str, Command)] =
+    &[("down", Next), ("up", Previous), ("right", CopyFrom(Side::Left)), ("left", CopyFrom(Side::Right))];
+
+/// 登记全部快捷键。编辑器自己也用其中几个（Alt+上下移动行），这里优先。
+pub fn bind_shortcuts(app: App) {
+    let kind = computed(move || match app.doc() {
+        Some(Doc::Text(store)) => (true, false, store.merging.get()),
+        Some(Doc::Folder(folder)) => (false, folder.renaming.with(|r| r.is_none()), false),
+        None => (false, false, false),
+    });
+    // 换标签时重跑，上一种标签的键随之取消。退出合并模式时，方向键也这样还给编辑器。
+    effect(move || {
+        // 编辑器会吃掉 Esc，所以要抢在它前面。
+        let first = KeyOptions { over_focused: true.into(), ..KeyOptions::default() };
+        if app.asking.get() == 0 {
+            on_key_with("escape", first, move |_| escape(app));
+        }
+        let (text, list, merging) = kind.get();
+        // 消息框开着时，回车、Esc 这些都是给它的，不能落到底下的列表上。
+        if app.asking.get() > 0 {
+            return;
+        }
+        bind(app, SHARED);
+        if app.tab().is_none() {
+            return;
+        }
+        bind(app, if text { IN_TEXT } else { IN_FOLDER });
+        if list {
+            bind(app, IN_LIST);
+        }
+        if merging {
+            bind(app, MERGE_KEYS);
+        }
+    });
+}
+
+/// Esc 关什么由选项决定。
+fn escape(app: App) {
+    let tabs = app.tabs.with_untracked(|t| t.len());
+    match app.shared.view.with_untracked(|v| v.esc) {
+        Esc::TabThenWindow if tabs == 0 => close_window(app),
+        Esc::Window if tabs == 1 => close_window(app),
+        Esc::Nothing => {}
+        _ => CloseTab.run(app),
+    }
+}
+
+fn bind(app: App, keys: &[(&str, Command)]) {
+    for &(keys, command) in keys {
+        let repeat = matches!(
+            command,
+            Undo | Redo | Next | Previous | ZoomIn | ZoomOut | Paste | Folder(FolderCommand::Extend(_))
+        );
+        let options = KeyOptions { when: When::Always, repeat, over_focused: true.into(), ..KeyOptions::default() };
+        on_key_with(keys, options, move |_| command.run(app));
+    }
+}
