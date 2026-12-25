@@ -64,7 +64,7 @@ pub fn empty(app: App) -> impl IntoElement {
             app.dropped(e.uris.iter().filter_map(|u| file_url_path(u)).collect());
         })
         .child(
-            text("把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择")
+            text(crate::command::keys_in("把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择"))
                 .text_size(theme::UI_TEXT)
                 .text_color(rgb(theme::TEXT)),
         )
