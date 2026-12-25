@@ -25,7 +25,16 @@ pub enum Drag {
     Select,
 }
 
-type Names<T> = &'static [(T, &'static str, &'static str)];
+/// 认出来的文字怎么写。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OcrResult {
+    Text,
+    /// 每行一项，带上位置。
+    Lines,
+    Words,
+}
+
+pub type Names<T> = &'static [(T, &'static str, &'static str)];
 
 pub const OVERLAYS: Names<Overlay> = &[
     (Overlay::None, "none", "不叠加"),
@@ -47,6 +56,12 @@ pub const DRAGS: Names<Drag> = &[
     (Drag::WipeDown, "wipe_down", "上下擦除对比"),
     (Drag::WipeAcross, "wipe_across", "左右擦除对比"),
     (Drag::Select, "select", "框选"),
+];
+
+pub const OCR_RESULTS: Names<OcrResult> = &[
+    (OcrResult::Text, "text", "只要文字"),
+    (OcrResult::Lines, "lines", "每行一项，带位置（YAML）"),
+    (OcrResult::Words, "words", "每个词一项，带位置（YAML）"),
 ];
 
 /// 缩放的百分比，滑块和放大缩小都走这几档。
@@ -77,6 +92,9 @@ pub struct ImageSettings {
     pub overlay_alpha: u32,
     pub drag: Drag,
     pub zoom: u32,
+    /// 矢量图画成原来大小的百分之几。
+    pub vector: u32,
+    pub ocr: OcrResult,
     /// 透明的地方垫这个颜色；不垫时显示灰色。
     pub back: bool,
     pub back_color: u32,
@@ -100,6 +118,8 @@ impl Default for ImageSettings {
             overlay_alpha: 30,
             drag: Drag::Scroll,
             zoom: 100,
+            vector: 100,
+            ocr: OcrResult::Text,
             back: true,
             back_color: 0xff_ffff,
             blink_every: 800,
@@ -131,6 +151,8 @@ impl ImageSettings {
             ("image_overlay_alpha", self.overlay_alpha.to_string()),
             ("image_drag", named(DRAGS, self.drag).to_owned()),
             ("image_zoom", self.zoom.to_string()),
+            ("image_vector", self.vector.to_string()),
+            ("image_ocr", named(OCR_RESULTS, self.ocr).to_owned()),
             ("image_back", self.back.to_string()),
             ("image_back_color", self.back_color.to_string()),
             ("image_blink_every", self.blink_every.to_string()),
@@ -155,6 +177,8 @@ impl ImageSettings {
             "image_overlay_alpha" => self.overlay_alpha = number(self.overlay_alpha, 0, 100),
             "image_drag" => self.drag = chosen(DRAGS, value, self.drag),
             "image_zoom" => self.zoom = number(self.zoom, ZOOMS[0], 800),
+            "image_vector" => self.vector = number(self.vector, 1, 800),
+            "image_ocr" => self.ocr = chosen(OCR_RESULTS, value, self.ocr),
             "image_back" => self.back = on,
             "image_back_color" => self.back_color = number(self.back_color, 0, 0xff_ffff),
             "image_blink_every" => self.blink_every = number(self.blink_every, 200, 8000),

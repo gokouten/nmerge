@@ -113,7 +113,7 @@ fn files_come_back_the_same() {
     paint(&mut p, 2, 2, [1, 2, 3, 100]);
     let path = dir.join("a.png");
     let blank = ImageFile::decode(b"P3 1 1 255 0 0 0", &path).unwrap();
-    blank.with_page(0, p.clone()).save(&path, false, 0).unwrap();
+    blank.with_page(0, p.clone()).save(&path, false, 0, 100).unwrap();
     let (file, _) = ImageFile::load(&path).unwrap();
     assert_eq!((*file.pages[0]).clone(), p);
     assert_eq!(file.depth, 32);
@@ -167,4 +167,27 @@ fn a_pasted_picture_replaces_pixels_and_grows_the_page() {
     let out = page.pasted(&top, 1, 0);
     assert_eq!((out.width, out.height), (3, 1));
     assert_eq!([0, 1, 2].map(|x| out.pixel(x, 0)[0]), [1, 3, 4]);
+}
+
+/// 矢量图按要的大小重画，不是把小图放大。
+#[test]
+fn a_drawing_is_redrawn_at_the_wanted_size() {
+    let svg = |x: u32| format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect x="{x}" y="2" width="4.5" height="5" fill="#f00"/></svg>"##);
+    let path = std::path::Path::new("a.svg");
+    let file = ImageFile::decode(svg(3).as_bytes(), path).unwrap();
+    assert!(file.is_vector());
+    let (small, large) = (file.page(0, 100), file.page(0, 400));
+    assert_eq!((small.width, small.height, large.width, large.height), (20, 10, 80, 40));
+    // 右边落在半个像素上：原大是半透明的，放大后是实的。
+    assert!((100..155).contains(&small.pixel(7, 4)[3]));
+    assert_eq!((large.pixel(29, 16), large.pixel(30, 16)), ([255, 0, 0, 255], [0; 4]));
+
+    assert!(file.looks_like(&ImageFile::decode(svg(3).as_bytes(), path).unwrap(), 0.0));
+    assert!(!file.looks_like(&ImageFile::decode(svg(4).as_bytes(), path).unwrap(), 0.0));
+    assert!(ImageFile::decode(b"<svg", path).is_err());
+
+    // 改过以后只剩像素，不能写回 SVG。
+    let turned = file.with_page(0, large.turned(Turn::Right));
+    assert_eq!((turned.is_vector(), turned.page(0, 100).width), (false, 40));
+    assert!(turned.save(path, false, 0, 100).is_err());
 }

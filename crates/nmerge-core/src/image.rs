@@ -10,7 +10,7 @@ use std::{
 use image::{AnimationDecoder, DynamicImage, ImageFormat, ImageReader, RgbaImage};
 use imara_diff::{Algorithm, Diff, InternedInput};
 
-use crate::{compare::{Odd, Side}, file::Stamp};
+use crate::{compare::{Odd, Side}, drawing::{Drawing, is_svg}, file::Stamp};
 
 /// 一页图像，每个像素依次是红、绿、蓝、不透明度。
 #[derive(Clone, PartialEq, Eq, Default)]
@@ -98,6 +98,33 @@ impl Picture {
         Picture { width: self.width, height: self.height, pixels }
     }
 
+    /// 垫上不透明的底色。
+    pub fn covering(&self, back: [u8; 3]) -> Picture {
+        let mix = |p: &[u8]| {
+            let c = over([p[0], p[1], p[2], p[3]], back);
+            [c[0], c[1], c[2], 255]
+        };
+        Picture { width: self.width, height: self.height, pixels: self.pixels.chunks_exact(4).flat_map(mix).collect() }
+    }
+
+    /// 缩小到 `times` 分之一，每块取平均。
+    pub fn reduced(&self, times: u32) -> Picture {
+        if times <= 1 {
+            return self.clone();
+        }
+        let (width, height) = (self.width.div_ceil(times), self.height.div_ceil(times));
+        let mut out = Picture::blank(width, height);
+        for y in 0..height {
+            for x in 0..width {
+                let block = self.cut(x * times, y * times, (x + 1) * times, (y + 1) * times);
+                let count = (block.pixels.len() / 4).max(1) as u32;
+                let sum = |i: usize| block.pixels[i..].iter().step_by(4).map(|v| u32::from(*v)).sum::<u32>();
+                out.set(x, y, [0, 1, 2, 3].map(|i| (sum(i) / count) as u8));
+            }
+        }
+        out
+    }
+
     /// 编码成 PNG。
     pub fn png(&self) -> Option<Vec<u8>> {
         let mut out = io::Cursor::new(Vec::new());
@@ -144,6 +171,8 @@ pub struct ImageFile {
     format: ImageFormat,
     /// 原图每个像素多少位。
     pub depth: u16,
+    /// 矢量图要按比例重画；改过以后就只是像素了。
+    drawing: Option<Arc<Drawing>>,
 }
 
 #[derive(Debug)]
@@ -188,7 +217,7 @@ impl From<image::ImageError> for ImageError {
 impl Default for ImageFile {
     /// 空的一页，存成 PNG。
     fn default() -> ImageFile {
-        ImageFile { pages: vec![Arc::default()], format: ImageFormat::Png, depth: 32 }
+        ImageFile { pages: vec![Arc::default()], format: ImageFormat::Png, depth: 32, drawing: None }
     }
 }
 
@@ -204,6 +233,11 @@ impl ImageFile {
 
     /// 格式先看内容，看不出来再看扩展名。
     pub fn decode(bytes: &[u8], path: &Path) -> Result<ImageFile, ImageError> {
+        if is_svg(path) {
+            let drawing = Drawing::parse(bytes, path)?;
+            let pages = vec![drawing.draw(100)];
+            return Ok(ImageFile { pages, format: ImageFormat::Png, depth: 32, drawing: Some(Arc::new(drawing)) });
+        }
         let named = ImageFormat::from_path(path).ok();
         let mut reader = ImageReader::new(io::Cursor::new(bytes)).with_guessed_format()?;
         if reader.format().is_none()
@@ -224,19 +258,29 @@ impl ImageFile {
             let pages = frames.take(MOST_PAGES).map(|f| Ok(Arc::new(Picture::new(f?.into_buffer()))));
             let pages = pages.collect::<Result<Vec<_>, image::ImageError>>()?;
             if !pages.is_empty() {
-                return Ok(ImageFile { pages, format, depth: if format == ImageFormat::Gif { 8 } else { 32 } });
+                return Ok(ImageFile { pages, format, depth: if format == ImageFormat::Gif { 8 } else { 32 }, drawing: None });
             }
         }
         let image = reader.decode()?;
         let depth = image.color().bits_per_pixel();
-        Ok(ImageFile { pages: vec![Arc::new(Picture::new(image.into_rgba8()))], format, depth })
+        Ok(ImageFile { pages: vec![Arc::new(Picture::new(image.into_rgba8()))], format, depth, drawing: None })
     }
 
     /// 换掉一页。
     pub fn with_page(&self, page: usize, picture: Picture) -> ImageFile {
         let mut file = self.clone();
         file.pages[page] = Arc::new(picture);
+        file.drawing = None;
         file
+    }
+
+    pub fn is_vector(&self) -> bool {
+        self.drawing.is_some()
+    }
+
+    /// 第 `page` 页的像素；矢量图按原来大小的 `percent`% 画。
+    pub fn page(&self, page: usize, percent: u32) -> Arc<Picture> {
+        self.drawing.as_ref().map_or_else(|| self.pages[page].clone(), |d| d.draw(percent))
     }
 
     /// 两个文件的每一页是不是都一样；颜色相差不超过 `threshold` 也算一样。
@@ -249,12 +293,15 @@ impl ImageFile {
         self.pages.len() == other.pages.len() && self.pages.iter().zip(&other.pages).all(same)
     }
 
-    /// 把第 `page` 页写进 `path`，格式看扩展名。`path` 就是原来的文件时，几页的图像不写。
-    pub fn save(&self, path: &Path, same_file: bool, page: usize) -> Result<Stamp, ImageError> {
+    /// 把第 `page` 页写进 `path`，格式看扩展名，矢量图按 `percent`% 画。`path` 就是原来的文件时，几页的图像不写。
+    pub fn save(&self, path: &Path, same_file: bool, page: usize, percent: u32) -> Result<Stamp, ImageError> {
         if same_file && self.pages.len() > 1 {
             return Err(ImageError::Pages);
         }
-        let picture = self.pages.get(page).unwrap_or(&self.pages[0]);
+        let picture = self.page(page.min(self.pages.len() - 1), percent);
+        if is_svg(path) {
+            return Err(ImageError::ReadOnly);
+        }
         let format = ImageFormat::from_path(path).unwrap_or(self.format);
         if !format.writing_enabled() {
             return Err(ImageError::ReadOnly);

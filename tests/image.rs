@@ -61,3 +61,40 @@ fn the_report_holds_both_images() {
     assert!(report.contains("有 2 处差异"));
     assert_eq!(report.matches("data:image/png;base64,").count(), 2);
 }
+
+fn drawing(words: &str) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><rect width="300" height="60" fill="#fff"/><text x="20" y="40" font-family="Arial, DejaVu Sans, sans-serif" font-size="30">{words}</text></svg>"##
+    )
+}
+
+fn drawings(name: &str) -> Case {
+    let files = [("left.svg", drawing("Hello 2025")), ("right.svg", drawing("Hello 2026"))];
+    common::start_args(name, &["-t", "Image"], &files)
+}
+
+#[test]
+fn a_drawing_is_compared_at_the_chosen_size() {
+    let mut t = drawings("vector");
+    t.saying("300×60 像素");
+    t.app.right_click("图像 >> nth=0").unwrap();
+    t.app.choose_menu_item("矢量图的缩放 > 200%").unwrap();
+    t.saying("600×120 像素");
+}
+
+/// Linux 上没有装 Tesseract 时，说明要装什么。
+#[test]
+fn words_in_images_are_read_and_compared() {
+    let mut t = drawings("words");
+    t.saying("300×60 像素");
+    t.app.right_click("图像 >> nth=0").unwrap();
+    t.app.choose_menu_item("比较图里认出的文字").unwrap();
+    t.app
+        .wait_until("认出来了", Duration::from_secs(60), |s| s.texts().iter().any(|t| t.contains("Hello 2026") || t.contains("没有认出")))
+        .unwrap_or_else(|e| panic!("{e}\n{:?}", t.app.screen().texts()));
+    if cfg!(target_os = "linux") && t.app.screen().texts().iter().any(|t| t.contains("Tesseract")) {
+        return;
+    }
+    t.see("Hello 2025");
+    t.see("Hello 2026");
+}

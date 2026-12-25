@@ -9,6 +9,7 @@ mod bytes;
 mod comments;
 mod compare;
 mod condition;
+mod drawing;
 mod file;
 mod files;
 mod filter;

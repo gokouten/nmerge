@@ -1,6 +1,7 @@
 //! 图像比较：几张图对着看，标出不同的方块，叠着看或擦除对比，还能复制差异。
 
 mod command;
+mod ocr;
 mod settings;
 mod tools;
 mod view;
@@ -12,7 +13,7 @@ use nmerge_core::{ImageComparison, ImageFile, ImageOptions, Odd, Picture, Side, 
 use nsh_core::prelude::*;
 
 pub use command::ImageCommand;
-pub use settings::{Drag, ImageSettings, Overlay};
+pub use settings::{Drag, ImageSettings, OCR_RESULTS, OcrResult, Overlay, chosen, named};
 pub use view::image_view;
 
 use crate::{app::App, files::{Content, Files}, ui::theme::{self, Shade}};
@@ -25,6 +26,8 @@ pub struct Shown {
     /// 按 [`Side::index`] 排。
     pub pages: [usize; 3],
     pub offsets: [(u32, u32); 3],
+    /// 矢量图画成原来大小的百分之几。
+    pub vector: u32,
 }
 
 /// 比较的结果，带上比较的那几张图：换过文件以后，旧结果配的仍是旧图。
@@ -45,14 +48,14 @@ impl Content for ImageFile {
 
     fn save(&self, path: &Path, same_file: bool, side: Side, shown: &Shown) -> Result<Stamp, String> {
         let page = shown.pages[side.index()].min(self.pages.len() - 1);
-        self.save(path, same_file, page).map_err(|e| e.to_string())
+        self.save(path, same_file, page, shown.vector).map_err(|e| e.to_string())
     }
 
     fn compare(contents: &[Arc<ImageFile>], shown: &Shown) -> Matched {
         // 页数少的停在最后一页。
         let pages: [usize; 3] =
             std::array::from_fn(|i| shown.pages[i].min(contents.get(i).map_or(0, |c| c.pages.len() - 1)));
-        let pictures: Vec<Arc<Picture>> = contents.iter().zip(pages).map(|(c, page)| c.pages[page].clone()).collect();
+        let pictures: Vec<Arc<Picture>> = contents.iter().zip(pages).map(|(c, page)| c.page(page, shown.vector)).collect();
         let all: Vec<&Picture> = pictures.iter().map(|p| &**p).collect();
         Matched { comparison: ImageComparison::new(&all, &shown.offsets, &shown.options), pictures, pages }
     }
@@ -99,11 +102,12 @@ pub struct Images {
 impl Images {
     pub fn new(app: App, three: bool) -> Images {
         let settings = app.shared.image;
-        let shown = move |s: &ImageSettings| Shown { options: s.compare(), ..Shown::default() };
+        let shown = move |s: &ImageSettings| Shown { options: s.compare(), vector: s.vector, ..Shown::default() };
         let files = Files::new(app, three, settings.with_untracked(shown));
         let (pages, offsets) = (signal([0; 3]), signal([(0, 0); 3]));
         effect(move || {
-            let shown = Shown { options: settings.with(|s| s.compare()), pages: pages.get(), offsets: offsets.get() };
+            let (options, vector) = settings.with(|s| (s.compare(), s.vector));
+            let shown = Shown { options, vector, pages: pages.get(), offsets: offsets.get() };
             files.options.set(shown);
         });
         let images = Images {
@@ -244,12 +248,22 @@ impl Images {
         self.pages.with(|p| p[side.index()]).min(self.page_count(side) - 1)
     }
 
+    /// 看见的那一页的像素。
+    fn picture(&self, file: &ImageFile, page: usize) -> Arc<Picture> {
+        file.page(page, untracked(|| self.settings(|s| s.vector)))
+    }
+
+    /// 开着的有没有矢量图。
+    fn has_vector(&self) -> bool {
+        self.files.sides().iter().any(|s| self.files.slot(*s).content.with(|c| c.is_vector()))
+    }
+
     fn turn(&self, turn: Turn) {
         let side = self.files.active.get_untracked();
         let page = untracked(|| self.page_of(side));
         let file = self.files.slot(side).content.get_untracked();
         self.selection.set(None);
-        self.files.change(side, file.with_page(page, file.pages[page].turned(turn)));
+        self.files.change(side, file.with_page(page, self.picture(&file, page).turned(turn)));
     }
 
     // 画面
@@ -296,7 +310,7 @@ impl Images {
             });
             let (x, y) = corner.unwrap_or_default();
             this.selection.set(None);
-            this.files.change(side, file.with_page(page, file.pages[page].pasted(&copied, x, y)));
+            this.files.change(side, file.with_page(page, this.picture(&file, page).pasted(&copied, x, y)));
         });
     }
 
@@ -340,6 +354,39 @@ impl Images {
             heads.collect::<String>(),
             cells.collect::<String>(),
         )
+    }
+
+    /// 认出现在看的这几页里的字，另开一个文本比较。
+    async fn compare_texts(self) {
+        self.files.say("正在认图里的字……");
+        let sides = self.files.sides();
+        let result = untracked(|| self.settings(|s| s.ocr));
+        let titles: Vec<SharedString> = sides.iter().map(|s| untracked(|| self.files.slot(*s).title()).into()).collect();
+        let folder = crate::app::scratch();
+        let extension = if result == OcrResult::Text { "txt" } else { "yaml" };
+        let mut given = Vec::new();
+        for side in sides {
+            let picture = untracked(|| self.picture(&self.files.slot(*side).content.get(), self.page_of(*side)));
+            let path = folder.join(side.index().to_string()).join(format!("text.{extension}"));
+            let made = blocking(move || {
+                let text = ocr::describe(&ocr::read(&picture)?, result);
+                let folder = path.parent().expect("上面拼过文件夹");
+                std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, text)).map_err(|e| e.to_string())?;
+                Ok::<_, String>(path)
+            });
+            match made.await.map_err(|e| e.to_string()).and_then(|m| m) {
+                Ok(path) => given.push((Some(path), true)),
+                Err(e) => {
+                    self.files.say("没有认成");
+                    return self.app.tell("没有认出图里的字", e).await;
+                }
+            }
+        }
+        self.files.say("就绪");
+        self.app.show_files(crate::app::Kind::Text, given, None, None);
+        if let Some(doc) = untracked(|| self.app.doc()) {
+            doc.sides().iter().zip(titles).for_each(|(s, title)| doc.set_caption(*s, Some(title)));
+        }
     }
 
     fn select_all(&self) {

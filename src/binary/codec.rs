@@ -104,7 +104,7 @@ pub fn template(source: &str, bytes: &[u8], start: usize, big: bool) -> Result<V
     for sentence in without_comments(source).split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let wrong = || format!("看不懂这一句：{sentence}");
         let (head, count) = match sentence.split_once('[') {
-            Some((head, rest)) => (head, Some(rest.trim().strip_suffix(']').and_then(|n| parse_offset(n)).ok_or_else(wrong)?)),
+            Some((head, rest)) => (head, Some(rest.trim().strip_suffix(']').and_then(parse_offset).ok_or_else(wrong)?)),
             None => (sentence, None),
         };
         let (kind, name) = head.trim().rsplit_once(char::is_whitespace).ok_or_else(wrong)?;

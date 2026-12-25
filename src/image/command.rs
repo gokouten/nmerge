@@ -7,7 +7,7 @@ use super::{Images, settings::{Drag, Overlay}};
 use crate::{
     dialogs,
     command::Command::{self, *},
-    menu::{Row::{self, Line, More, Run, Todo}, items},
+    menu::{Row::{self, Line, More, Run}, items},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,11 +22,15 @@ pub enum ImageCommand {
     OwnPage(bool),
     Turn(Turn),
     Zoom(u32),
+    /// 矢量图画多大再比。
+    Vector(u32),
     Overlay(Overlay),
     Drag(Drag),
     Background,
     BlinkEvery(u32),
     FadeEvery(u32),
+    /// 认出图里的字，拿去比较。
+    Texts,
 }
 
 use ImageCommand as I;
@@ -47,6 +51,7 @@ impl Images {
                 let slot = files.slot(files.active.get());
                 !slot.read_only.get() && slot.path.with(|p| p.is_some())
             }
+            Image(I::Vector(_)) => self.has_vector(),
             Image(_) | ZoomIn | ZoomOut | ZoomNormal | LocationPane | SelectAll | LockPanes => true,
             Copy => self.selection.with(|s| s.is_some()),
             Paste => !files.slot(files.active.get()).read_only.get(),
@@ -63,6 +68,7 @@ impl Images {
             Image(I::Threshold(n)) => is(&|s| s.threshold == n),
             Image(I::Detect(d)) => is(&|s| s.detection == d),
             Image(I::Zoom(z)) => is(&|s| s.zoom == z),
+            Image(I::Vector(z)) => is(&|s| s.vector == z),
             Image(I::Overlay(o)) => is(&|s| s.overlay == o),
             Image(I::Drag(d)) => is(&|s| s.drag == d),
             Image(I::Background) => is(&|s| s.back),
@@ -93,6 +99,11 @@ impl Images {
             }
             Image(I::Turn(turn)) => self.turn(turn),
             Image(I::Zoom(z)) => self.zoom_to(z, None),
+            Image(I::Vector(z)) => {
+                // 画布大小变了，框选的位置对不上。
+                self.selection.set(None);
+                self.set(|s| s.vector = z);
+            }
             Image(I::Overlay(o)) => self.set(|s| s.overlay = o),
             Image(I::Drag(d)) => {
                 self.set(|s| s.drag = d);
@@ -101,6 +112,7 @@ impl Images {
             Image(I::Background) => self.set(|s| s.back = !s.back),
             Image(I::BlinkEvery(n)) => self.set(|s| s.blink_every = n),
             Image(I::FadeEvery(n)) => self.set(|s| s.fade_every = n),
+            Image(I::Texts) => self.app.start(self.compare_texts()),
             ZoomIn => self.zoom_step(true, None),
             ZoomOut => self.zoom_step(false, None),
             ZoomNormal => self.zoom_to(100, None),
@@ -155,13 +167,13 @@ pub fn context(images: Images) -> Vec<MenuItem> {
         More("叠加另一张图", super::settings::OVERLAYS.iter().map(|o| Run(o.2, Image(I::Overlay(o.0)))).collect()),
         More("按住拖动时", super::settings::DRAGS.iter().map(|d| Run(d.2, Image(I::Drag(d.0)))).collect()),
         Run("透明处垫上底色", Image(I::Background)),
-        Todo("矢量图的缩放"),
+        More("矢量图的缩放", each(&[800, 400, 200, 100, 50, 25], &PERCENTS, I::Vector)),
         More("动画快慢", vec![
             More("多久闪一次", each(&MILLISECONDS, &MILLISECOND_NAMES, I::BlinkEvery)),
             More("多久变一回", each(&MILLISECONDS, &MILLISECOND_NAMES, I::FadeEvery)),
         ]),
         Line,
-        Todo("比较图里认出的文字"),
+        Run("比较图里认出的文字", Image(I::Texts)),
     ];
     items(rows, images.app)
 }

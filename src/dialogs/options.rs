@@ -12,7 +12,7 @@ use crate::{
     filter_files,
     general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
-    image::ImageSettings,
+    image::{ImageSettings, OCR_RESULTS, OcrResult, chosen, named},
     settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
     store::ViewOptions,
     table::TableSettings,
@@ -84,6 +84,7 @@ struct Draft {
     binary_patterns: Signal<String>,
     image_patterns: Signal<String>,
     image_in_folders: Signal<bool>,
+    image_ocr: Signal<OcrResult>,
 }
 
 /// “表格”一页，每个输入框一个。
@@ -164,6 +165,7 @@ pub fn options(shared: Shared) {
             binary_patterns: signal(shared.binary.with_untracked(|b| b.patterns.clone())),
             image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
             image_in_folders: signal(shared.image.with_untracked(|i| i.in_folders)),
+            image_ocr: signal(shared.image.with_untracked(|i| i.ocr)),
             marks: signal(match shared.options.with_untracked(|o| o.inline_level) {
                 InlineLevel::WordAndMarks(marks) => marks.to_string(),
                 _ => Marks::default().to_string(),
@@ -206,6 +208,7 @@ pub fn options(shared: Shared) {
                 shared.image.update(|i| {
                     i.patterns = draft.image_patterns.get_untracked().trim().to_owned();
                     i.in_folders = draft.image_in_folders.get_untracked();
+                    i.ocr = draft.image_ocr.get_untracked();
                 });
                 shared.colors.set(colors);
                 shared.codepage.set(draft.codepage.get_untracked());
@@ -746,16 +749,23 @@ fn binary(d: Draft) -> Vec<AnyElement> {
 }
 
 fn image(d: Draft) -> Vec<AnyElement> {
-    let (patterns, folders) = (d.image_patterns, d.image_in_folders);
+    let (patterns, folders, ocr) = (d.image_patterns, d.image_in_folders, d.image_ocr);
+    let results = OCR_RESULTS.iter().map(|r| (r.1.to_owned(), r.2.to_owned())).collect();
     let reset = move || {
         let old = ImageSettings::default();
         patterns.set(old.patterns);
         folders.set(old.in_folders);
+        ocr.set(old.ocr);
     };
     vec![
         label((7.0, 6.0, 309.0, 10.0), "哪些文件：").into_element(),
         field((7.0, 18.0, 310.0, 14.0), "图像文件", patterns, false, || {}).into_element(),
         check((7.0, 34.0, 310.0, 10.0), "文件夹比较也按像素比较图像", move || folders.get(), move |on| folders.set(on)).into_element(),
+        label((7.0, 58.0, 309.0, 10.0), "认出来的文字怎么写：").into_element(),
+        list((7.0, 70.0, 309.0, 14.0), "认出来的文字", results, move || named(OCR_RESULTS, ocr.get()).to_owned(), move |v| {
+            ocr.set(chosen(OCR_RESULTS, v, ocr.get_untracked()));
+        })
+        .into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, reset).into_element(),
     ]
 }
