@@ -20,9 +20,11 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$icons" -o $app/Contents/Resources/icon.icns
 
-# 最低系统版本照程序自己写明的，两种取高的。
-system=$(vtool -show-build $app/Contents/MacOS/nmerge | awk '$1 == "minos" || $1 == "version" { print $2 }' | sort -V | tail -1)
+# 最低系统版本照程序自己写明的，两种取高的。新的写法里 `version` 是链接器的版本，不能要。
+system=$(vtool -show-build $app/Contents/MacOS/nmerge |
+    awk '$1 == "cmd" { old = $2 == "LC_VERSION_MIN_MACOSX" } $1 == "minos" || (old && $1 == "version") { print $2 }' | sort -V | tail -1)
 echo "最低 macOS 版本：$system"
+[[ $system =~ ^1[01]\. ]]
 cat > $app/Contents/Info.plist <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

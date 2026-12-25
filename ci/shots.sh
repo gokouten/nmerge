@@ -27,4 +27,17 @@ shot three $s/左/a.rs $s/base.rs $s/右/a.rs
 shot folder $s/左 $s/右
 shot image $s/左/图.png $s/右/图.png
 shot binary $s/左/数据.bin $s/右/数据.bin
+# 像用户那样双击打开。直接运行里面的程序时，系统不看 Info.plist。
+if [ -d nmerge.app ]; then
+    open -n nmerge.app
+    sleep 8
+    screencapture -x shots/opened.png || echo "截图失败"
+    if pgrep -x nmerge; then
+        echo "== nmerge.app：打开了"
+        pkill -x nmerge
+    else
+        echo "== nmerge.app：打不开"
+        failed=1
+    fi
+fi
 exit $failed

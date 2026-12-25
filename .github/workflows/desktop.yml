@@ -25,6 +25,7 @@ jobs:
             ~/.cargo/registry
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
       - run: cargo build --release
       - name: 不依赖另装的 VC++ 运行库
         shell: bash
@@ -54,6 +55,7 @@ jobs:
             ~/.cargo/registry
             target
           key: macos-intel-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-intel-
       - name: 编译并打成 nmerge.app
         run: bash ci/bundle.sh
       - name: 启动并截图
