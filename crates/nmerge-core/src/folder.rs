@@ -7,14 +7,14 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
     },
     thread,
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile, renames::Renames};
+use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Rules, Side, TextFile, renames::Renames};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,6 +45,7 @@ pub struct FolderOptions {
     /// 名字符合的按像素比较，后面是颜色相差多少以内算相同。
     pub images: Option<(Filter, f32)>,
     pub content: Options,
+    pub rules: Arc<Rules>,
     /// 找出改了名或移了位置的文件。
     pub renames: Renames,
     /// 除了按方法比出来相同，还要符合这个条件才算相同，例如 `leftDate = rightDate`。
@@ -69,6 +70,7 @@ impl Default for FolderOptions {
             filter: Filter::default(),
             images: None,
             content: Options::default(),
+            rules: Arc::default(),
             renames: Renames::default(),
             also: None,
             stop_at_first: false,
@@ -575,14 +577,15 @@ fn compare_contents(
     }
     let comments = files.iter().find_map(|(_, p)| CommentStyle::of_extension(&p.extension()?.to_string_lossy()));
     let content = Options { inline: false, ..options.content };
+    let rules = options.rules.clone();
     let eols = |i: usize| texts[i].eols(&texts[i].text);
     let text = |i: usize| texts[i].text.as_str();
     let compared = if texts.len() > 2 {
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1), eols(2)]);
-        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &[], &Context { comments, ..Context::default() })
+        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &[], &Context { comments, rules, ..Context::default() })
     } else {
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1)]);
-        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments, ..Context::default() })
+        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments, rules, ..Context::default() })
     };
     let differences = compared.significant();
     if count {

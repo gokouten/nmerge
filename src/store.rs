@@ -9,7 +9,7 @@ use std::{
 };
 
 use nmerge_core::{
-    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Selected, Side, Skip, Stamp, TextFile, Unit, auto_merge, copy_hunks,
+    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Rules, Selected, Side, Skip, Stamp, TextFile, Unit, auto_merge, copy_hunks,
     copy_part, lines_of, Conflicts,
 };
 use nsh_base::{
@@ -152,8 +152,9 @@ pub struct Source {
     pub texts: [SharedString; 3],
     /// 提供换行符。
     files: [Arc<TextFile>; 3],
-    options: Options,
+    pub options: Options,
     comments: Option<CommentStyle>,
+    rules: Arc<Rules>,
     /// 同步点，按 [`Side::index`] 排。
     sync: Vec<[u32; 3]>,
     /// 按表格比较时，怎么分列、不看哪些列。
@@ -163,7 +164,7 @@ pub struct Source {
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         let same_files = self.files.iter().zip(&other.files).all(|(a, b)| Arc::ptr_eq(a, b));
-        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.sync == other.sync && self.columns == other.columns && self.texts == other.texts
+        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.rules == other.rules && self.sync == other.sync && self.columns == other.columns && self.texts == other.texts
     }
 }
 
@@ -494,6 +495,7 @@ impl Store {
         Source {
             three: self.three,
             texts: EVERY.map(|s| self.pane(s).text.get()),
+            rules: self.app.shared.rules.with(|r| r.ready()),
             comments: documents.iter().find_map(extension),
             files: documents.map(|d| d.file.clone()),
             options: self.options.get(),
@@ -1332,7 +1334,7 @@ pub fn conflict(h: &Hunk) -> bool {
 fn compare(source: Source) -> Compared {
     let eols = (!source.options.ignore_eol).then(|| source.eols());
     let [left, right, middle] = &source.texts;
-    let context = Context { comments: source.comments, columns: source.columns.clone(), ..Context::default() };
+    let context = Context { comments: source.comments, rules: source.rules.clone(), columns: source.columns.clone(), ..Context::default() };
     let comparison = if source.three {
         let eols = eols.map(|[l, r, m]| [l, m, r]);
         Comparison::three_way([left, middle, right], &source.options, eols, &source.sync.iter().map(|&[l, r, m]| [l, m, r]).collect::<Vec<_>>(), &context)

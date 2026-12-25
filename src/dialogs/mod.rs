@@ -13,11 +13,12 @@ mod markers;
 mod options;
 mod output;
 mod page;
+mod rules;
 mod table;
 
 pub use about::about;
 pub use encoding::encoding;
-pub use filters::filters;
+pub use filters::{FILES, LINES, filters};
 pub use find::{find, replace};
 pub use folder::{Transfer, columns, confirm_transfer, statistics};
 pub use font::font;

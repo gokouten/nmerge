@@ -213,6 +213,7 @@ impl FolderSettings {
             filter: Filter::with(&self.filter, files),
             images: None,
             content,
+            rules: Default::default(),
             renames: self.renames(),
             also: Condition::of_files(&self.also).ok(),
             stop_at_first: self.stop_at_first,

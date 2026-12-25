@@ -107,7 +107,7 @@ pub fn inline_diff(left: &str, right: &str, options: &Options) -> (Vec<Range<u32
 }
 
 /// 两行里对应的不同片段；只有一侧多出来时，另一侧是空的，停在对应的位置上。
-pub(crate) fn inline_pairs(left: &str, right: &str, options: &Options) -> Vec<(Range<u32>, Range<u32>)> {
+pub fn inline_pairs(left: &str, right: &str, options: &Options) -> Vec<(Range<u32>, Range<u32>)> {
     let level = options.inline_level;
     if level != InlineLevel::Character {
         return differ(&tokens(left, options, level), &tokens(right, options, level), options);

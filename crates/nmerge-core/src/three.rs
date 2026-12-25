@@ -31,7 +31,7 @@ impl Comparison {
         let pair = |a, b, i: usize| {
             let eols = eols.as_ref().map(|e| [e[i].clone(), e[i + 1].clone()]);
             let sync = sync.iter().map(|p| [p[i], p[i + 1]]).collect();
-            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync, columns: context.columns.as_ref().map(|c| c.pair(i)) })
+            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync, rules: context.rules.clone(), columns: context.columns.as_ref().map(|c| c.pair(i)) })
         };
         // 下标 0 里中间在右边，下标 1 里中间在左边。
         let pairs = [pair(left, middle, 0), pair(middle, right, 1)];

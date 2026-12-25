@@ -6,6 +6,7 @@ use nmerge_core::{Filter, FilterFile};
 use nsh_base::{alert_dialog, button};
 use nsh_core::{element::desktop::popup_menu, prelude::*};
 
+use super::rules;
 use crate::{
     app::App,
     filter_files,
@@ -31,27 +32,46 @@ fn uses(mask: &str, name: &str) -> bool {
     mask.split('|').any(|g| g.trim() == format!("[F:{name}]"))
 }
 
-pub fn filters(app: App) {
+/// 对话框的几页。
+pub const FILES: usize = 0;
+pub const LINES: usize = 1;
+
+pub fn filters(app: App, page: usize) {
     let shared = app.shared;
-    open_dialog("filters", "过滤器", (530.0, 176.0), move || {
+    open_dialog("filters", "过滤器", (530.0, 212.0), move || {
+        let page = signal(page);
         let mask = signal(shared.folder.with_untracked(|s| s.filter.clone()));
         let wrong = signal(SharedString::from("通配符或过滤表达式"));
         let folder = stored(untracked(|| filter_files::folder(shared)));
         let files = signal(folder.with(|f| filter_files::list(f)));
         // 正在选的那份文件。
         let chosen = signal(None::<PathBuf>);
+        let rules = rules::Draft::new(shared.rules.get_untracked());
+        let mistake = signal(SharedString::default());
         let reload = move || files.set(folder.with(|f| filter_files::list(f)));
         let apply = move || {
             let text = mask.get_untracked().trim().to_owned();
             reload();
             let known: Vec<FilterFile> = files.with_untracked(|f| f.iter().map(|f| f.1.clone()).collect());
             if let Err(e) = Filter::parse(&text, &known) {
+                page.set(FILES);
                 return wrong.set(format!("有错：{e}").into());
             }
-            shared.folder.update(|s| s.filter = if text.is_empty() { "*.*".to_owned() } else { text });
+            let new = match rules.finish() {
+                Ok(new) => new,
+                Err(e) => return mistake.set(format!("正则表达式有误：{e}").into()),
+            };
+            batch(|| {
+                let text = if text.is_empty() { "*.*".to_owned() } else { text };
+                // 没改就不动，免得文件夹又比较一遍。
+                if shared.folder.with_untracked(|s| s.filter != text) {
+                    shared.folder.update(|s| s.filter = text);
+                }
+                shared.rules.set(new);
+            });
             close();
         };
-        let line = |on: Box<dyn Fn() -> bool>, name: String, about: String, press: Box<dyn Fn()>| {
+        let line = move |on: Box<dyn Fn() -> bool>, name: String, about: String, press: Box<dyn Fn()>| {
             button()
                 .flex_row()
                 .items_center()
@@ -62,7 +82,7 @@ pub fn filters(app: App) {
                 .child(words(name).number_of_lines(1).w(px(200.0)))
                 .child(words(about).number_of_lines(1).flex_1())
         };
-        let presets = PRESETS.map(move |(name, value)| {
+        let presets = move || PRESETS.map(move |(name, value)| {
             line(Box::new(move || mask.with(|m| m == value)), name.to_owned(), value.to_owned(), Box::new(move || {
                 chosen.set(None);
                 mask.set(value.to_owned());
@@ -146,34 +166,46 @@ pub fn filters(app: App) {
                 reload();
             });
         };
+        let masks = move || {
+            view()
+                .flex_1()
+                .child(label((6.0, 6.0, 500.0, 10.0), move || wrong.get()))
+                .child(field((6.0, 16.0, 498.0, 13.0), "掩码", mask, true, apply))
+                .child(push((505.0, 16.0, 17.0, 13.0), "=", false, move || drop(popup_menu(filter::add_menu(mask)))))
+                .child(label((6.0, 34.0, 500.0, 10.0), "预设的过滤器（用分号隔开；! 开头是排除；\\ 结尾只管文件夹）"))
+                .child(
+                    scroll()
+                        .absolute()
+                        .left(px(6.0 * X))
+                        .top(px(44.0 * Y))
+                        .w(px(516.0 * X))
+                        .h(px(110.0 * Y))
+                        .bg(rgb(theme::EDITOR))
+                        .border_1()
+                        .border_color(rgb(theme::BOX))
+                        .child(view().children(presets()).child(dynamic(own))),
+                )
+                .child(push((6.0, 156.0, 50.0, 14.0), "测试...", false, move || {
+                    let known = files.with_untracked(|f| f.iter().map(|f| f.1.clone()).collect());
+                    test(mask.get_untracked(), known);
+                }))
+                .child(push((308.0, 156.0, 50.0, 14.0), "安装...", false, install))
+                .child(push((363.0, 156.0, 50.0, 14.0), "新建...", false, create))
+                .child(push((418.0, 156.0, 50.0, 14.0), "编辑...", false, edit))
+                .child(push((473.0, 156.0, 50.0, 14.0), "删除...", false, delete))
+        };
+        let shown = move || match page.get() {
+            FILES => masks().into_element(),
+            LINES => rules.lines_page().into_element(),
+            _ => rules.pairs_page().into_element(),
+        };
         view()
             .flex_1()
-            .child(label((6.0, 6.0, 500.0, 10.0), move || wrong.get()))
-            .child(field((6.0, 16.0, 498.0, 13.0), "掩码", mask, true, apply))
-            .child(push((505.0, 16.0, 17.0, 13.0), "=", false, move || drop(popup_menu(filter::add_menu(mask)))))
-            .child(label((6.0, 34.0, 500.0, 10.0), "预设的过滤器（用分号隔开；! 开头是排除；\\ 结尾只管文件夹）"))
-            .child(
-                scroll()
-                    .absolute()
-                    .left(px(6.0 * X))
-                    .top(px(44.0 * Y))
-                    .w(px(516.0 * X))
-                    .h(px(110.0 * Y))
-                    .bg(rgb(theme::EDITOR))
-                    .border_1()
-                    .border_color(rgb(theme::BOX))
-                    .child(view().children(presets).child(dynamic(own))),
-            )
-            .child(push((6.0, 156.0, 50.0, 14.0), "测试...", false, move || {
-                let known = files.with_untracked(|f| f.iter().map(|f| f.1.clone()).collect());
-                test(mask.get_untracked(), known);
-            }))
-            .child(push((62.0, 156.0, 50.0, 14.0), "安装...", false, install))
-            .child(push((117.0, 156.0, 50.0, 14.0), "新建...", false, create))
-            .child(push((172.0, 156.0, 50.0, 14.0), "编辑...", false, edit))
-            .child(push((227.0, 156.0, 50.0, 14.0), "删除...", false, delete))
-            .child(push((418.0, 156.0, 50.0, 14.0), "确定", true, apply))
-            .child(push((473.0, 156.0, 50.0, 14.0), "取消", false, close))
+            .child(rules::tabs(page, &["文件过滤器", "行过滤器", "置换过滤器"]))
+            .child(view().absolute().left_0().right_0().top(px(16.0 * Y)).h(px(174.0 * Y)).child(dynamic(shown)))
+            .child(label((6.0, 192.0, 400.0, 14.0), move || mistake.get()))
+            .child(push((418.0, 192.0, 50.0, 14.0), "确定", true, apply))
+            .child(push((473.0, 192.0, 50.0, 14.0), "取消", false, close))
     });
 }
 

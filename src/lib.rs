@@ -28,6 +28,7 @@ mod project;
 mod ruler;
 mod scroll;
 mod search;
+mod rules;
 mod settings;
 mod status;
 mod store;

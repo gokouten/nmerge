@@ -174,7 +174,7 @@ impl Folder {
                 F::Collapse => self.expand(Expand::None),
                 F::Statistics => dialogs::statistics(*self),
                 F::Columns => dialogs::columns(self.app.shared, self.three),
-                F::Filters => dialogs::filters(self.app),
+                F::Filters => dialogs::filters(self.app, dialogs::FILES),
                 F::Copy(side, to) => self.copy(side, to),
                 F::Move(side, to) => self.move_items(side, to),
                 F::Delete(side) => self.delete(&[side]),

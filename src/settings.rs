@@ -6,6 +6,7 @@ use nsh_core::{prelude::*, storage::Storage};
 use crate::{
     app::Shared,
     dialogs,
+    rules::RuleSettings,
     output::{FORMATS, PAPERS, Paper, REPORTS},
     store::{Esc, Reload},
     ui::{theme::Palette, tool_button::ToolSize},
@@ -41,6 +42,7 @@ pub fn keep(shared: Shared) {
             restore(shared, name, value);
         }
     }
+    shared.rules.update(RuleSettings::compile);
     if let Some(saved) = Storage::get_item(RECENT) {
         let all = saved.lines().map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
         shared.recent.set(all.filter(|paths| matches!(paths.len(), 2 | 3)).collect());
@@ -146,6 +148,7 @@ fn describe(shared: Shared) -> String {
         ("markers", markers.enabled.to_string()),
     ];
     // 每个标记一行，读回时依次加上。
+    entries.extend(shared.rules.with(|r| r.describe()));
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
     let table = shared.table.with(|t| t.describe());
@@ -276,6 +279,7 @@ fn restore(shared: Shared, name: &str, value: &str) {
         }
         _ => {}
     });
+    shared.rules.update(|r| r.restore(name, value));
     shared.markers.update(|m| match name {
         "markers" => m.enabled = on,
         "marker" => m.list.extend(parse_marker(value)),

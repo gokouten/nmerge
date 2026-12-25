@@ -1,10 +1,10 @@
 //! 行级对比：差异块、两侧对齐的行号、行内差异。
 
-use std::{borrow::Cow, ops::Range};
+use std::{borrow::Cow, ops::Range, sync::Arc};
 
 use imara_diff::{Algorithm, Diff, InternedInput};
 
-use crate::{align::align, comments::CommentStyle, file::Eols, inline::{InlineLevel, inline_diff}, moved::{Move, find_moves}, table::{Columns, without}};
+use crate::{align::align, comments::CommentStyle, file::Eols, inline::{InlineLevel, inline_diff}, moved::{Move, find_moves}, rules::Rules, table::{Columns, without}};
 
 /// 一栏。`Middle` 只在三路对比里有，放在最后，所以两路的数据里左、右总是第 0、1 个。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -96,6 +96,8 @@ pub struct Context {
     pub sync: Vec<[u32; 2]>,
     /// 按表格比较，有的列不看。
     pub columns: Option<Columns>,
+    /// 只在这些地方不同的差异不算差异。
+    pub rules: Arc<Rules>,
 }
 
 /// 同步点里能用的：不在开头，不超出文末，每一栏都比前一个靠后。
@@ -307,6 +309,15 @@ impl Comparison {
                     _ => spaced(a) == spaced(b),
                 };
                 if same {
+                    return true;
+                }
+            }
+            if !context.rules.is_empty() {
+                let rules = &context.rules;
+                let kept = |lines: &[&str]| -> Vec<String> {
+                    lines.iter().filter_map(|l| Some(normalize(&rules.apply(l)?, options).into_owned())).collect()
+                };
+                if kept(a) == kept(b) {
                     return true;
                 }
             }

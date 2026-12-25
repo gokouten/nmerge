@@ -192,8 +192,10 @@ fn copies_only_what_is_selected() {
     t.app.press("碰到的整行").unwrap();
     t.app.press("role:button[确定]").unwrap();
     t.keys(&["alt+down", "f4", "alt+right"]);
-    t.save("right.txt");
-    assert_eq!(fs::read_to_string(&t.right).unwrap(), "a\none 1\ndos 6\nz\n");
+    t.keys(&["mod+s"]);
+    let right = t.right.clone();
+    let saved = move || fs::read_to_string(&right).is_ok_and(|text| text == "a\none 1\ndos 6\nz\n");
+    t.app.wait_until("只复制了一行", Duration::from_secs(5), |_| saved()).unwrap();
 }
 
 #[test]
@@ -208,4 +210,23 @@ fn inline_differences_by_word() {
     t.app.press("role:button[确定]").unwrap();
     t.keys(&["f4"]);
     t.see("行：1  列：9/9");
+}
+
+#[test]
+fn chosen_lines_and_changes_are_not_differences() {
+    let mut t = open("rules", "# one\nb\nsize = 10px\n", "# two\nb\nsize = 12px\n");
+    t.see("有 2 处差异");
+    t.choose(&["工具(T)", "过滤器(F)..."]);
+    t.app.press("role:button[新建]").unwrap();
+    t.app.type_text("正则表达式", "(").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.see("正则表达式有误：(");
+    // 接着刚才的括号写完。
+    t.app.type_text("正则表达式", "?:^#)").unwrap();
+    t.app.press("置换过滤器").unwrap();
+    t.app.press("role:button[添加]").unwrap();
+    t.app.type_text("查找", "10").unwrap();
+    t.app.type_text("替换成", "12").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.see("完全相同");
 }

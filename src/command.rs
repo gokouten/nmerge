@@ -98,6 +98,11 @@ pub enum Command {
     CopyIntoActive(Side),
     /// 只复制选中的整行，从哪一栏到哪一栏。
     CopyLines(Side, Side),
+    /// 行过滤器和置换过滤器。
+    LineRules,
+    AddToDisplayFilter,
+    AddToLineFilters,
+    AddToReplacements,
     /// 从一栏复制到另一栏。
     CopyBetween(Side, Side),
     CopyAndAdvance(Side),
@@ -479,7 +484,7 @@ impl Command {
             }
             Save => store.sides().iter().copied().any(modified),
             SaveSide(s) => modified(s),
-            CopyDifferenceText(_) => store.significant() > 0,
+            CopyDifferenceText(_) | AddToReplacements => store.significant() > 0,
             OpenOutside { .. } => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
             OpenInEditor | OpenWith => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
             Reload => store.sides().iter().any(|s| store.pane(*s).document.with(|d| d.path.is_some())),
@@ -664,6 +669,10 @@ impl Command {
             }
             Replace => dialogs::replace(store),
             Markers => dialogs::markers(store),
+            LineRules => dialogs::filters(store.app, dialogs::LINES),
+            AddToDisplayFilter => store.add_to_display_filter(),
+            AddToLineFilters => store.add_to_line_filters(),
+            AddToReplacements => store.add_to_replacements(),
             GoTo => dialogs::go_to(store),
             GoToDefinition => store.go_to_definition(),
             GenerateReport => dialogs::report(store.app),

@@ -303,7 +303,7 @@ pub fn bar(app: App) -> Vec<Row> {
         More("视图(V)", view(three)),
         More("合并(M)", merge()),
         More("工具(T)", vec![
-            Todo("过滤器(F)..."),
+            Run("过滤器(F)...", LineRules),
             Run("生成补丁(G)...", GeneratePatch),
             Run("生成报告(R)...", GenerateReport),
             Run("生成压缩包(A)...", GenerateArchive),
@@ -469,6 +469,11 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     rows.extend([
         Line,
         Run("选取下一段行内差异(D)", SelectLineDifference),
+        More("加到过滤器", vec![
+            Run("只看有选中文字的行", AddToDisplayFilter),
+            Run("不管有选中文字的行", AddToLineFilters),
+            Run("不管这种改动", AddToReplacements),
+        ]),
         Line,
         Run("撤销(U)", Undo),
         Run("重复(R)", Redo),
