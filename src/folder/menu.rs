@@ -58,8 +58,8 @@ fn file() -> Vec<Row> {
         Run("打开带冲突的文件(T)...", OpenConflict),
         Run("打开剪贴板(L)", OpenClipboard),
         Line,
-        Todo("打开工程(J)..."),
-        Todo("保存工程(V)..."),
+        Run("打开项目(J)...", OpenProject),
+        Run("保存项目(V)...", SaveProject),
         Line,
         More("只读(R)", vec![
             Run("左侧只读(E)", ReadOnly(L)),
@@ -121,9 +121,9 @@ fn view(three: bool) -> Vec<Row> {
             Run("大(B)", Toolbar(ToolSize::Big)),
             Run("特大(H)", Toolbar(ToolSize::Huge)),
         ]),
-        Todo("菜单栏(U)"),
+        Run("菜单栏(U)", MenuBar),
         own("过滤器栏(Y)", F::FilterBar),
-        Todo("输出窗格"),
+        Run("输出窗格", OutputPane),
         Run("状态栏(S)", StatusBar),
         Line,
         own("比较结果统计(P)...", F::Statistics),
@@ -188,8 +188,8 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     let outside = |side: Side| {
         vec![
             own("用默认程序打开(A)", F::OpenOutside { side, folder: false }),
-            Todo("用外部编辑器打开(E)"),
-            Todo("用其他程序打开(W)..."),
+            own("用外部编辑器打开(E)", F::Edit(side)),
+            own("用其他程序打开(W)...", F::OpenWith(side)),
             own("在文件管理器中显示(F)...", F::OpenOutside { side, folder: true }),
         ]
     };
@@ -221,7 +221,7 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         More("非横向比较", crosswise),
         More("重新比较为(O)", vec![
             own("文本(T)", F::OpenAs(Kind::Text)),
-            Todo("表格(A)"),
+            own("表格(A)", F::OpenAsTable),
             own("二进制(B)", F::OpenAs(Kind::Binary)),
             own("图像(I)", F::OpenAs(Kind::Image)),
             Todo("网页(W)"),
@@ -234,8 +234,8 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     menu.push(MenuItem::submenu("删除(D)", delete));
     let mut paths: Vec<Row> = sides.iter().map(|&s| own(key(s), F::CopyPaths(s))).collect();
     paths.push(own(every, F::CopyAllPaths));
-    let mut items: Vec<&str> = sides.iter().map(|&s| key(s)).collect();
-    items.push(every);
+    let mut files: Vec<MenuItem> = sides.iter().map(|&s| numbered(key(s), counts.exists[s.index()], F::CopyFiles(s))).collect();
+    files.push(rows(vec![own(every, F::CopyAllFiles)]).remove(0));
     let open = |&side: &Side| {
         let title = match side {
             Side::Left => "打开左侧(L)",
@@ -254,7 +254,9 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         Line,
         More("复制路径(P)", paths),
         own("复制文件名(F)", F::CopyNames),
-        More("复制条目", todo(&items)),
+    ]));
+    menu.push(MenuItem::submenu("复制条目", files));
+    menu.extend(rows(vec![
         own("复制整行的各列", F::CopyColumns),
         Line,
         More("Zip(Z)", packs),

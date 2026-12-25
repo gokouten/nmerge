@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use nsh_core::prelude::*;
+use nmerge_core::Project;
+use nsh_core::{element::desktop::{MenuItem, popup_menu}, prelude::*};
 
 use crate::{
     app::App,
@@ -77,6 +78,44 @@ pub fn open(app: App) {
             app.compare(chosen.collect());
             close();
         };
+        // 项目按钮：弹出菜单里打开、载入（只填进这个窗口）、保存。
+        let project = move || {
+            let load = move || {
+                spawn(async move {
+                    let Some(file) = app.pick_project().await else { return };
+                    let Some(first) = app.read_project(file).await.and_then(|p| p.into_iter().next()) else { return };
+                    batch(|| {
+                        for i in 0..3 {
+                            let (path, lock) = first.paths.get(i).cloned().unwrap_or_default();
+                            paths[i].set(path.display().to_string());
+                            read_only[i].set(lock);
+                        }
+                        if let Some(text) = first.filter {
+                            filter.set(text);
+                        }
+                        subfolders.set(first.subfolders.unwrap_or(subfolders.get_untracked()));
+                    });
+                });
+            };
+            let save = move || {
+                let typed = paths.map(|p| p.get_untracked());
+                let chosen = given(&typed).iter().zip(read_only).map(|(p, lock)| (PathBuf::from(p.trim()), lock.get_untracked()));
+                let project = Project {
+                    paths: chosen.collect(),
+                    filter: Some(filter.get_untracked().trim().to_owned()),
+                    subfolders: Some(subfolders.get_untracked()),
+                };
+                app.start(app.store_project(project));
+            };
+            let _ = popup_menu(vec![
+                MenuItem::new("打开项目...").on_select(move || {
+                    close();
+                    app.open_project();
+                }),
+                MenuItem::new("载入项目...").on_select(load),
+                MenuItem::new("保存项目...").disabled(untracked(judged).is_err()).on_select(save),
+            ]);
+        };
         let swap = move |a: usize, b: usize| {
             move || {
                 let (x, y) = (paths[a].get_untracked(), paths[b].get_untracked());
@@ -103,6 +142,7 @@ pub fn open(app: App) {
             label((10.0, 151.0, 100.0, 12.0), "文件夹过滤").into_element(),
             field((10.0, 163.0, 216.0, 13.0), "过滤器", filter, false, compare).into_element(),
             check((16.0, 180.0, 143.0, 10.0), "包含子目录", move || subfolders.get(), move |v| subfolders.set(v)).into_element(),
+            push((10.0, 197.0, 100.0, 20.0), "项目 ▾", false, project).into_element(),
             push((316.0, 197.0, 70.0, 20.0), "比较", true, compare).into_element(),
             push((390.0, 197.0, 70.0, 20.0), "取消", false, close).into_element(),
             label((6.0, 224.0, 440.0, 12.0), status).into_element(),

@@ -9,7 +9,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts, is_archive, unpack};
+use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts, is_archive, is_project, unpack};
 use nsh_base::{AlertDialogOptions, alert_dialog};
 use nsh_core::{element::create_root, prelude::*};
 
@@ -225,6 +225,8 @@ pub struct App {
     pub active: Signal<u32>,
     /// 有几个消息框等着回答。这时快捷键都让给消息框。
     pub asking: Signal<u32>,
+    /// 输出窗格里的文字。
+    pub log: Signal<SharedString>,
     owner: Owner,
     ids: Stored<u32>,
 }
@@ -246,7 +248,7 @@ impl App {
             recent: signal(Vec::new()),
         };
         settings::keep(shared);
-        App { shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), owner: Owner::current(), ids: stored(0) }
+        App { shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。
@@ -317,6 +319,7 @@ impl App {
 
     /// 用 `kind` 的方式打开几个文件，占 `instead` 的位置或者新开标签。
     pub fn show_files(&self, kind: Kind, given: Given, origin: Option<Origin>, instead: Option<u32>) {
+        self.log_comparing(given.iter().filter_map(|(p, _)| p.as_deref()));
         fn fill<T: Content>(files: crate::files::Files<T>, given: Given, origin: Option<Origin>) {
             for (side, (_, read_only)) in files.sides().iter().zip(&given) {
                 files.slot(*side).read_only.set(*read_only);
@@ -332,6 +335,27 @@ impl App {
             }
             Kind::Image => fill(self.put_tab(instead, move || Images::new(app, three), Doc::Image).files, given, origin),
             Kind::Binary => fill(self.put_tab(instead, move || Binaries::new(app, three), Doc::Binary).files, given, origin),
+        }
+    }
+
+    /// 在新标签里按表格打开文件夹比较里的一个文件。
+    pub fn show_table(&self, given: Given, origin: Origin) {
+        let (app, three) = (*self, given.len() > 2);
+        let store = self.put_tab(None, move || Store::new(app, three), Doc::Text);
+        // 文件名是读进来以后才有的，分隔符先按路径找。
+        let names = given.iter().filter_map(|(p, _)| p.as_ref()?.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let known = self.shared.table.with_untracked(|t| names.into_iter().find_map(|n| t.of(&n)));
+        self.fill_text(store, given, Some(origin));
+        match known {
+            Some(table) => store.show_as(Some(table)),
+            None => dialogs::table(self.shared, move |table| store.show_as(Some(table))),
+        }
+    }
+
+    fn log_comparing<'a>(&self, paths: impl Iterator<Item = &'a Path>) {
+        let names: Vec<String> = paths.map(|p| p.display().to_string()).collect();
+        if names.len() > 1 {
+            self.log(format!("比较 {}", names.join(" 和 ")));
         }
     }
 
@@ -439,6 +463,7 @@ impl App {
             self.show_files(self.kind_of(&given), given, None, None);
         } else if folders == all.len() {
             let app = *self;
+            self.log_comparing(all.iter().map(|(p, _)| &**p));
             self.add(move || Folder::new(app, all, Vec::new()), Doc::Folder);
         } else {
             self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned()));
@@ -465,6 +490,7 @@ impl App {
         });
         match unpacked.await {
             Ok(Ok((roots, archives))) => {
+                self.log_comparing(archives.iter().map(|(_, p)| &**p));
                 self.add(move || Folder::new(self, roots, archives), Doc::Folder);
             }
             Ok(Err(e)) => self.tell("无法解开压缩包", e).await,
@@ -503,6 +529,9 @@ impl App {
         }
         if let Some(path) = paths.pop().filter(|p| p.is_file()) {
             let app = *self;
+            if is_project(&path) {
+                return self.start(async move { app.show_project(path).await });
+            }
             self.start(async move {
                 let from = path.clone();
                 let conflicted = blocking(move || TextFile::load(&from).is_ok_and(|(f, _)| conflicts(&f.text).is_some()));
@@ -676,6 +705,8 @@ impl App {
 
     /// 只有“确定”的消息框。
     pub async fn tell(self, title: impl Into<SharedString>, body: String) {
+        let title = title.into();
+        self.log(format!("{title}\n{body}"));
         self.answer(alert_dialog().title(title).description(body).cancel("ok", "确定")).await;
     }
 

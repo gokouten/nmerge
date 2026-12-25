@@ -3,7 +3,6 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
     time::SystemTime,
 };
 
@@ -189,19 +188,6 @@ impl App {
         true
     }
 
-    /// 用外部编辑器打开；没设时用系统默认程序。命令里的 `$file`、`$linenum` 换成文件和行号。
-    pub async fn edit_outside(self, path: &Path, line: u32) {
-        let command = self.shared.files.with_untracked(|f| f.editor.trim().to_owned());
-        let answer = if command.is_empty() {
-            open_path(path.to_owned()).await
-        } else {
-            launch(&command, path, line).map_err(|e| format!("{command}\n{e}"))
-        };
-        if let Err(e) = answer {
-            self.tell("无法打开外部编辑器", e).await;
-        }
-    }
-
     /// 文件夹比较报告。
     pub async fn write_folder_report(self, result: std::rc::Rc<FolderComparison>, rows: Vec<usize>, to: String, settings: OutputSettings) -> bool {
         let path = PathBuf::from(to.trim());
@@ -255,46 +241,6 @@ impl App {
             self.tell("无法打开报告", e).await;
         }
     }
-}
-
-/// 运行外部编辑器的命令。带空格的程序路径要用引号括起来。
-fn launch(command: &str, path: &Path, line: u32) -> io::Result<()> {
-    let words = split_command(command);
-    let Some((program, arguments)) = words.split_first() else { return Ok(()) };
-    let file = path.display().to_string();
-    let mut run = Command::new(program);
-    run.args(arguments.iter().map(|a| a.replace("$file", &file).replace("$linenum", &(line + 1).to_string())));
-    if !command.contains("$file") {
-        run.arg(path);
-    }
-    let mut child = run.spawn()?;
-    // 等它结束，免得在 Linux 上留下僵尸进程。
-    std::thread::spawn(move || child.wait());
-    Ok(())
-}
-
-fn split_command(command: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let (mut word, mut quoted, mut started) = (String::new(), false, false);
-    for c in command.chars() {
-        match c {
-            '"' => (quoted, started) = (!quoted, true),
-            c if c.is_whitespace() && !quoted => {
-                if started {
-                    words.push(std::mem::take(&mut word));
-                }
-                started = false;
-            }
-            c => {
-                word.push(c);
-                started = true;
-            }
-        }
-    }
-    if started {
-        words.push(word);
-    }
-    words
 }
 
 fn escape(text: &str) -> String {
@@ -443,6 +389,12 @@ impl Store {
         self.start(async move { app.edit_outside(&path, line).await });
     }
 
+    pub fn open_with(&self) {
+        let Some(path) = self.pane(self.active.get_untracked()).document.with_untracked(|d| d.path.clone()) else { return };
+        let app = self.app;
+        self.start(async move { app.open_with(path).await });
+    }
+
     /// 转到光标处那个名字的定义。先在这一栏里找，再到别的栏找。
     pub fn go_to_definition(&self) {
         let side = self.active.get_untracked();
@@ -465,16 +417,5 @@ impl Store {
             let end = column + name.encode_utf16().count() as u32;
             api.set_selections(vec![EditorSelection::new(EditorPosition::new(line, column), EditorPosition::new(line, end))]);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::split_command;
-
-    #[test]
-    fn editor_commands_split_like_a_shell() {
-        assert_eq!(split_command(r#""C:\Program Files\a.exe" -n$linenum  "$file""#), [r"C:\Program Files\a.exe", "-n$linenum", "$file"]);
-        assert!(split_command("  ").is_empty());
     }
 }

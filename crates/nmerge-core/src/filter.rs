@@ -1,6 +1,6 @@
 //! 文件过滤器：`*.c;*.h;!*.obj;!.git\` 这样的掩码，加上条件。
 
-use crate::condition::{Condition, Facts};
+use crate::condition::{Condition, Facts, OF_ITEMS};
 
 /// 一条掩码：`*` 任意多个字符，`?` 一个字符，不分大小写。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ impl Filter {
                     bare.get(..prefix.len()).filter(|p| p.eq_ignore_ascii_case(prefix)).map(|_| (&bare[prefix.len()..], *folder))
                 });
                 if let Some((condition, folder)) = condition {
-                    match Condition::parse(condition) {
+                    match Condition::parse(condition, OF_ITEMS) {
                         Ok(c) => rules.of(folder).conditions.push((c, exclude)),
                         Err(e) => wrong(e),
                     }

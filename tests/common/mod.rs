@@ -31,13 +31,20 @@ pub fn open_one(name: &str, file: &str, text: &str) -> Case {
 }
 
 pub fn start(name: &str, files: &[(&str, impl AsRef<[u8]>)]) -> Case {
+    start_with(name, files, files.len())
+}
+
+/// 写好全部文件，只打开最后 `opened` 个。
+pub fn start_with(name: &str, files: &[(&str, impl AsRef<[u8]>)], opened: usize) -> Case {
     let dir = std::env::temp_dir().join(format!("nmerge-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {
         fs::write(dir.join(name), text).unwrap();
     }
-    let paths = files.iter().map(|(name, _)| dir.join(name).display().to_string()).collect::<Vec<_>>();
+    let paths = files[files.len() - opened..].iter().map(|(name, _)| dir.join(name).display().to_string()).collect::<Vec<_>>();
+    // 项目文件自己不显示，显示的是里面的路径。
     let shown = paths[paths.len() - 1].clone();
+    let shown = if shown.ends_with(".WinMerge") { dir.join(files[0].0).display().to_string() } else { shown };
     let root = Root::new::<Workspace>(move || WorkspaceProps { files: paths.clone().into() });
     // 默认是手机，换成桌面才有窗口。
     let mut config = EngineConfig::new(root);

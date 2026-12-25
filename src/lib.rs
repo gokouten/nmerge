@@ -10,15 +10,20 @@ mod command;
 mod detail;
 mod dialogs;
 mod files;
+mod filter_bar;
 mod folder;
 mod history;
 mod image;
+mod line_filter;
 mod location;
+mod log;
 mod menu;
 mod menu_bar;
 mod merge_result;
 mod output;
+mod outside;
 mod pane;
+mod project;
 mod ruler;
 mod scroll;
 mod search;
@@ -96,7 +101,7 @@ fn content(app: State) -> impl IntoElement {
     view()
         .flex_1()
         .bg(rgb(ui::theme::CHROME))
-        .child(menu_bar::menu_bar(app))
+        .child(when(move || app.shared.view.with(|v| v.menu_bar), move || menu_bar::menu_bar(app)))
         .child(toolbar::toolbar(app))
         .child(when(move || app.shared.view.with(|v| v.tab_bar) && app.tab().is_some(), move || tabs::tab_bar(app)))
         // 所有标签都留在界面上，只显示一个，这样切回来时滚动位置和撤销都还在。
@@ -114,6 +119,7 @@ fn content(app: State) -> impl IntoElement {
                 })
         }))
         .child(when(move || app.tab().is_none(), move || tabs::empty(app)))
+        .child(when(move || app.shared.view.with(|v| v.output_pane), move || log::log_pane(app)))
 }
 
 /// 双栏或三栏文本对比。
@@ -122,6 +128,7 @@ fn text_view(store: Store) -> impl IntoElement {
     view()
         .flex_1()
         .min_h(px(0.0))
+        .child(when(shows(|v| v.filter_bar), move || line_filter::bar(store)))
         .child(
             view()
                 .flex_1()

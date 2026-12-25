@@ -216,13 +216,17 @@ impl Folder {
     /// 在后台逐个做完，一个失败不影响后面的，最后一起报告。
     async fn perform(&self, jobs: Vec<Job>, touched: Vec<Key>) {
         self.busy.set(true);
-        self.message.set(format!("条目：{}", jobs.len()).into());
+        let count = jobs.len();
+        self.message.set(format!("条目：{count}").into());
         let failed = blocking(move || jobs.iter().filter_map(|j| j.run().err()).collect::<Vec<_>>()).await;
         self.busy.set(false);
         // 失败的也可能做了一半，一样要重新看。
         self.update(touched);
         match failed {
-            Ok(failed) if failed.is_empty() => self.message.set("已完成".into()),
+            Ok(failed) if failed.is_empty() => {
+                self.message.set("已完成".into());
+                self.app.log(format!("文件操作已完成，共 {count} 项"));
+            }
             Ok(failed) => self.fail("文件操作没有全部完成", failed.join("\n")).await,
             Err(e) => self.fail("文件操作没有全部完成", e.to_string()).await,
         }

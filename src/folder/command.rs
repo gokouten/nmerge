@@ -23,6 +23,7 @@ pub enum FolderCommand {
     /// 另开窗口比较。
     OpenWindow,
     OpenAs(Kind),
+    OpenAsTable,
     /// 两侧的压缩包解开来比较。
     OpenArchives,
     Pack(Pack),
@@ -50,6 +51,13 @@ pub enum FolderCommand {
     /// 多选或少选一行。
     Extend(isize),
     OpenOutside { side: Side, folder: bool },
+    /// 用外部编辑器打开。
+    Edit(Side),
+    /// 选一个程序来打开。
+    OpenWith(Side),
+    /// 把文件本身放进剪贴板。
+    CopyFiles(Side),
+    CopyAllFiles,
     CopyPaths(Side),
     CopyAllPaths,
     CopyNames,
@@ -75,12 +83,12 @@ impl Folder {
             CopyFrom(side) => idle() && self.counts.get().copies(side, side.other()) > 0,
             Folder(own) => match own {
                 F::Open => any(),
-                F::OpenMoved | F::OpenWindow | F::OpenArchives | F::OpenAs(_) => {
+                F::OpenMoved | F::OpenWindow | F::OpenArchives | F::OpenAs(_) | F::OpenAsTable => {
                     let result = self.result.get();
                     self.selected.with(|s| {
                         let chosen: Vec<_> = s.iter().filter_map(|&i| result.items.get(i)).collect();
                         match (own, &chosen[..]) {
-                            (F::OpenAs(_), items) => items.iter().any(|i| !i.is_folder),
+                            (F::OpenAs(_) | F::OpenAsTable, items) => items.iter().any(|i| !i.is_folder),
                             (F::OpenMoved, [one]) => one.moved.iter().any(Option::is_some),
                             (F::OpenArchives, [one]) => self.sides().iter().all(|s| one.exists(*s)) && is_archive(Path::new(one.name())),
                             (F::OpenWindow, [_]) => true,
@@ -104,8 +112,8 @@ impl Folder {
                     idle() && self.sides().iter().copied().any(|s| exists(s) && !self.read_only[s.index()].get())
                 }
                 F::Rename => idle() && self.selected.with(|s| s.len() == 1),
-                F::OpenOutside { side, .. } => exists(side),
-                F::Hide | F::CopyPaths(_) | F::CopyAllPaths | F::CopyNames | F::CopyColumns => any(),
+                F::OpenOutside { side, .. } | F::Edit(side) | F::OpenWith(side) | F::CopyFiles(side) => exists(side),
+                F::Hide | F::CopyAllFiles | F::CopyPaths(_) | F::CopyAllPaths | F::CopyNames | F::CopyColumns => any(),
                 F::Expand(_) | F::Collapse => self.app.shared.folder.with(|s| s.tree),
                 F::Show(Show::Only(Side::Middle) | Show::Odd(_) | Show::Missing(_)) => self.three,
                 _ => true,
@@ -143,6 +151,7 @@ impl Folder {
                 F::Crosswise(side) => self.open_crosswise(side),
                 F::OpenWindow => self.open_window(),
                 F::OpenAs(kind) => self.open_as(kind),
+                F::OpenAsTable => self.open_as_table(),
                 F::OpenArchives => {
                     if let Some(index) = self.selected.with_untracked(|s| s.first().copied()) {
                         let (given, _) = self.entry(index);
@@ -180,6 +189,21 @@ impl Folder {
                 F::Fold(open) => self.fold_lead(open),
                 F::Extend(by) => self.extend(by),
                 F::OpenOutside { side, folder } => self.open_outside(side, folder),
+                F::Edit(side) => {
+                    let (app, paths) = (self.app, self.chosen_paths(&[side]));
+                    self.start(async move {
+                        for path in paths {
+                            app.edit_outside(&path, 0).await;
+                        }
+                    });
+                }
+                F::OpenWith(side) => {
+                    if let Some(path) = self.chosen_paths(&[side]).into_iter().next() {
+                        self.start(self.app.open_with(path));
+                    }
+                }
+                F::CopyFiles(side) => self.start(self.app.copy_files(self.chosen_paths(&[side]))),
+                F::CopyAllFiles => self.start(self.app.copy_files(self.chosen_paths(self.sides()))),
                 F::CopyPaths(side) => self.copy_paths(&[side]),
                 F::CopyAllPaths => self.copy_paths(self.sides()),
                 F::CopyNames => self.copy_names(),

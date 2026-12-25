@@ -15,6 +15,8 @@ encoding_rs = "0.8"
 imara-diff = "0.2"
 regex = "1"
 trash = "5"
+# 读写项目文件。
+quick-xml = "0.43"
 # 读写压缩包。
 flate2 = "1"
 sevenz-rust2 = { version = "0.20", default-features = false }

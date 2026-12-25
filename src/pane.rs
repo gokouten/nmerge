@@ -154,7 +154,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .line_height(move || px(store.view.with(|v| v.line_height())))
                 // 与 WinMerge 一致：只管文本，不自动补括号。折叠只用来藏起差异之外的行，
                 // 用户自己不能折叠。
-                .folding(move || store.view.with(|v| v.context.is_some()))
+                .folding(move || store.view.with(|v| v.context.is_some() || v.invert) || store.filter.with(|f| !f.is_empty()))
                 .fold_ranges(Some(Vec::new()))
                 .on_fold_change(move |folds: &Vec<EditorFoldRange>| store.folds_changed(side, folds))
                 .soft_wrap(move || store.view.with(|v| v.wrap) && !store.is_table())
@@ -187,7 +187,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 })
                 .blocks(move || {
                     let height = store.view.with(|v| v.line_height());
-                    store.compared.with(|c| blocks(&c.comparison, side, height))
+                    store.compared.with(|c| store.skips.with(|s| blocks(&c.comparison, side, height, s)))
                 })
                 .render_block(move |block: &EditorBlock| ghost(store, block))
                 .styles(move || styles(store.view.with(|v| v.wrap)))
@@ -407,21 +407,26 @@ pub fn shown_lines<'a>(
     seen.take(most)
 }
 
-/// 为对齐而补的空行。
-fn blocks(comparison: &Comparison, side: Side, line_height: f32) -> Vec<EditorBlock> {
+/// 为对齐而补的空行，藏起来的不补。
+fn blocks(comparison: &Comparison, side: Side, line_height: f32, skips: &[Skip]) -> Vec<EditorBlock> {
     let count = comparison.line_counts[side.index()];
-    comparison
-        .ghosts(side)
-        .into_iter()
-        .map(|g| {
-            let (id, height) = (g.hunk.to_string(), px(g.rows as f32 * line_height));
-            if g.before_line < count {
-                EditorBlock::above(id, g.before_line, height)
-            } else {
-                EditorBlock::below(id, count.saturating_sub(1), height)
-            }
+    let ghosts = comparison.ghosts(side).into_iter().filter_map(|g| {
+        // 空行在这处差异的末尾。
+        let end = comparison.hunks[g.hunk].row + comparison.hunks[g.hunk].rows();
+        let first = skips.partition_point(|s| s.rows.end <= end - g.rows);
+        let covering = || skips[first..].iter().take_while(|s| s.rows.start < end);
+        let hidden: u32 = covering().map(|s| s.rows.end.min(end) - s.rows.start.max(end - g.rows)).sum();
+        let (id, height) = (g.hunk.to_string(), px((g.rows - hidden) as f32 * line_height));
+        // 挨着的那一行也藏起来了，就挂到后面第一个露出来的行上。
+        let before = skips[first..].iter().map(|s| s.range(side)).fold(g.before_line, |line, s| if s.contains(&line) { s.end } else { line });
+        (g.rows > hidden).then(|| if before < count {
+            EditorBlock::above(id, before, height)
+        } else {
+            let last = skips.iter().rev().map(|s| s.range(side)).fold(count, |end, s| if s.end == end && !s.is_empty() { s.start } else { end });
+            EditorBlock::below(id, last.saturating_sub(1), height)
         })
-        .collect()
+    });
+    ghosts.collect()
 }
 
 fn ghost(store: Store, block: &EditorBlock) -> impl IntoElement + use<> {

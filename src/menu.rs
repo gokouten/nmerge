@@ -12,7 +12,7 @@ use nsh_core::{
 
 use crate::{
     app::{App, Doc},
-    command::Command::{self, *},
+    command::{ColumnKind, Command::{self, *}},
     folder,
     merge_result::choose_label,
     store::Store,
@@ -55,8 +55,8 @@ fn file() -> Vec<Row> {
         Run("打开带冲突的文件(T)...", OpenConflict),
         Run("打开剪贴板(L)", OpenClipboard),
         Line,
-        Todo("打开项目(J)..."),
-        Todo("保存项目(V)..."),
+        Run("打开项目(J)...", OpenProject),
+        Run("保存项目(V)...", SaveProject),
         Line,
         Run("保存(S)", Save),
         More("保存(E)", vec![
@@ -170,6 +170,9 @@ fn view(three: bool) -> Vec<Row> {
             Run("5 行(5)", Context(Some(5))),
             Run("7 行(7)", Context(Some(7))),
             Run("9 行(9)", Context(Some(9))),
+            Line,
+            Run("在所有行和选过的行数之间切换(T)", ToggleContext),
+            Run("反转，藏起不同的行(I)", InvertContext),
         ]),
         Line,
         Run("锁定窗格(L)", LockPanes),
@@ -196,13 +199,13 @@ fn view(three: bool) -> Vec<Row> {
             Run("大(B)", Toolbar(ToolSize::Big)),
             Run("特大(H)", Toolbar(ToolSize::Huge)),
         ]),
-        Todo("菜单栏(U)"),
-        Todo("显示过滤栏(Y)"),
+        Run("菜单栏(U)", MenuBar),
+        Run("显示过滤器栏(Y)", FilterBar),
         Run("状态栏(S)", StatusBar),
         Run("对比窗格(P)", DiffPane),
         Run("定位窗格(C)", LocationPane),
         Run("合并结果窗格", ResultPane),
-        Todo("输出窗格"),
+        Run("输出窗格", OutputPane),
         Line,
         Run("刷新", Refresh),
     ]
@@ -464,7 +467,7 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
         More("打开(O)", vec![
             Run("用默认程序打开(A)", OpenOutside { folder: false }),
             Run("用外部编辑器打开(E)", OpenInEditor),
-            Todo("用其他程序打开(W)..."),
+            Run("用其他程序打开(W)...", OpenWith),
             Run("在文件管理器中显示(F)...", OpenOutside { folder: true }),
         ]),
     ]);
@@ -525,7 +528,11 @@ pub fn column_context(store: Store, side: Side, column: u32) -> Vec<MenuItem> {
         ]),
         More("对齐时不看这一列", todo(&["各栏都不看", "只有这一栏不看（别的文件没有这一列）", "全部恢复"])),
         Line,
-        More("按这一列筛选", todo(&["文字...", "数字...", "日期/时间..."])),
+        More("按这一列筛选", vec![
+            Run("文字...", FilterColumn { column, by: ColumnKind::Text }),
+            Run("数字...", FilterColumn { column, by: ColumnKind::Number }),
+            Run("日期...", FilterColumn { column, by: ColumnKind::Date }),
+        ]),
     ];
     items(rows, store.app)
 }

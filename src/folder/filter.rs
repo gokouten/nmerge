@@ -3,80 +3,26 @@
 use std::collections::BTreeSet;
 
 use nmerge_core::Filter;
-use nsh_base::{button, input};
-use nsh_core::{
-    element::desktop::{MenuItem, popup_menu},
-    prelude::{text as text_line, *},
-};
+use nsh_core::{element::desktop::MenuItem, prelude::*};
 
 use super::Folder;
-use crate::{app::Shot, ui::{
-    form::{X, Y, close, field, label, open_dialog, push, words},
-    theme,
-}};
+use crate::{app::Shot, filter_bar::{self, ask_text, range}};
 
-/// 栏里的控件照 WinMerge 的次序：掩码、菜单、应用、关闭。
 pub fn bar(folder: Folder) -> impl IntoElement {
-    let text = signal(folder.wanted.get_untracked());
-    let wrong = signal(SharedString::from(""));
-    let apply = move || {
-        let error = folder.narrow(text.get_untracked().trim().to_owned()).err();
-        wrong.set(error.map_or("".into(), |e| format!("过滤器：{e}").into()));
-    };
-    let tool = |title: &'static str, width: f32, on_press: Box<dyn Fn()>| {
-        button()
-            .w(px(width * X))
-            .h(px(12.0 * Y))
-            .items_center()
-            .justify_center()
-            .bg(rgb(theme::BUTTON))
-            .border_1()
-            .border_color(rgb(theme::BOX))
-            .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
-            .on_press(on_press)
-            .child(words(title))
-    };
     let shared = folder.app.shared;
-    view()
-        .flex_row()
-        .items_center()
-        .gap(px(3.0))
-        .px(px(6.0))
-        .py(px(3.0))
-        .bg(rgb(theme::CHROME))
-        .border_b_1()
-        .border_color(rgb(theme::LINE))
-        .child(
-            input()
-                .label("只显示符合的条目")
-                .placeholder("*.*")
-                .value(move || text.get())
-                .on_change(move |v: &str| text.set(v.to_owned()))
-                .submit_behavior(SubmitBehavior::Submit)
-                .on_submit(move |_: &str| apply())
-                .on_focus(move || folder.typing.set(true))
-                .on_blur(move || folder.typing.set(false))
-                .auto_focus(true)
-                .flex_1()
-                .h(px(12.0 * Y))
-                .px(px(3.0))
-                .bg(rgb(theme::EDITOR))
-                .border_1()
-                .border_color(rgb(theme::BOX))
-                .text_size(theme::UI_TEXT)
-                .text_color(rgb(theme::TEXT)),
-        )
-        .child(when(move || wrong.with(|w| !w.is_empty()), move || {
-            text_line(move || wrong.get()).text_size(theme::UI_TEXT).text_color(rgb(0xb0_1020))
-        }))
-        .child(tool("=", 17.0, Box::new(move || drop(popup_menu(add_menu(text))))))
-        .child(tool("应用", 65.0, Box::new(apply)))
-        .child(tool("关闭", 65.0, Box::new(move || {
+    filter_bar::bar(
+        ("只显示符合的条目", "*.*"),
+        folder.wanted,
+        folder.typing,
+        move |text| folder.narrow(text),
+        add_menu,
+        move || {
             let _ = folder.narrow(String::new());
             shared.folder.update(|s| s.filter_bar = false);
             folder.typing.set(false);
             folder.focus();
-        })))
+        },
+    )
 }
 
 /// 往过滤器里添东西的菜单，改的是输入框里的文字。
@@ -147,7 +93,9 @@ pub fn add_menu(text: Signal<String>) -> Vec<MenuItem> {
         ("最后一行", "lastLines(Content, 1)"),
     ] {
         for (title, not) in [("有...", ""), ("没有...", "!")] {
-            content.push(MenuItem::new(format!("{where_}里{title}")).on_select(move || ask_text(of, not, add)));
+            content.push(MenuItem::new(format!("{where_}里{title}")).on_select(move || {
+                ask_text("文件内容", move |value| add(format!("{not}fe:contains({of}, \"{value}\")")));
+            }));
         }
     }
     let attributes = group("属性", &[
@@ -202,68 +150,6 @@ fn last_group(text: &str) -> usize {
             && text[..*i].matches('"').count().is_multiple_of(2)
     };
     (0..bytes.len()).rev().find(lone).unwrap_or(0)
-}
-
-fn range(title: &'static str, prefix: &'static str, name: &'static str, quote: &'static str, add: impl Fn(String) + Copy + 'static) -> MenuItem {
-    MenuItem::new(title).on_select(move || {
-        open_dialog("range", "范围", (200.0, 62.0), move || {
-            let (from, to) = (signal(String::new()), signal(String::new()));
-            let go = move || {
-                let bound = |value: Signal<String>, sign: &str| {
-                    let value = value.get_untracked().trim().replace('"', "");
-                    (!value.is_empty()).then(|| format!("{name} {sign} {quote}{value}{quote}"))
-                };
-                // 日期只写到天，“到”那天整天都算。
-                let last = if quote.is_empty() {
-                    bound(to, "<=")
-                } else {
-                    let day = to.get_untracked().trim().replace('"', "");
-                    (!day.is_empty()).then(|| format!("{name} < date(\"{day}\") + days(1)"))
-                };
-                let parts: Vec<String> = [bound(from, ">="), last].into_iter().flatten().collect();
-                if !parts.is_empty() {
-                    add(format!("{prefix}{}", parts.join(" and ")));
-                }
-                close();
-            };
-            let about = if !quote.is_empty() {
-                "日期写成 2026-01-31；不限的一头空着。"
-            } else if name.ends_with("Size") {
-                "可以写 10KB、1.5MB；不限的一头空着。"
-            } else {
-                "不限的一头空着。"
-            };
-            view()
-                .flex_1()
-                .child(label((7.0, 9.0, 14.0, 10.0), "从"))
-                .child(field((22.0, 7.0, 74.0, 14.0), "从", from, true, go))
-                .child(label((102.0, 9.0, 14.0, 10.0), "到"))
-                .child(field((117.0, 7.0, 74.0, 14.0), "到", to, false, go))
-                .child(label((7.0, 26.0, 186.0, 10.0), about))
-                .child(push((88.0, 42.0, 50.0, 14.0), "确定", true, go))
-                .child(push((143.0, 42.0, 50.0, 14.0), "取消", false, close))
-        });
-    })
-}
-
-/// 问要找什么字。
-fn ask_text(of: &'static str, not: &'static str, add: impl Fn(String) + Copy + 'static) {
-    open_dialog("contains", "文件内容", (200.0, 48.0), move || {
-        let value = signal(String::new());
-        let go = move || {
-            let value = value.get_untracked().replace('"', "\"\"");
-            if !value.is_empty() {
-                add(format!("{not}fe:contains({of}, \"{value}\")"));
-            }
-            close();
-        };
-        view()
-            .flex_1()
-            .child(label((7.0, 9.0, 30.0, 10.0), "文字："))
-            .child(field((38.0, 7.0, 155.0, 14.0), "要找的文字", value, true, go))
-            .child(push((88.0, 28.0, 50.0, 14.0), "确定", true, go))
-            .child(push((143.0, 28.0, 50.0, 14.0), "取消", false, close))
-    });
 }
 
 impl Folder {

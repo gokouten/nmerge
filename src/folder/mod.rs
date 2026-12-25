@@ -253,6 +253,7 @@ impl Folder {
                 }
                 this.message.set(format!("用时 {} 毫秒", started.elapsed().as_millis()).into());
             });
+            this.app.log(format!("比较已完成，用时 {} 毫秒", started.elapsed().as_millis()));
             saved::remember(this.app.shared, names);
         });
     }
@@ -652,6 +653,16 @@ impl Folder {
         }
     }
 
+    /// 选中的文件按表格比较。看不出分隔符时各问各的。
+    fn open_as_table(&self) {
+        for index in self.selected.get_untracked() {
+            if !self.result.with_untracked(|r| r.items[index].is_folder) {
+                let (given, origin) = self.entry(index);
+                self.app.show_table(given, origin);
+            }
+        }
+    }
+
     pub fn open_item(&self, index: usize) {
         let result = self.result.get_untracked();
         let item = &result.items[index];
@@ -766,15 +777,19 @@ impl Folder {
         (self.sides().iter().map(one).collect(), (*self, item.paths[0].clone()))
     }
 
-    fn copy_paths(&self, sides: &[Side]) {
+    /// 选中的条目在这几侧的完整路径，按列表里的先后。
+    fn chosen_paths(&self, sides: &[Side]) -> Vec<PathBuf> {
         let result = self.result.get_untracked();
-        let mut text = String::new();
+        let mut paths = Vec::new();
         for i in self.chosen_in_order() {
-            for &side in sides.iter().filter(|s| result.items[i].exists(**s)) {
-                text += &format!("{}\n", result.path(i, side).display());
-            }
+            paths.extend(sides.iter().filter(|s| result.items[i].exists(**s)).map(|s| result.path(i, *s)));
         }
-        let _ = set_clipboard_text(text.trim_end().to_owned());
+        paths
+    }
+
+    fn copy_paths(&self, sides: &[Side]) {
+        let paths: Vec<String> = self.chosen_paths(sides).iter().map(|p| p.display().to_string()).collect();
+        let _ = set_clipboard_text(paths.join("\n"));
     }
 
     fn copy_names(&self) {

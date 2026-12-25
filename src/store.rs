@@ -196,6 +196,9 @@ pub struct ViewOptions {
     pub toolbar: ToolSize,
     pub status_bar: bool,
     pub tab_bar: bool,
+    /// Windows 和 Linux 上窗口里的菜单栏。
+    pub menu_bar: bool,
+    pub output_pane: bool,
     pub location_pane: bool,
     pub diff_pane: bool,
     /// 合并时显示合并结果窗格。
@@ -221,6 +224,11 @@ pub struct ViewOptions {
     pub eol_marks: bool,
     /// 只显示差异和前后这么多行；`None` 显示全部。
     pub context: Option<u32>,
+    /// 上次选的行数，切换时用。
+    pub last_context: u32,
+    /// 反过来，藏起不同的行。
+    pub invert: bool,
+    pub filter_bar: bool,
     /// 文本上方的列标尺。
     pub ruler: bool,
     pub wrap: bool,
@@ -257,6 +265,8 @@ impl Default for ViewOptions {
             toolbar: ToolSize::Small,
             status_bar: true,
             tab_bar: true,
+            menu_bar: true,
+            output_pane: false,
             location_pane: true,
             diff_pane: true,
             result_pane: true,
@@ -274,6 +284,9 @@ impl Default for ViewOptions {
             lock_panes: false,
             eol_marks: false,
             context: None,
+            last_context: 0,
+            invert: false,
+            filter_bar: false,
             ruler: false,
             wrap: false,
             scroll_to_first: false,
@@ -348,6 +361,10 @@ pub struct Store {
     pub(crate) settling: Stored<bool>,
     /// 现在藏起来的行，见“差异上下文”。
     pub skips: Signal<Vec<Skip>>,
+    /// 过滤器栏里应用了的条件；空的不过滤。
+    pub filter: Signal<String>,
+    /// 键盘在过滤器栏里。
+    pub typing: Signal<bool>,
     /// 用户说过不用重新加载的那一版。
     declined: [Stored<Option<Stamp>>; 3],
     /// 所在的标签。后台任务归它管，见 [`Store::start`]。
@@ -393,6 +410,8 @@ impl Store {
             leader: stored(None),
             settling: stored(false),
             skips: signal(Vec::new()),
+            filter: signal(String::new()),
+            typing: signal(false),
             declined: std::array::from_fn(|_| stored(None)),
             owner: Owner::current(),
             generation: stored(0),
@@ -412,8 +431,7 @@ impl Store {
             });
         });
         effect(move || {
-            let context = store.view.with(|v| v.context);
-            store.skips.set(store.compared.with(|c| context.map_or_else(Vec::new, |n| c.comparison.skips(n))));
+            store.skips.set(store.hidden_lines());
         });
         store
     }
@@ -647,6 +665,10 @@ impl Store {
     }
 
     fn copy_chosen(&self, compared: &Compared, chosen: &[usize], from: Side, to: Side) -> bool {
+        if self.hides(compared, chosen) {
+            self.say("差异里有藏起来的行，先清掉过滤条件再复制");
+            return false;
+        }
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
         let lines = texts.each_ref().map(|t| &t[..]);
         let edits = copy_hunks(&compared.comparison, &lines, chosen.iter().copied(), from, to);
@@ -1122,6 +1144,7 @@ impl Store {
         let why = match written.await {
             Ok(Ok(done)) => {
                 self.say(format!("已保存 {}", path.display()));
+                self.app.log(format!("文件已保存：{}", path.display()));
                 return Some(done);
             }
             Ok(Err(e)) => format!("{}\n{e}", path.display()),

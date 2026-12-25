@@ -164,6 +164,17 @@ impl Layout {
     }
 }
 
+impl Store {
+    /// 表格里一格的文字，不带引号；没有这一格时是 `None`。
+    pub fn cell_text(&self, side: Side, text: &str, line: u32, column: u32) -> Option<String> {
+        let quote = self.grid.with(|g| g.as_ref().map(|g| g.columns.table.quote))?;
+        let cells = self.layout.cells.get();
+        let cell = cells[side.index()].get(line as usize)?.iter().find(|c| c.column == column)?;
+        let text = part(text, &cell.range).trim();
+        Some(quote.map_or(text, |q| text.trim_matches(q)).to_owned())
+    }
+}
+
 /// `line` 里这几个 UTF-16 列的文字。
 fn part<'a>(line: &'a str, columns: &Range<u32>) -> &'a str {
     if line.is_ascii() {

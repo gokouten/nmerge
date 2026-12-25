@@ -566,6 +566,7 @@ impl<T: Content> Files<T> {
         let why = match written.await {
             Ok(Ok(stamp)) => {
                 self.say(format!("已保存 {}", path.display()));
+                self.app.log(format!("文件已保存：{}", path.display()));
                 batch(|| {
                     slot.path.set(Some(path));
                     slot.stamp.replace(Some(stamp));

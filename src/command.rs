@@ -25,6 +25,8 @@ pub enum Command {
     Open,
     /// 打开带冲突标记的文件。
     OpenConflict,
+    OpenProject,
+    SaveProject,
     OpenSide(Side),
     Save,
     SaveSide(Side),
@@ -50,6 +52,13 @@ pub enum Command {
     ViewEol,
     /// 只显示差异和前后几行；`None` 显示全部。
     Context(Option<u32>),
+    /// 反过来，藏起不同的行。
+    InvertContext,
+    /// 在全部显示和上次选的行数之间来回换。
+    ToggleContext,
+    /// 按表格的一列过滤。
+    FilterColumn { column: u32, by: ColumnKind },
+    FilterBar,
     Ruler,
     Wrap,
     /// 交换两栏。
@@ -146,6 +155,7 @@ pub enum Command {
     DefaultFont,
     OpenOutside { folder: bool },
     OpenInEditor,
+    OpenWith,
     /// 对比剪贴板里的内容。
     OpenClipboard,
     GeneratePatch,
@@ -161,10 +171,20 @@ pub enum Command {
     /// 后一个标签，或前一个。
     SwitchTab(bool),
     TabBar,
+    MenuBar,
+    OutputPane,
     /// 只有图像比较才有的命令。
     Image(ImageCommand),
     /// 只有文件夹对比才有的命令。
     Folder(FolderCommand),
+}
+
+/// 表格的一格当成什么来看。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ColumnKind {
+    Text,
+    Number,
+    Date,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,12 +201,15 @@ use Command::*;
 const SHARED: &[(&str, Command)] = &[
     ("mod+n", New),
     ("mod+o", Open),
+    ("mod+j", OpenProject),
     ("mod+,", Options),
     ("mod+w", CloseTab),
     ("ctrl+tab", SwitchTab(true)),
     ("ctrl+shift+tab", SwitchTab(false)),
     ("mod+pagedown", SwitchTab(true)),
     ("mod+pageup", SwitchTab(false)),
+    // 菜单栏藏起来以后靠它找回来。
+    ("f10", MenuBar),
 ];
 
 /// 文件夹对比的快捷键。
@@ -221,6 +244,8 @@ const IN_LIST: &[(&str, Command)] = &[
 /// 文本对比的快捷键。都与 WinMerge 相同，macOS 上 `mod` 是 Command。
 const IN_TEXT: &[(&str, Command)] = &[
     ("mod+s", Save),
+    ("mod+shift+l", FilterBar),
+    ("mod+d", ToggleContext),
     ("mod+f5", Reload),
     ("f5", Refresh),
     ("mod+z", Undo),
@@ -310,8 +335,11 @@ impl Command {
             return false;
         }
         match self {
-            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | Open | OpenConflict | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar => true,
+            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
+            // macOS 的菜单栏归系统管。
+            MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs => app.doc().is_some(),
+            SaveProject => app.doc().is_some_and(|d| d.files().iter().all(|(path, _)| path.is_some())),
             SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
             // 没有存过盘的内容换不了。
             AsText | AsImage | AsBinary if self.kind() != app.doc().map(|d| kind(&d)) => app.doc().is_some_and(|d| {
@@ -338,6 +366,8 @@ impl Command {
             Toolbar(size) => Some(app.shared.view.with(|v| v.toolbar == size)),
             StatusBar => shown(|v| v.status_bar),
             TabBar => shown(|v| v.tab_bar),
+            MenuBar => shown(|v| v.menu_bar),
+            OutputPane => shown(|v| v.output_pane),
             _ => match app.doc() {
                 Some(Doc::Text(store)) => self.checked_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.checked(self),
@@ -371,6 +401,8 @@ impl Command {
             AsArchive => app.open_as_archive(),
             GenerateArchive => app.generate_archive(),
             OpenConflict => app.open_conflict(),
+            OpenProject => app.open_project(),
+            SaveProject => app.save_project(),
             Open => dialogs::open(app),
             OpenClipboard => app.open_clipboard(),
             GeneratePatch => dialogs::patch(app),
@@ -386,6 +418,8 @@ impl Command {
             Toolbar(size) => view(&|v| v.toolbar = size),
             StatusBar => view(&|v| v.status_bar = !v.status_bar),
             TabBar => view(&|v| v.tab_bar = !v.tab_bar),
+            MenuBar => view(&|v| v.menu_bar = !v.menu_bar),
+            OutputPane => view(&|v| v.output_pane = !v.output_pane),
             CloseTab => app.close(app.active.get_untracked()),
             CloseAllTabs => app.close_all(),
             SwitchTab(forward) => app.cycle(forward),
@@ -439,7 +473,7 @@ impl Command {
             SaveSide(s) => modified(s),
             CopyDifferenceText(_) => store.significant() > 0,
             OpenOutside { .. } => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
-            OpenInEditor => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
+            OpenInEditor | OpenWith => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
             Reload => store.sides().iter().any(|s| store.pane(*s).document.with(|d| d.path.is_some())),
             Undo => store.history.can_undo(),
             Redo => store.history.can_redo(),
@@ -466,6 +500,8 @@ impl Command {
             ViewLineNumbers => view(|v| v.line_numbers),
             ViewEol => view(|v| v.eol_marks),
             Context(lines) => Some(store.view.with(|v| v.context == lines)),
+            InvertContext => Some(store.view.with(|v| v.invert)),
+            FilterBar => Some(store.view.with(|v| v.filter_bar)),
             Ruler => view(|v| v.ruler),
             Wrap => view(|v| v.wrap),
             ViewLineDifferences => Some(options.inline),
@@ -526,7 +562,18 @@ impl Command {
             ViewWhitespace => view(&|v| v.whitespace = !v.whitespace),
             ViewLineNumbers => view(&|v| v.line_numbers = !v.line_numbers),
             ViewEol => view(&|v| v.eol_marks = !v.eol_marks),
-            Context(lines) => view(&|v| v.context = lines),
+            Context(lines) => view(&|v| {
+                v.last_context = lines.or(v.context).unwrap_or(v.last_context);
+                v.context = lines;
+            }),
+            ToggleContext => view(&|v| match v.context.take() {
+                Some(lines) => v.last_context = lines,
+                None => v.context = Some(v.last_context),
+            }),
+            InvertContext => view(&|v| v.invert = !v.invert),
+            FilterBar if store.view.with_untracked(|v| v.filter_bar) => store.close_filter_bar(),
+            FilterBar => view(&|v| v.filter_bar = true),
+            FilterColumn { column, by } => store.filter_column(column, by),
             Ruler => view(&|v| v.ruler = !v.ruler),
             Wrap => view(&|v| v.wrap = !v.wrap),
             ViewLineDifferences => store.options.update(|o| o.inline = !o.inline),
@@ -612,6 +659,7 @@ impl Command {
             Print => store.print(true),
             PrintPreview => store.print(false),
             OpenInEditor => store.open_in_editor(),
+            OpenWith => store.open_with(),
             ToggleBookmark => store.toggle_bookmark(),
             NextBookmark => store.next_bookmark(true),
             PreviousBookmark => store.next_bookmark(false),
@@ -703,6 +751,10 @@ pub fn bind_shortcuts(app: App) {
             return;
         }
         bind(app, SHARED);
+        // 过滤器栏的输入框要用回车、全选、复制这些键。
+        if matches!(app.doc(), Some(Doc::Text(store)) if store.typing.get()) {
+            return bind(app, &[("mod+shift+l", FilterBar)]);
+        }
         if app.tab().is_none() {
             return;
         }
@@ -723,10 +775,10 @@ pub fn bind_shortcuts(app: App) {
 /// Esc 关什么由选项决定。
 fn escape(app: App) {
     // 在过滤器栏里时只收起它。
-    if let Some(Doc::Folder(folder)) = untracked(|| app.doc())
-        && folder.typing.get_untracked()
-    {
-        return Folder(FolderCommand::FilterBar).run(app);
+    match untracked(|| app.doc()) {
+        Some(Doc::Folder(folder)) if folder.typing.get_untracked() => return Folder(FolderCommand::FilterBar).run(app),
+        Some(Doc::Text(store)) if store.typing.get_untracked() => return store.close_filter_bar(),
+        _ => {}
     }
     let tabs = app.tabs.with_untracked(|t| t.len());
     match app.shared.view.with_untracked(|v| v.esc) {

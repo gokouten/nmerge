@@ -1,11 +1,17 @@
 //! 过滤器里的条件，例如 `fe:Size >= 1KB`、`fe:contains(Content, "TODO")`。
 
-use std::path::PathBuf;
+use std::{cell::RefCell, collections::HashMap, path::PathBuf};
 
 use chrono::{DateTime, Datelike, Days, Duration, Local, NaiveDate, TimeZone};
-use regex::RegexBuilder;
+use regex::{Regex, RegexBuilder};
 
 use crate::{Info, Side, TextFile, files::totals, folder::name_of};
+
+/// 条件问的东西：一个条目，或对齐后的一行。
+pub(crate) trait Subject {
+    fn sides(&self) -> Vec<Side>;
+    fn property(&self, side: Side, name: &str) -> Value;
+}
 
 /// 条件要问的那个条目。
 pub struct Facts<'a> {
@@ -14,7 +20,7 @@ pub struct Facts<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     Flag(bool),
     /// 数字、大小；日期是从 1970 年起的秒数，时长也是秒数。
     Number(f64),
@@ -47,16 +53,17 @@ enum Expression {
     Call(&'static str, Vec<Expression>),
 }
 
-const PROPERTIES: [&str; 14] = [
+/// 文件和文件夹的条件能问的。
+pub(crate) const OF_ITEMS: &[&str] = &[
     "Name", "Extension", "Folder", "Size", "Date", "CreationTime", "ReadOnly", "Hidden", "System", "Content", "LineCount",
     "Files", "Items", "TotalSize",
 ];
 
 /// 函数和它要几个参数。
-const FUNCTIONS: [(&str, usize); 16] = [
+const FUNCTIONS: [(&str, usize); 22] = [
     ("now", 0), ("today", 0), ("days", 1), ("hours", 1), ("startOfWeek", 1), ("startOfMonth", 1), ("startOfYear", 1),
     ("date", 1), ("contains", 2), ("matches", 2), ("firstLines", 2), ("lastLines", 2), ("lineCount", 1), ("lower", 1),
-    ("not", 1), ("length", 1),
+    ("not", 1), ("length", 1), ("number", 1), ("upper", 1), ("trim", 1), ("squeeze", 1), ("replace", 3), ("regexReplace", 3),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,9 +73,9 @@ pub struct Condition(Expression);
 impl Eq for Condition {}
 
 impl Condition {
-    pub fn parse(text: &str) -> Result<Condition, String> {
+    pub fn parse(text: &str, properties: &[&'static str]) -> Result<Condition, String> {
         let tokens = tokens(text)?;
-        let mut parser = Parser { tokens: &tokens, at: 0 };
+        let mut parser = Parser { tokens: &tokens, at: 0, properties };
         let expression = parser.binary(0)?;
         match parser.tokens.get(parser.at) {
             None => Ok(Condition(expression)),
@@ -77,8 +84,9 @@ impl Condition {
     }
 
     /// 没有写明哪一侧时，有一侧符合就算。
-    pub fn holds(&self, facts: &Facts) -> bool {
-        facts.sides.iter().any(|(side, ..)| Look { facts, here: *side, now: Local::now() }.value(&self.0) == Value::Flag(true))
+    pub fn holds(&self, subject: &dyn Subject) -> bool {
+        let now = Local::now();
+        subject.sides().into_iter().any(|here| Look { subject, here, now }.value(&self.0) == Value::Flag(true))
     }
 }
 
@@ -152,6 +160,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
 struct Parser<'a> {
     tokens: &'a [Token],
     at: usize,
+    properties: &'a [&'static str],
 }
 
 impl Parser<'_> {
@@ -245,7 +254,7 @@ impl Parser<'_> {
             }
             return Ok(Expression::Call(name, arguments));
         }
-        let find = |name: &str| PROPERTIES.iter().find(|p| p.eq_ignore_ascii_case(name)).copied();
+        let find = |name: &str| self.properties.iter().find(|p| p.eq_ignore_ascii_case(name)).copied();
         if let Some(name) = find(&word) {
             return Ok(Expression::Property(None, name));
         }
@@ -260,29 +269,13 @@ impl Parser<'_> {
     }
 }
 
-/// 站在某一侧求值。
-struct Look<'a> {
-    facts: &'a Facts<'a>,
-    here: Side,
-    now: DateTime<Local>,
-}
-
-impl Look<'_> {
-    fn value(&self, expression: &Expression) -> Value {
-        match expression {
-            Expression::Value(value) => value.clone(),
-            Expression::Property(side, name) => self.property(side.unwrap_or(self.here), name),
-            Expression::Not(inside) => match self.value(inside) {
-                Value::Flag(on) => Value::Flag(!on),
-                _ => Value::Missing,
-            },
-            Expression::Pair(operator, left, right) => self.pair(*operator, left, right),
-            Expression::Call(name, arguments) => self.call(name, arguments),
-        }
+impl Subject for Facts<'_> {
+    fn sides(&self) -> Vec<Side> {
+        self.sides.iter().map(|s| s.0).collect()
     }
 
     fn property(&self, side: Side, name: &str) -> Value {
-        let Some((_, relative, path, info)) = self.facts.sides.iter().find(|s| s.0 == side) else { return Value::Missing };
+        let Some((_, relative, path, info)) = self.sides.iter().find(|s| s.0 == side) else { return Value::Missing };
         let seconds = |time: Option<std::time::SystemTime>| {
             time.map_or(Value::Missing, |t| Value::Number(DateTime::<Local>::from(t).timestamp() as f64))
         };
@@ -307,6 +300,28 @@ impl Look<'_> {
                     _ => size,
                 } as f64)
             }
+        }
+    }
+}
+
+/// 站在某一侧求值。
+struct Look<'a> {
+    subject: &'a dyn Subject,
+    here: Side,
+    now: DateTime<Local>,
+}
+
+impl Look<'_> {
+    fn value(&self, expression: &Expression) -> Value {
+        match expression {
+            Expression::Value(value) => value.clone(),
+            Expression::Property(side, name) => self.subject.property(side.unwrap_or(self.here), name),
+            Expression::Not(inside) => match self.value(inside) {
+                Value::Flag(on) => Value::Flag(!on),
+                _ => Value::Missing,
+            },
+            Expression::Pair(operator, left, right) => self.pair(*operator, left, right),
+            Expression::Call(name, arguments) => self.call(name, arguments),
         }
     }
 
@@ -369,8 +384,7 @@ impl Look<'_> {
                 Value::Flag(text.to_lowercase().contains(&part.to_lowercase()))
             }
             ("matches", [Value::Text(text), Value::Text(pattern)]) => {
-                let regex = RegexBuilder::new(pattern).case_insensitive(true).multi_line(true).build();
-                regex.map_or(Value::Missing, |r| Value::Flag(r.is_match(text)))
+                regex(pattern).map_or(Value::Missing, |r| Value::Flag(r.is_match(text)))
             }
             ("firstLines", [Value::Text(text), Value::Number(n)]) => {
                 Value::Text(text.lines().take(*n as usize).collect::<Vec<_>>().join("\n"))
@@ -382,10 +396,36 @@ impl Look<'_> {
             ("lineCount", [Value::Text(text)]) => Value::Number(lines(text) as f64),
             ("lower", [Value::Text(text)]) => Value::Text(text.to_lowercase()),
             ("length", [Value::Text(text)]) => Value::Number(text.chars().count() as f64),
+            ("upper", [Value::Text(text)]) => Value::Text(text.to_uppercase()),
+            ("trim", [Value::Text(text)]) => Value::Text(text.trim().to_owned()),
+            // 连着的空白并成一个空格。
+            ("squeeze", [Value::Text(text)]) => Value::Text(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+            ("replace", [Value::Text(text), Value::Text(from), Value::Text(to)]) => Value::Text(text.replace(from.as_str(), to)),
+            ("regexReplace", [Value::Text(text), Value::Text(from), Value::Text(to)]) => {
+                regex(from).map_or(Value::Missing, |r| Value::Text(r.replace_all(text, to.as_str()).into_owned()))
+            }
+            // 千位的逗号不算。
+            ("number", [Value::Text(text)]) => text.trim().replace(',', "").parse().map_or(Value::Missing, Value::Number),
             ("not", [Value::Flag(on)]) => Value::Flag(!on),
             _ => Value::Missing,
         }
     }
+}
+
+/// 同一个条件要对许多行算，正则只编一次。
+fn regex(pattern: &str) -> Option<Regex> {
+    thread_local!(static MADE: RefCell<HashMap<String, Option<Regex>>> = RefCell::default());
+    MADE.with_borrow_mut(|made| {
+        if let Some(regex) = made.get(pattern) {
+            return regex.clone();
+        }
+        if made.len() > 100 {
+            made.clear();
+        }
+        let regex = RegexBuilder::new(pattern).case_insensitive(true).multi_line(true).build().ok();
+        made.insert(pattern.to_owned(), regex.clone());
+        regex
+    })
 }
 
 fn lines(text: &str) -> usize {

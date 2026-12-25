@@ -3,7 +3,7 @@
 //! 位置有两种数法。“行”是对齐后的第几行，藏起来的也算；“露出的行”不算藏起来的，
 //! 乘上行高就是编辑器的滚动位置。
 
-use std::time::{Duration, Instant};
+use std::{ops::Range, time::{Duration, Instant}};
 
 use nmerge_core::{Side, Skip};
 use nsh_base::editor::EditorFoldRange;
@@ -159,7 +159,7 @@ impl Store {
         let this = *self;
         effect(move || {
             this.compared.with(|_| {});
-            let folds = this.skips.with(|s| s.iter().map(|s| fold(s, side)).collect::<Vec<_>>());
+            let folds = this.skips.with(|s| folds(s, side));
             if this.pane(side).api().is_none_or(|api| api.folds() == folds) {
                 return;
             }
@@ -177,16 +177,26 @@ impl Store {
     /// 光标或查找到了藏起来的行，编辑器会自己展开那一段：另一栏也展开。
     pub fn folds_changed(&self, side: Side, folds: &[EditorFoldRange]) {
         // 打字时折叠跟着文本移动，段数不变，等重新对比后再摆。
-        if folds.len() < self.skips.with_untracked(|s| s.len()) {
-            self.skips.update(|s| s.retain(|s| folds.contains(&fold(s, side))));
+        if folds.len() < self.skips.with_untracked(|s| self::folds(s, side).len()) {
+            let within = |lines: &Range<u32>| {
+                let at = folds.partition_point(|f| f.end_line < lines.start);
+                folds.get(at).is_some_and(|f| f.start_line < lines.start && lines.end - 1 <= f.end_line)
+            };
+            self.skips.update(|s| s.retain(|s| s.range(side).is_empty() || within(&s.range(side))));
         }
     }
 }
 
-/// 编辑器从露在外面的那一行开始折叠。
-fn fold(skip: &Skip, side: Side) -> EditorFoldRange {
-    let lines = skip.range(side);
-    EditorFoldRange::new(lines.start - 1, lines.end - 1)
+/// 编辑器从露在外面的那一行开始折叠。挨在一起的几段（中间露出来的是补的空行）并成一段。
+fn folds(skips: &[Skip], side: Side) -> Vec<EditorFoldRange> {
+    let mut folds: Vec<EditorFoldRange> = Vec::new();
+    for lines in skips.iter().map(|s| s.range(side)).filter(|r| !r.is_empty()) {
+        match folds.last_mut().filter(|f| f.end_line + 1 == lines.start) {
+            Some(fold) => fold.end_line = lines.end - 1,
+            None => folds.push(EditorFoldRange::new(lines.start - 1, lines.end - 1)),
+        }
+    }
+    folds
 }
 
 #[cfg(test)]

@@ -168,7 +168,7 @@ impl Hunk {
     }
 }
 
-/// 一段藏起来的行，各栏行数相同。
+/// 一段藏起来的行。各栏的行数可以不同，少的那栏藏的是补的空行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skip {
     pub left: Range<u32>,
@@ -406,6 +406,42 @@ impl Comparison {
                 });
             }
             (l, r, m, row) = (h.left.end, h.right.end, h.middle.end, h.row + h.rows());
+        }
+        skips
+    }
+
+    /// 对齐后每一行上，各栏是第几行；补的空行是 `None`。按 [`Side::index`] 排。
+    pub fn rows_of_lines(&self) -> Vec<[Option<u32>; 3]> {
+        let mut rows = vec![[None; 3]; self.rows as usize];
+        for side in [Side::Left, Side::Right, Side::Middle] {
+            for line in 0..self.line_counts[side.index()] {
+                if let Some(row) = rows.get_mut(self.row_of(side, line) as usize) {
+                    row[side.index()] = Some(line);
+                }
+            }
+        }
+        rows
+    }
+
+    /// 藏起 `hidden` 里标出的各行。
+    ///
+    /// 每一栏的第一行总是留着：编辑器折叠时，藏起来的行上面要有一行露在外面。
+    pub fn hide(&self, hidden: &[bool]) -> Vec<Skip> {
+        let mut skips: Vec<Skip> = Vec::new();
+        let mut next = [0; 3];
+        for (row, lines) in self.rows_of_lines().into_iter().enumerate() {
+            let from = next;
+            for (next, line) in next.iter_mut().zip(lines) {
+                *next = line.map_or(*next, |l| l + 1);
+            }
+            if !hidden[row] || lines.contains(&Some(0)) {
+                continue;
+            }
+            let row = row as u32;
+            match skips.last_mut().filter(|s| s.rows.end == row) {
+                Some(skip) => (skip.left.end, skip.right.end, skip.middle.end, skip.rows.end) = (next[0], next[1], next[2], row + 1),
+                None => skips.push(Skip { left: from[0]..next[0], right: from[1]..next[1], middle: from[2]..next[2], rows: row..row + 1 }),
+            }
         }
         skips
     }
