@@ -231,6 +231,11 @@ fn swapping_sides_turns_the_result_around() {
     t.see(&place);
 }
 
+/// 文件先建好才写内容，要等到有内容。
+fn written(path: &std::path::Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.len() > 0)
+}
+
 #[test]
 fn makes_a_patch_and_a_report() {
     let mut t = open("output", &[("a.txt", "1\n"), ("same.txt", "s\n")], &[("a.txt", "2\n"), ("same.txt", "s\n")]);
@@ -240,7 +245,7 @@ fn makes_a_patch_and_a_report() {
     t.see("要写进补丁的文件：");
     t.app.type_text("结果", &patch.display().to_string()).unwrap();
     t.app.submit("结果").unwrap();
-    t.app.wait_until("补丁", Duration::from_secs(5), |_| patch.exists()).unwrap();
+    t.app.wait_until("补丁", Duration::from_secs(5), |_| written(&patch)).unwrap();
     let text = fs::read_to_string(&patch).unwrap();
     assert!(text.contains("< 1\n---\n> 2\n") && !text.contains("same"), "{text}");
 
@@ -250,7 +255,7 @@ fn makes_a_patch_and_a_report() {
     t.see("附上每个文件的比较报告");
     t.app.type_text("报告文件", &report.display().to_string()).unwrap();
     t.app.submit("报告文件").unwrap();
-    t.app.wait_until("报告", Duration::from_secs(5), |_| report.exists()).unwrap();
+    t.app.wait_until("报告", Duration::from_secs(5), |_| written(&report)).unwrap();
     let text = fs::read_to_string(&report).unwrap();
     assert!(text.lines().any(|l| l.starts_with("a.txt,")) && text.contains("same.txt"), "{text}");
 }

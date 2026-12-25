@@ -241,6 +241,14 @@ fn merge() -> Vec<Row> {
             Line,
             Run("下一处右侧独有", NextOnly(R)),
             Run("上一处右侧独有", PreviousOnly(R)),
+            Line,
+            More("从左侧复制到", vec![Run("中间", CopyBetween(L, M)), Run("右侧", CopyBetween(L, R))]),
+            More("从中间复制到", vec![Run("左侧", CopyBetween(M, L)), Run("右侧", CopyBetween(M, R))]),
+            More("从右侧复制到", vec![Run("左侧", CopyBetween(R, L)), Run("中间", CopyBetween(R, M))]),
+            Line,
+            More("从左侧复制选中的行到", vec![Run("中间", CopyLines(L, M)), Run("右侧", CopyLines(L, R))]),
+            More("从中间复制选中的行到", vec![Run("左侧", CopyLines(M, L)), Run("右侧", CopyLines(M, R))]),
+            More("从右侧复制选中的行到", vec![Run("左侧", CopyLines(R, L)), Run("中间", CopyLines(R, M))]),
         ]),
         Line,
         Run("复制到右侧(R)", CopyFrom(L)),
@@ -442,6 +450,22 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     let others = || store.sides().iter().copied().filter(move |s| *s != side);
     let mut rows: Vec<Row> = others().map(|s| Run(to(s), CopyBetween(side, s))).collect();
     rows.extend(others().map(|s| Run(from(s), CopyBetween(s, side))));
+    let lines = |from: Side, to: Side| {
+        let title = match (from, to) {
+            (_, to) if to == side => match from {
+                Side::Left => "从左侧复制选中的行",
+                Side::Middle => "从中间复制选中的行",
+                Side::Right => "从右侧复制选中的行",
+            },
+            (_, Side::Left) => "把选中的行复制到左侧",
+            (_, Side::Middle) => "把选中的行复制到中间",
+            (_, Side::Right) => "把选中的行复制到右侧",
+        };
+        Run(title, CopyLines(from, to))
+    };
+    rows.push(Line);
+    rows.extend(others().map(|s| lines(side, s)));
+    rows.extend(others().map(|s| lines(s, side)));
     rows.extend([
         Line,
         Run("选取下一段行内差异(D)", SelectLineDifference),

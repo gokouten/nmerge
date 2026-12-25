@@ -2,14 +2,15 @@
 
 use std::{
     path::PathBuf,
+    ops::Range,
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use nmerge_core::{
-    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Side, Skip, Stamp, TextFile, auto_merge, copy_hunks, lines_of,
-    Conflicts,
+    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Selected, Side, Skip, Stamp, TextFile, Unit, auto_merge, copy_hunks,
+    copy_part, lines_of, Conflicts,
 };
 use nsh_base::{
     Editor,
@@ -226,6 +227,8 @@ pub struct ViewOptions {
     pub eol_marks: bool,
     /// 只显示差异和前后这么多行；`None` 显示全部。
     pub context: Option<u32>,
+    /// 有选区时复制差异里的多少；`None` 是整处差异。
+    pub copy_unit: Option<Unit>,
     /// 上次选的行数，切换时用。
     pub last_context: u32,
     /// 反过来，藏起不同的行。
@@ -287,6 +290,7 @@ impl Default for ViewOptions {
             lock_panes: false,
             eol_marks: false,
             context: None,
+            copy_unit: Some(Unit::Character),
             last_context: 0,
             invert: false,
             filter_bar: false,
@@ -651,6 +655,15 @@ impl Store {
     /// 把选中的差异从 `from` 复制到 `to`；`advance` 时接着跳到下一处。
     pub fn copy(&self, (from, to): (Side, Side), advance: bool) {
         let compared = self.fresh();
+        if let Some(unit) = self.view.with_untracked(|v| v.copy_unit)
+            && let Some(selected) = self.selected(false)
+            && let Some(done) = self.copy_selected(&compared, selected, unit, from, to)
+        {
+            if done && advance {
+                self.next(|_| true);
+            }
+            return;
+        }
         let chosen = self.chosen(&compared);
         if chosen.is_empty() {
             self.say("先选中一处差异");
@@ -659,6 +672,40 @@ impl Store {
         if self.copy_chosen(&compared, &chosen, from, to) && advance {
             self.next(|_| true);
         }
+    }
+
+    /// 只复制选中的整行；没有选区时是光标所在的一行。
+    pub fn copy_lines(&self, (from, to): (Side, Side)) {
+        let compared = self.fresh();
+        let copied = self.selected(true).and_then(|s| self.copy_selected(&compared, s, Unit::Line, from, to));
+        if copied.is_none() {
+            self.say("选中的行里没有差异");
+        }
+    }
+
+    /// 活动窗格的选区；`caret` 时没有选中文字也算。
+    fn selected(&self, caret: bool) -> Option<Selected> {
+        let side = self.active.get_untracked();
+        let s = self.pane(side).api()?.selections().last().copied()?;
+        let (a, b) = ((s.anchor.line, s.anchor.column), (s.head.line, s.head.column));
+        (caret || a != b).then_some(Selected { side, start: a.min(b), end: a.max(b) })
+    }
+
+    /// 返回复制成没有；选区没有碰到差异时是 `None`。
+    fn copy_selected(&self, compared: &Compared, selected: Selected, unit: Unit, from: Side, to: Side) -> Option<bool> {
+        let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
+        let lines = texts.each_ref().map(|t| &t[..]);
+        let part = copy_part(&compared.comparison, &lines, &compared.source.options, selected, unit, from, to)?;
+        if self.hides(compared, &self.chosen(compared)) {
+            self.say("差异里有藏起来的行，先清掉过滤条件再复制");
+            return Some(false);
+        }
+        if !self.apply(to, part.edits) {
+            return Some(false);
+        }
+        self.copy_eols_of(compared, &part.lines.into_iter().map(|(source, target)| (from, source, target)).collect::<Vec<_>>(), to);
+        self.current.set(None);
+        Some(true)
     }
 
     pub fn copy_everything(&self, (from, to): (Side, Side)) {
@@ -716,19 +763,26 @@ impl Store {
     /// 刚复制到 `to` 的行连换行符一起带过去，否则只差换行符的差异复制后还在。
     /// `taken` 是复制了哪几处、各取自哪一栏。
     fn copy_eols(&self, compared: &Compared, taken: &[(usize, Side)], to: Side) {
+        let lines = |&(i, from): &(usize, Side)| {
+            let h = &compared.comparison.hunks[i];
+            (from, h.range(from), h.range(to))
+        };
+        self.copy_eols_of(compared, &taken.iter().map(lines).collect::<Vec<_>>(), to);
+    }
+
+    /// `taken` 的每一处是（来源那一栏、来源的行、目标里换掉的行）。
+    fn copy_eols_of(&self, compared: &Compared, taken: &[(Side, Range<u32>, Range<u32>)], to: Side) {
         let eols = compared.source.eols();
-        if compared.source.options.ignore_eol || taken.iter().all(|(_, from)| eols[from.index()] == eols[to.index()]) {
+        if compared.source.options.ignore_eol || taken.iter().all(|(from, ..)| eols[from.index()] == eols[to.index()]) {
             return;
         }
         let mut shift = 0;
         let copied: Vec<(u32, Vec<Eol>)> = taken
             .iter()
-            .map(|&(i, from)| {
-                let h = &compared.comparison.hunks[i];
-                let (source, target) = (h.range(from), h.range(to));
+            .map(|(from, source, target)| {
                 let start = (target.start as i64 + shift) as u32;
                 shift += source.len() as i64 - target.len() as i64;
-                (start, source.map(|l| eols[from.index()].of_line(l as usize)).collect())
+                (start, source.clone().map(|l| eols[from.index()].of_line(l as usize)).collect())
             })
             .collect();
         let pane = self.pane(to);

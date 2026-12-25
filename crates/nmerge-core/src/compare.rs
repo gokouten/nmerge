@@ -4,7 +4,7 @@ use std::{borrow::Cow, ops::Range};
 
 use imara_diff::{Algorithm, Diff, InternedInput};
 
-use crate::{align::align, comments::CommentStyle, file::Eols, inline::inline_diff, moved::{Move, find_moves}, table::{Columns, without}};
+use crate::{align::align, comments::CommentStyle, file::Eols, inline::{InlineLevel, inline_diff}, moved::{Move, find_moves}, table::{Columns, without}};
 
 /// 一栏。`Middle` 只在三路对比里有，放在最后，所以两路的数据里左、右总是第 0、1 个。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,6 +78,7 @@ pub struct Options {
     pub indent_heuristic: bool,
     /// 计算行内差异。
     pub inline: bool,
+    pub inline_level: InlineLevel,
     /// 把一处差异里相似的行对到一起，对不上的行单独成为一处差异。
     pub align_similar: bool,
     /// 找出换了位置的行。
@@ -124,6 +125,7 @@ impl Default for Options {
             algorithm: DiffAlgorithm::Myers,
             indent_heuristic: true,
             inline: true,
+            inline_level: InlineLevel::Character,
             align_similar: false,
             moved_blocks: false,
         }

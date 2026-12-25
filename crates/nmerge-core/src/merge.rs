@@ -15,12 +15,12 @@ pub struct Edit {
     pub text: String,
 }
 
-fn width(line: &str) -> u32 {
+pub(crate) fn width(line: &str) -> u32 {
     line.encode_utf16().count() as u32
 }
 
 /// 把 `target` 的若干整行换成 `lines`。
-fn replace_lines(target: &[&str], range: Range<u32>, lines: &[&str]) -> Edit {
+pub(crate) fn replace_lines(target: &[&str], range: Range<u32>, lines: &[&str]) -> Edit {
     let count = target.len() as u32;
     let end_of_text = (count - 1, width(target[count as usize - 1]));
     if range.end < count {

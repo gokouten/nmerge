@@ -1,6 +1,6 @@
 //! 选项。左边选页，右边改设置，按“确定”才生效。
 
-use nmerge_core::{Condition, DiffAlgorithm, Options, Whitespace};
+use nmerge_core::{Condition, DiffAlgorithm, InlineLevel, Marks, Options, Whitespace};
 use nsh_base::button;
 use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::*};
 
@@ -11,7 +11,7 @@ use crate::{
     filter_files,
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     image::ImageSettings,
-    settings::{ESC, RELOAD},
+    settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
     store::ViewOptions,
     table::TableSettings,
     ui::{
@@ -61,6 +61,8 @@ struct Draft {
     backup_dir: Signal<String>,
     editor: Signal<String>,
     tab: Signal<String>,
+    /// 隔开单词的标点。
+    marks: Signal<String>,
     quick: Signal<String>,
     binary: Signal<String>,
     also: Signal<String>,
@@ -145,6 +147,10 @@ pub fn options(shared: Shared) {
             binary_patterns: signal(shared.binary.with_untracked(|b| b.patterns.clone())),
             image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
             image_in_folders: signal(shared.image.with_untracked(|i| i.in_folders)),
+            marks: signal(match shared.options.with_untracked(|o| o.inline_level) {
+                InlineLevel::WordAndMarks(marks) => marks.to_string(),
+                _ => Marks::default().to_string(),
+            }),
             tab: signal(shared.view.with_untracked(|v| v.tab_size).to_string()),
         };
         let apply = move || {
@@ -168,6 +174,10 @@ pub fn options(shared: Shared) {
             files.backup_dir = draft.backup_dir.get_untracked().trim().to_owned();
             files.filter_dir = draft.filter_dir.get_untracked().trim().to_owned();
             files.editor = draft.editor.get_untracked().trim().to_owned();
+            let mut options = draft.options.get_untracked();
+            if let InlineLevel::WordAndMarks(marks) = &mut options.inline_level {
+                *marks = Marks::new(&draft.marks.get_untracked());
+            }
             let mut palette = draft.palette.get_untracked();
             if palette != shared.palette.get_untracked() {
                 palette.version = palette.version.wrapping_add(1);
@@ -182,7 +192,7 @@ pub fn options(shared: Shared) {
                 });
                 shared.palette.set(palette);
                 shared.folder.set(folder);
-                shared.options.set(draft.options.get_untracked());
+                shared.options.set(options);
                 shared.view.set(view);
             });
             close();
@@ -432,7 +442,7 @@ fn compare(d: Draft) -> Vec<AnyElement> {
         .into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
             // 行内差异在另一页，不动它。
-            o.update(|o| *o = Options { inline: o.inline, ..Options::default() });
+            o.update(|o| *o = Options { inline: o.inline, inline_level: o.inline_level, ..Options::default() });
             d.view.update(|v| v.hide_ignored = false);
         })
         .into_element(),
@@ -545,17 +555,45 @@ fn editor(d: Draft) -> Vec<AnyElement> {
 
 fn merge(d: Draft) -> Vec<AnyElement> {
     let (o, v) = (d.options, d.view);
+    let level = move || o.with(|o| o.inline_level);
+    let set = move |level| o.update(|o| o.inline_level = level);
+    let marks = || InlineLevel::WordAndMarks(Marks::default());
     vec![
         check((7.0, 6.0, 309.0, 10.0), "编辑时自动重新比较", move || v.with(|v| v.auto_rescan), move |on| v.update(|v| v.auto_rescan = on))
             .into_element(),
-        group((7.0, 24.0, 311.0, 30.0), "行内差异").into_element(),
-        check((14.0, 38.0, 296.0, 10.0), "显示行内差异", move || o.with(|o| o.inline), move |on| o.update(|o| o.inline = on))
+        label((6.0, 18.0, 310.0, 10.0), "有选区时，复制差异里的多少：").into_element(),
+        list((6.0, 30.0, 310.0, 14.0), "复制多少", titles(&COPY_UNITS), move || v.with(|v| name_in(&COPY_UNITS, v.copy_unit).to_owned()), move |name| {
+            v.update(|v| v.copy_unit = settings::pick(&COPY_UNITS, name, v.copy_unit));
+        })
+        .into_element(),
+        group((7.0, 46.0, 311.0, 96.0), "行内差异").into_element(),
+        check((14.0, 58.0, 296.0, 10.0), "显示行内差异", move || o.with(|o| o.inline), move |on| o.update(|o| o.inline = on))
             .into_element(),
+        choice((24.0, 68.0, 286.0, 10.0), "细到字符", move || level() == InlineLevel::Character, move || set(InlineLevel::Character))
+            .into_element(),
+        choice((24.0, 82.0, 286.0, 10.0), "按单词：", move || level() != InlineLevel::Character, move || {
+            if untracked(level) == InlineLevel::Character {
+                set(marks());
+            }
+        })
+        .into_element(),
+        list(
+            (36.0, 94.0, 274.0, 14.0),
+            "单词怎么分",
+            vec![("space".to_owned(), "用空白隔开".to_owned()), ("marks".to_owned(), "用空白或标点隔开".to_owned())],
+            move || if level() == InlineLevel::Word { "space" } else { "marks" }.to_owned(),
+            move |name| set(if name == "space" { InlineLevel::Word } else { marks() }),
+        )
+        .into_element(),
+        label((24.0, 112.0, 286.0, 10.0), "哪些标点隔开单词：").into_element(),
+        field((24.0, 124.0, 286.0, 14.0), "隔开单词的标点", d.marks, false, || {}).into_element(),
         check((7.0, 144.0, 309.0, 10.0), "合并时另外拼出合并结果", move || v.with(|v| v.merge_apart), move |on| v.update(|v| v.merge_apart = on))
             .into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
-            v.update(|v| (v.auto_rescan, v.merge_apart) = (true, true));
-            o.update(|o| o.inline = true);
+            let old = ViewOptions::default();
+            v.update(|v| (v.auto_rescan, v.merge_apart, v.copy_unit) = (old.auto_rescan, old.merge_apart, old.copy_unit));
+            o.update(|o| (o.inline, o.inline_level) = (true, InlineLevel::Character));
+            d.marks.set(Marks::default().to_string());
         })
         .into_element(),
     ]

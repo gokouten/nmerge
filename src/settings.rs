@@ -1,6 +1,6 @@
 //! 设置和最近的文件，存在 NSH 的本机存储里，每行一个“名字=值”。
 
-use nmerge_core::{Marker, Whitespace};
+use nmerge_core::{InlineLevel, Marker, Marks, Unit, Whitespace};
 use nsh_core::{prelude::*, storage::Storage};
 
 use crate::{
@@ -25,6 +25,14 @@ pub const ESC: [(Esc, &str, &str); 4] = [
 
 pub const RELOAD: [(Reload, &str, &str); 2] =
     [(Reload::Ask, "ask", "先询问"), (Reload::OnReturn, "return", "回到窗口时自动加载")];
+
+/// 有选区时复制多少，次序与 WinMerge 相同。
+pub const COPY_UNITS: [(Option<Unit>, &str, &str); 4] = [
+    (None, "hunk", "整处差异"),
+    (Some(Unit::Inline), "inline", "碰到的行内差异"),
+    (Some(Unit::Line), "line", "碰到的整行"),
+    (Some(Unit::Character), "character", "正好选中的字"),
+];
 
 /// 启动时读回设置，之后一有变化就保存。
 pub fn keep(shared: Shared) {
@@ -58,6 +66,11 @@ fn describe(shared: Shared) -> String {
         Whitespace::IgnoreChanges => "changes",
         Whitespace::IgnoreAll => "all",
     };
+    let inline = match o.inline_level {
+        InlineLevel::Character => "character".to_owned(),
+        InlineLevel::Word => "word".to_owned(),
+        InlineLevel::WordAndMarks(marks) => format!("word {marks}"),
+    };
     let (files, output, markers) = (shared.files.get(), shared.output.get(), shared.markers.get());
     let context = v.context.map_or_else(|| "all".to_owned(), |n| n.to_string());
     let mut entries = vec![
@@ -72,6 +85,8 @@ fn describe(shared: Shared) -> String {
         ("algorithm", dialogs::algorithm_name(o.algorithm).to_owned()),
         ("indent_heuristic", o.indent_heuristic.to_string()),
         ("inline", o.inline.to_string()),
+        ("inline_level", inline),
+        ("copy_unit", name_in(&COPY_UNITS, v.copy_unit).to_owned()),
         ("toolbar", v.toolbar.name().to_owned()),
         ("status_bar", v.status_bar.to_string()),
         ("tab_bar", v.tab_bar.to_string()),
@@ -140,12 +155,12 @@ fn describe(shared: Shared) -> String {
 }
 
 /// 一张“值、保存用的名字、界面上的名字”的表里，`value` 的保存名。
-fn name_in<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], value: T) -> &'static str {
+pub fn name_in<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], value: T) -> &'static str {
     table.iter().find(|t| t.0 == value).map_or("", |t| t.1)
 }
 
 /// [`name_in`] 反过来；认不出时保留 `now`。
-fn pick<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], name: &str, now: T) -> T {
+pub fn pick<T: Copy + PartialEq>(table: &[(T, &'static str, &'static str)], name: &str, now: T) -> T {
     table.iter().find(|t| t.1 == name).map_or(now, |t| t.0)
 }
 
@@ -184,6 +199,13 @@ fn restore(shared: Shared, name: &str, value: &str) {
         "algorithm" => o.algorithm = dialogs::algorithm(value),
         "indent_heuristic" => o.indent_heuristic = on,
         "inline" => o.inline = on,
+        "inline_level" => {
+            o.inline_level = match value.split_once(' ') {
+                Some((_, marks)) => InlineLevel::WordAndMarks(Marks::new(marks)),
+                None if value == "word" => InlineLevel::Word,
+                None => InlineLevel::Character,
+            }
+        }
         "ignore_line_breaks" => o.ignore_line_breaks = on,
         "align_similar" => o.align_similar = on,
         "moved_blocks" => o.moved_blocks = on,
@@ -217,6 +239,7 @@ fn restore(shared: Shared, name: &str, value: &str) {
         "wrap" => v.wrap = on,
         "scroll_to_first" => v.scroll_to_first = on,
         "scroll_to_first_inline" => v.scroll_to_first_inline = on,
+        "copy_unit" => v.copy_unit = pick(&COPY_UNITS, value, v.copy_unit),
         "esc" => v.esc = pick(&ESC, value, v.esc),
         "reload" => v.reload = pick(&RELOAD, value, v.reload),
         _ => {}

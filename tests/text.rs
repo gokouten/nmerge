@@ -174,3 +174,38 @@ fn a_sync_point_lines_up_the_caret_lines() {
     t.see("已去掉同步点");
     t.see("有 1 处差异");
 }
+
+#[test]
+fn copies_only_what_is_selected() {
+    let mut t = open("part", "a\none 1\ntwo 2\nz\n", "a\nuno 5\ndos 6\nz\n");
+    t.see("有 1 处差异");
+    // 选中第一段行内差异，只复制它。
+    t.keys(&["alt+down", "f4", "alt+right"]);
+    t.see("有 1 处差异");
+    t.save("right.txt");
+    assert_eq!(fs::read_to_string(&t.right).unwrap(), "a\none 5\ndos 6\nz\n");
+    t.keys(&["mod+z"]);
+    // 改成按整行复制。
+    t.keys(&["mod+,"]);
+    t.app.press("比较/合并").unwrap();
+    t.app.press("复制多少").unwrap();
+    t.app.press("碰到的整行").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.keys(&["alt+down", "f4", "alt+right"]);
+    t.save("right.txt");
+    assert_eq!(fs::read_to_string(&t.right).unwrap(), "a\none 1\ndos 6\nz\n");
+}
+
+#[test]
+fn inline_differences_by_word() {
+    let mut t = open("words", "get_name\n", "get_same\n");
+    t.see("有 1 处差异");
+    t.keys(&["f4"]);
+    t.see("行：1  列：6/9");
+    t.keys(&["mod+,"]);
+    t.app.press("比较/合并").unwrap();
+    t.app.press("按单词：").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.keys(&["f4"]);
+    t.see("行：1  列：9/9");
+}

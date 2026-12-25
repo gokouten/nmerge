@@ -96,6 +96,8 @@ pub enum Command {
     CopyFrom(Side),
     /// 从活动窗格左边或右边的一栏复制过来。
     CopyIntoActive(Side),
+    /// 只复制选中的整行，从哪一栏到哪一栏。
+    CopyLines(Side, Side),
     /// 从一栏复制到另一栏。
     CopyBetween(Side, Side),
     CopyAndAdvance(Side),
@@ -487,7 +489,9 @@ impl Command {
             Next | Previous | First | Current | Last | SelectLineDifference | SelectPreviousLineDifference
             | NextOnly(_) | PreviousOnly(_) | NextBetween(..) | PreviousBetween(..) => store.significant() > 0,
             CopyFrom(s) | CopyAndAdvance(s) | CopyAll(s) => store.can_copy_to(store.route(s.other()).1),
-            CopyBetween(_, to) => store.can_copy_to(to),
+            CopyBetween(from, to) | CopyLines(from, to) => {
+                (store.three || from != Side::Middle && to != Side::Middle) && store.can_copy_to(to)
+            }
             ToFile(_) => store.origin.with(|o| o.is_some()),
             CopyIntoActive(s) => {
                 let active = store.active.get();
@@ -621,6 +625,7 @@ impl Command {
             CopyAndAdvance(s) => store.copy(untracked(|| store.route(s.other())), true),
             CopyAll(s) => store.copy_everything(untracked(|| store.route(s.other()))),
             CopyBetween(from, to) => store.copy((from, to), false),
+            CopyLines(from, to) => store.copy_lines((from, to)),
             CopyIntoActive(s) => {
                 let active = store.active.get_untracked();
                 if let Some(from) = store.beside(active, s == Side::Right) {
