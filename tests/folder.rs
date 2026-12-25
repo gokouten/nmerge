@@ -341,3 +341,22 @@ fn a_renamed_file_is_found_and_compared() {
     t.saying("（右侧改成了 new.txt）");
     t.saying("（左侧改成了 old.txt）");
 }
+
+#[test]
+fn files_can_be_given_an_encoding() {
+    let mut t = open("encoding", &[("a.txt", "")], &[("a.txt", "")]);
+    // 简体中文的“你”，也可以当成别的文字。
+    fs::write(t.left.join("a.txt"), b"\xc4\xe3 1\n").unwrap();
+    fs::write(t.right.join("a.txt"), b"\xc4\xe3 2\n").unwrap();
+    t.keys(&["f5"]);
+    t.see("文本内容不一致");
+    t.keys(&["alt+down"]);
+    t.menu(&["文件(F)", "文件编码(F)..."]);
+    t.see("选中了 1 个文件");
+    t.app.press("打开文件的代码页").unwrap();
+    t.app.press("西里尔文 (Windows-1251)").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.keys(&["enter"]);
+    t.see("Дг 1");
+    t.see("Дг 2");
+}

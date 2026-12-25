@@ -67,7 +67,7 @@ fn file() -> Vec<Row> {
             Run("右侧只读(G)", ReadOnly(R)),
         ]),
         Line,
-        Todo("文件编码(F)..."),
+        own("文件编码(F)...", F::Encoding),
         Line,
         More("最近比较过的(I)", vec![Recent]),
         Line,
@@ -266,7 +266,7 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         Todo("左侧的系统右键菜单"),
         Todo("右侧的系统右键菜单"),
         Line,
-        Todo("文件编码(E)..."),
+        own("文件编码(E)...", F::Encoding),
     ]));
     menu
 }

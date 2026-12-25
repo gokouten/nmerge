@@ -46,6 +46,8 @@ pub struct FolderOptions {
     pub images: Option<(Filter, f32)>,
     pub content: Options,
     pub rules: Arc<Rules>,
+    /// 指定了编码的文件，其余的自动识别。
+    pub encodings: BTreeMap<PathBuf, String>,
     /// 找出改了名或移了位置的文件。
     pub renames: Renames,
     /// 除了按方法比出来相同，还要符合这个条件才算相同，例如 `leftDate = rightDate`。
@@ -71,6 +73,7 @@ impl Default for FolderOptions {
             images: None,
             content: Options::default(),
             rules: Arc::default(),
+            encodings: BTreeMap::new(),
             renames: Renames::default(),
             also: None,
             stop_at_first: false,
@@ -560,7 +563,8 @@ fn compare_contents(
     let bytes = files.iter().map(|f| fs::read(&f.1)).collect::<io::Result<Vec<_>>>()?;
     let same_bytes = |a, b| Ok(bytes[at(a)] == bytes[at(b)]);
     // 读字节已经成功，解码只会因为是二进制而失败。
-    let Ok(texts) = bytes.iter().map(|b| TextFile::decode(b)).collect::<Result<Vec<_>, _>>() else {
+    let named: Vec<Option<&str>> = files.iter().map(|f| options.encodings.get(&f.1).map(String::as_str)).collect();
+    let Ok(texts) = bytes.iter().zip(&named).map(|(b, name)| TextFile::decode_as(b, *name)).collect::<Result<Vec<_>, _>>() else {
         details.binary = true;
         return Verdict::of(&sides, same_bytes);
     };
@@ -569,7 +573,7 @@ fn compare_contents(
         details.encodings[side.index()] = Some(file.encoding_name());
         details.eols[side.index()] = file.text.contains('\n').then_some(eol);
     }
-    if bytes.windows(2).all(|b| b[0] == b[1]) {
+    if bytes.windows(2).all(|b| b[0] == b[1]) && named.windows(2).all(|n| n[0] == n[1]) {
         if count {
             (details.differences, details.ignored) = (Some(0), Some(0));
         }

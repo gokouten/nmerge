@@ -20,7 +20,7 @@ use nsh_base::{
 use nsh_core::prelude::*;
 
 use crate::{
-    app::{App, Origin},
+    app::{App, ChosenEncoding, Origin},
     history::{EolStep, History},
     merge_result::Session,
     search::Find,
@@ -893,9 +893,18 @@ impl Store {
     pub fn load(&self, files: Vec<(Side, PathBuf)>) {
         let this = *self;
         this.say("正在打开文件");
+        let files: Vec<_> = self.app.encodings.with(|all| files.into_iter().map(|(side, path)| (side, all.get(&path).cloned(), path)).collect());
         this.start(async move {
             let reads = blocking(move || {
-                let read = |(side, path): (Side, PathBuf)| (side, TextFile::load(&path), path);
+                let read = |(side, chosen, path): (Side, Option<ChosenEncoding>, PathBuf)| {
+                    let mut read = TextFile::load_as(&path, chosen.as_ref().map(|c| c.load.as_str()));
+                    if let (Some(c), Ok((file, _))) = (chosen, &mut read)
+                        && (file.encoding() != c.save || file.has_bom() != c.bom)
+                    {
+                        file.set_encoding(&c.save, c.bom);
+                    }
+                    (side, read, path)
+                };
                 files.into_iter().map(read).collect::<Vec<_>>()
             });
             let read = match reads.await {

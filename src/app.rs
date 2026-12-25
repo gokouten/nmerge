@@ -2,6 +2,7 @@
 
 use std::{
     cell::Cell,
+    collections::BTreeMap,
     io::Read,
     path::{Path, PathBuf},
     rc::Rc,
@@ -106,6 +107,14 @@ pub struct Shared {
     pub output: Signal<OutputSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
+}
+
+/// 用哪种编码打开，又用哪种保存。
+#[derive(Clone)]
+pub struct ChosenEncoding {
+    pub load: String,
+    pub save: String,
+    pub bom: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -232,6 +241,8 @@ pub struct App {
     pub asking: Signal<u32>,
     /// 输出窗格里的文字。
     pub log: Signal<SharedString>,
+    /// 在文件夹对比里给文件指定的编码，打开时照着读。
+    pub encodings: Stored<BTreeMap<PathBuf, ChosenEncoding>>,
     owner: Owner,
     ids: Stored<u32>,
 }
@@ -254,7 +265,7 @@ impl App {
             recent: signal(Vec::new()),
         };
         settings::keep(shared);
-        App { shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
+        App { encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。

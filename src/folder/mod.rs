@@ -763,6 +763,20 @@ impl Folder {
         chosen.map(|i| SIDES.map(|s| result.items[i].exists(s).then(|| result.path(i, s)))).collect()
     }
 
+    /// 选中的文件，连同选中的文件夹里的，每侧各有哪些。
+    pub fn selected_texts(&self) -> [Vec<PathBuf>; 3] {
+        let result = self.result.get_untracked();
+        let chosen: BTreeSet<usize> = self.selected.with_untracked(|s| s.iter().flat_map(|&i| result.subtree(i)).collect());
+        [Side::Left, Side::Right, Side::Middle].map(|s| {
+            let files = chosen.iter().filter(|&&i| !result.items[i].is_folder && result.items[i].exists(s));
+            files.map(|&i| result.path(i, s)).collect()
+        })
+    }
+
+    pub fn update_selected(&self) {
+        self.update(self.selected_keys());
+    }
+
     /// 选中的条目，按列表里的先后；收起来的排在最后。
     fn chosen_in_order(&self) -> Vec<usize> {
         let mut chosen: Vec<usize> = self.selected.with_untracked(|s| s.iter().copied().collect());
@@ -820,6 +834,7 @@ impl Folder {
 /// 比较用的全部选项。
 fn options(app: App) -> nmerge_core::FolderOptions {
     let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get(), &filter_files::used_by(app.shared, &s.filter)));
+    options.encodings = app.encodings.with(|all| all.iter().map(|(path, e)| (path.clone(), e.load.clone())).collect());
     options.rules = app.shared.rules.with(|r| r.ready());
     options.images = app.shared.image.with(|i| i.in_folders.then(|| (Filter::new(&i.patterns), i.threshold as f32)));
     options

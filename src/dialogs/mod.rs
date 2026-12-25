@@ -17,7 +17,7 @@ mod rules;
 mod table;
 
 pub use about::about;
-pub use encoding::encoding;
+pub use encoding::{encoding, folder_encoding};
 pub use filters::{FILES, LINES, filters};
 pub use find::{find, replace};
 pub use folder::{Transfer, columns, confirm_transfer, statistics};

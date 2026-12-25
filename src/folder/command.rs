@@ -30,6 +30,8 @@ pub enum FolderCommand {
     /// 过滤器栏。
     FilterBar,
     RefreshSelected,
+    /// 指定选中的文件用哪种编码。
+    Encoding,
     Show(Show),
     Expand(Expand),
     Collapse,
@@ -99,7 +101,7 @@ impl Folder {
                 F::Crosswise(side) => any() && !self.crosswise(side).is_empty(),
                 F::Pack(Pack::Side(side)) => idle() && exists(side),
                 F::Pack(_) => idle() && any(),
-                F::RefreshSelected => any() && idle(),
+                F::RefreshSelected | F::Encoding => any() && idle(),
                 F::Copy(side, Target::Side(to)) | F::Move(side, Target::Side(to)) => {
                     let locked = matches!(own, F::Move(..)) && self.read_only[side.index()].get();
                     idle() && !locked && self.counts.get().copies(side, to) > 0
@@ -165,6 +167,7 @@ impl Folder {
                     self.typing.set(false);
                     let _ = self.narrow(String::new());
                 }
+                F::Encoding => dialogs::folder_encoding(*self),
                 F::RefreshSelected => self.update(self.selected_keys()),
                 F::Show(what) => settings(&|s| {
                     let on = s.show(what);
