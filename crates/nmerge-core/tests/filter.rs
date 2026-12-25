@@ -2,7 +2,7 @@
 
 use std::{fs, path::{Path, PathBuf}};
 
-use nmerge_core::{Filter, FolderComparison, FolderOptions, Method, Progress, RenameKey, Renames, Side, Status, pack, unpack};
+use nmerge_core::{Condition, Filter, FilterFile, FolderComparison, FolderOptions, Method, Progress, RenameKey, Renames, Side, Status, pack, unpack};
 
 fn dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nmerge-filter-{}-{name}", std::process::id()));
@@ -24,7 +24,7 @@ fn run(root: &Path, options: &FolderOptions) -> FolderComparison {
 }
 
 fn passing(found: &FolderComparison, filter: &str) -> Vec<String> {
-    let filter = Filter::parse(filter).unwrap();
+    let filter = Filter::parse(filter, &[]).unwrap();
     let takes = |i: &usize| filter.takes(found.items[*i].name(), found.items[*i].is_folder, &found.facts(*i));
     (0..found.items.len()).filter(takes).map(|i| found.items[i].name().to_owned()).collect()
 }
@@ -52,10 +52,10 @@ fn conditions_choose_files() {
 #[test]
 fn wrong_conditions_say_why() {
     for (text, why) in [("fe:Size >", "没有写完"), ("fe:Sise > 1", "Sise"), ("fe:Size > 1XB", "XB"), ("fe:contains(Name)", "2 个参数"), ("fe:Name = \"a", "引号")] {
-        let said = Filter::parse(text).unwrap_err();
+        let said = Filter::parse(text, &[]).unwrap_err();
         assert!(said.contains(why), "{text}: {said}");
     }
-    assert!(Filter::parse(&format!("fe:{}1", "(".repeat(100_000))).is_err());
+    assert!(Filter::parse(&format!("fe:{}1", "(".repeat(100_000)), &[]).is_err());
 }
 
 #[test]
@@ -140,4 +140,39 @@ fn an_archive_cannot_write_outside() {
     unpack(&archive, &root.join("in/deep")).unwrap();
     assert!(!root.join("出来了.txt").exists());
     assert!(root.join("in/deep/好.txt").exists());
+}
+
+#[test]
+fn filter_files_can_be_used_by_name() {
+    let rust = "## 说明\nname: Rust 源码\ndesc: 只看源码\ndef: exclude\nf: \\.rs$ ## 源码\nf!: ^build\nfe: Size < 3B\n";
+    let tidy = "name: Tidy\ndef: include\nf: \\.bak$\nd: \\\\target$\n";
+    let files = [FilterFile::new("a", rust.to_owned()), FilterFile::new("b", tidy.to_owned()), FilterFile::new("c", String::new())];
+    assert_eq!((files[0].name.as_str(), files[0].about(), files[2].name.as_str()), ("Rust 源码", "只看源码", "c"));
+
+    let root = dir("flt");
+    put(&root.join("l"), &[("a.rs", "long"), ("build.rs", "long"), ("b.txt", "long"), ("c.txt", "x"), ("d.bak", "x"), ("target/e.rs", "x")]);
+    fs::create_dir_all(root.join("r")).unwrap();
+    let names = |text: &str| {
+        let found = run(&root, &FolderOptions { filter: Filter::parse(text, &files).unwrap(), ..FolderOptions::default() });
+        found.items.iter().filter(|i| i.status != Status::Skipped).map(|i| i.paths[0].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(names("[F:rust 源码]"), ["target", "target/e.rs", "a.rs", "c.txt", "d.bak"]);
+    assert_eq!(names("[F:Tidy]"), ["a.rs", "b.txt", "build.rs", "c.txt"]);
+    assert_eq!(names("[F:Tidy]|*.txt"), ["b.txt", "c.txt"]);
+    assert!(Filter::parse("[F:nothing]", &files).unwrap_err().contains("nothing"));
+    let broken = [FilterFile::new("broken", "f: (".to_owned())];
+    assert!(Filter::parse("[F:broken]", &broken).is_err());
+}
+
+#[test]
+fn same_contents_can_still_differ_by_an_added_condition() {
+    let root = dir("also");
+    put(&root.join("l"), &[("a.txt", "one\n"), ("b.txt", "same\n")]);
+    put(&root.join("r"), &[("a.txt", "one\r\n"), ("b.txt", "same\n")]);
+    let mut options = FolderOptions::default();
+    options.content.ignore_eol = true;
+    let status = |options: &FolderOptions| run(&root, options).items.iter().map(|i| i.status.clone()).collect::<Vec<_>>();
+    assert_eq!(status(&options), [Status::Identical, Status::Identical]);
+    options.also = Some(Condition::of_files("leftSize = rightSize").unwrap());
+    assert_eq!(status(&options), [Status::Different, Status::Identical]);
 }

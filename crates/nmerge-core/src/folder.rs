@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile, renames::Renames};
+use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile, renames::Renames};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,6 +47,14 @@ pub struct FolderOptions {
     pub content: Options,
     /// 找出改了名或移了位置的文件。
     pub renames: Renames,
+    /// 除了按方法比出来相同，还要符合这个条件才算相同，例如 `leftDate = rightDate`。
+    pub also: Option<Condition>,
+    /// 知道不同就行，不数有几处差异。
+    pub stop_at_first: bool,
+    /// 不看符号链接（Windows 上还有目录联接）。
+    pub skip_links: bool,
+    /// 同时用几个处理器核心，零是全部。
+    pub threads: usize,
 }
 
 impl Default for FolderOptions {
@@ -62,6 +70,10 @@ impl Default for FolderOptions {
             images: None,
             content: Options::default(),
             renames: Renames::default(),
+            also: None,
+            stop_at_first: false,
+            skip_links: false,
+            threads: 0,
         }
     }
 }
@@ -338,7 +350,8 @@ impl FolderComparison {
         progress.done.store(0, Relaxed);
         let next = AtomicUsize::new(0);
         let results: Mutex<Vec<(usize, Status, Details)>> = Mutex::new(Vec::with_capacity(files.len()));
-        let threads = thread::available_parallelism().map_or(1, usize::from).min(files.len());
+        let all = thread::available_parallelism().map_or(1, usize::from);
+        let threads = if options.threads == 0 { all } else { options.threads.min(all) }.min(files.len());
         let work = || {
             while let Some(&i) = files.get(next.fetch_add(1, Relaxed)) {
                 let done = if progress.stopped() {
@@ -402,13 +415,17 @@ impl FolderComparison {
             Method::BinaryContents => Verdict::of(&present, |a, b| Ok(same_size(a, b) && same_bytes(&path(a), &path(b))?)),
             Method::FullContents | Method::QuickContents => {
                 let files: Vec<(Side, PathBuf)> = present.iter().map(|s| (*s, path(*s))).collect();
-                compare_contents(&files, options, method == Method::FullContents, &mut details)
+                compare_contents(&files, options, method == Method::FullContents && !options.stop_at_first, &mut details)
             }
         };
         let verdict = match done {
             Ok(verdict) => verdict,
             Err(e) => return (Status::Failed(e.to_string()), details),
         };
+        let differs = || options.also.as_ref().is_some_and(|c| !c.holds(&self.facts(item)));
+        if verdict == Verdict::Same && present.len() == self.sides().len() && differs() {
+            return (Status::Different, details);
+        }
         if let Verdict::Odd(side) = verdict {
             details.odd = Some(side);
         }
@@ -613,6 +630,9 @@ impl Walk<'_> {
                 let entry = entry?;
                 // 不是合法 Unicode 的名字没法显示，也没法照原样找回来，跳过。
                 let Ok(name) = entry.file_name().into_string() else { continue };
+                if self.options.skip_links && fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_symlink()) {
+                    continue;
+                }
                 let is_folder = fs::metadata(entry.path()).is_ok_and(|m| m.is_dir());
                 let key = if self.folded { name.to_lowercase() } else { name.clone() };
                 names.entry((!is_folder, key)).or_default()[side] = Some((name, is_folder));

@@ -6,7 +6,7 @@ use nmerge_core::Filter;
 use nsh_core::{element::desktop::MenuItem, prelude::*};
 
 use super::Folder;
-use crate::{app::Shot, filter_bar::{self, ask_text, range}};
+use crate::{app::Shot, filter_bar::{self, ask_text, range}, filter_files};
 
 pub fn bar(folder: Folder) -> impl IntoElement {
     let shared = folder.app.shared;
@@ -155,7 +155,7 @@ fn last_group(text: &str) -> usize {
 impl Folder {
     /// 换过滤器栏里的条件；写错了说明原因，列表不变。
     pub fn narrow(&self, text: String) -> Result<(), String> {
-        Filter::parse(&text)?;
+        Filter::parse(&text, &filter_files::used_by(self.app.shared, &text))?;
         self.wanted.set(text);
         Ok(())
     }
@@ -172,9 +172,10 @@ impl Folder {
                 return;
             }
             let found = nmerge_core::FolderComparison::clone(&result.0);
+            let files = filter_files::used_by(this.app.shared, &text);
             this.start(async move {
                 let unwanted = blocking(move || {
-                    let filter = Filter::new(&text);
+                    let filter = Filter::with(&text, &files);
                     let one = |i: usize| {
                         let (item, facts) = (&found.items[i], found.facts(i));
                         let out = filter.excludes(item.name(), item.is_folder, &facts);

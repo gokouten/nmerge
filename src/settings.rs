@@ -114,6 +114,7 @@ fn describe(shared: Shared) -> String {
         ("backup_time", files.backup_time.to_string()),
         ("keep_times", files.keep_times.to_string()),
         ("editor", files.editor),
+        ("filter_dir", files.filter_dir),
         ("patch_format", name_in(&FORMATS, output.format).to_owned()),
         ("patch_context", output.context.to_string()),
         ("patch_command_line", output.command_line.to_string()),
@@ -229,6 +230,7 @@ fn restore(shared: Shared, name: &str, value: &str) {
         "backup_time" => f.backup_time = on,
         "keep_times" => f.keep_times = on,
         "editor" => f.editor = value.to_owned(),
+        "filter_dir" => f.filter_dir = value.to_owned(),
         _ => {}
     });
     shared.output.update(|f| match name {

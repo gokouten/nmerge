@@ -1,6 +1,6 @@
 //! 选项。左边选页，右边改设置，按“确定”才生效。
 
-use nmerge_core::{DiffAlgorithm, Options, Whitespace};
+use nmerge_core::{Condition, DiffAlgorithm, Options, Whitespace};
 use nsh_base::button;
 use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::*};
 
@@ -8,6 +8,7 @@ use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
     app::{FileSettings, Shared},
     binary::BinarySettings,
+    filter_files,
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     image::ImageSettings,
     settings::{ESC, RELOAD},
@@ -62,6 +63,9 @@ struct Draft {
     tab: Signal<String>,
     quick: Signal<String>,
     binary: Signal<String>,
+    also: Signal<String>,
+    threads: Signal<String>,
+    filter_dir: Signal<String>,
     rename_keys: Signal<String>,
     table: TableDraft,
     binary_patterns: Signal<String>,
@@ -133,6 +137,9 @@ pub fn options(shared: Shared) {
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
             binary: signal(shared.folder.with_untracked(|f| f.binary_limit).to_string()),
+            also: signal(shared.folder.with_untracked(|f| f.also.clone())),
+            threads: signal(shared.folder.with_untracked(|f| f.threads).to_string()),
+            filter_dir: signal(shared.files.with_untracked(|f| f.filter_dir.clone())),
             rename_keys: signal(shared.folder.with_untracked(|f| f.rename_keys.clone())),
             table: TableDraft::new(shared.table.get_untracked()),
             binary_patterns: signal(shared.binary.with_untracked(|b| b.patterns.clone())),
@@ -146,6 +153,12 @@ pub fn options(shared: Shared) {
                 view.tab_size = size.clamp(1, 64);
             }
             let mut folder = draft.folder.get_untracked();
+            // 写错的条件不收，免得以后每次比较都悄悄不管用。
+            let also = draft.also.get_untracked().trim().to_owned();
+            if also.is_empty() || Condition::of_files(&also).is_ok() {
+                folder.also = also;
+            }
+            folder.threads = draft.threads.get_untracked().trim().parse().unwrap_or(folder.threads);
             folder.rename_keys = draft.rename_keys.get_untracked().trim().to_owned();
             // 填错的数字不改原来的。
             for (text, limit) in [(draft.quick, &mut folder.quick_limit), (draft.binary, &mut folder.binary_limit)] {
@@ -153,6 +166,7 @@ pub fn options(shared: Shared) {
             }
             let mut files = draft.files.get_untracked();
             files.backup_dir = draft.backup_dir.get_untracked().trim().to_owned();
+            files.filter_dir = draft.filter_dir.get_untracked().trim().to_owned();
             files.editor = draft.editor.get_untracked().trim().to_owned();
             let mut palette = draft.palette.get_untracked();
             if palette != shared.palette.get_untracked() {
@@ -327,8 +341,15 @@ fn system(d: Draft) -> Vec<AnyElement> {
         field((7.0, 30.0, 257.0, 14.0), "外部编辑器", d.editor, false, || {}).into_element(),
         push((269.0, 30.0, 50.0, 14.0), "浏览...", false, pick(d.editor, false)).into_element(),
         label((7.0, 46.0, 309.0, 10.0), "不填时用系统默认程序；命令里可以写 $file 和 $linenum").into_element(),
+        label((7.0, 62.0, 309.0, 10.0), "过滤器文件放在哪个文件夹：").into_element(),
+        field((7.0, 74.0, 257.0, 14.0), "过滤器文件夹", d.filter_dir, false, || {}).into_element(),
+        push((269.0, 74.0, 50.0, 14.0), "浏览...", false, pick(d.filter_dir, true)).into_element(),
+        label((7.0, 90.0, 309.0, 10.0), format!("不填时是 {}", filter_files::default_folder().display())).into_element(),
+        check((7.0, 110.0, 309.0, 10.0), "复制文件前先确认", move || f.with(|f| f.confirm_copy), move |on| f.update(|f| f.confirm_copy = on)).into_element(),
+        check((7.0, 122.0, 309.0, 10.0), "移动文件前先确认", move || f.with(|f| f.confirm_move), move |on| f.update(|f| f.confirm_move = on)).into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
-            f.update(|f| f.recycle = true);
+            f.update(|f| (f.recycle, f.confirm_copy, f.confirm_move) = (true, true, true));
+            d.filter_dir.set(String::new());
             d.editor.set(FileSettings::default().editor);
         })
         .into_element(),
@@ -427,6 +448,10 @@ fn folder(d: Draft) -> Vec<AnyElement> {
     let methods = pairs(METHODS.iter().map(|m| (m.1, m.2)).collect());
     let expands = pairs(EXPANDS.iter().map(|e| (e.1, e.2)).collect());
     let method = move || f.with(|f| METHODS.iter().find(|m| m.0 == f.method).map_or("", |m| m.1).to_owned());
+    let also_title = move || SharedString::from(match d.also.with(|a| if a.trim().is_empty() { Ok(()) } else { Condition::of_files(a).map(drop) }) {
+        Ok(()) => "还要符合这个条件才算相同：".to_owned(),
+        Err(e) => format!("附加的条件有错，不会采用：{e}"),
+    });
     let expand = move || f.with(|f| EXPANDS.iter().find(|e| e.0 == f.expand).map_or("", |e| e.1).to_owned());
     vec![
         label((7.0, 6.0, 309.0, 10.0), "比较方法：").into_element(),
@@ -440,8 +465,27 @@ fn folder(d: Draft) -> Vec<AnyElement> {
         field((285.0, 122.0, 30.0, 14.0), "快速比较的最小值", d.quick, false, || {}).into_element(),
         label((6.0, 138.0, 279.0, 10.0), "超过多少 MB 改按二进制比较：").into_element(),
         field((285.0, 138.0, 30.0, 14.0), "二进制比较的最小值", d.binary, false, || {}).into_element(),
-        flag(172.0, "复制文件前先确认", |f| f.confirm_copy, |f, v| f.confirm_copy = v),
-        flag(184.0, "移动文件前先确认", |f| f.confirm_move, |f, v| f.confirm_move = v),
+        flag(34.0, "发现不同就停下，不数有几处", |f| f.stop_at_first, |f, v| f.stop_at_first = v),
+        flag(110.0, "不看符号链接和目录联接", |f| f.skip_links, |f, v| f.skip_links = v),
+        label((6.0, 154.0, 279.0, 10.0), "用几个处理器核心（0 是全部）：").into_element(),
+        field((285.0, 154.0, 30.0, 14.0), "处理器核心数", d.threads, false, || {}).into_element(),
+        label((6.0, 170.0, 310.0, 10.0), also_title).into_element(),
+        field((6.0, 180.0, 296.0, 14.0), "附加的比较条件", d.also, false, || {}).into_element(),
+        push((302.0, 180.0, 14.0, 14.0), "=", false, move || {
+            let add = move |part: &'static str| {
+                d.also.update(|a| *a = if a.trim().is_empty() { part.to_owned() } else { format!("{} and {part}", a.trim()) });
+            };
+            let item = |title: &str, part: &'static str| MenuItem::new(title.to_owned()).on_select(move || add(part));
+            drop(popup_menu(vec![
+                MenuItem::new("清掉").on_select(move || d.also.set(String::new())),
+                MenuItem::separator(),
+                item("大小要相同", "leftSize = rightSize"),
+                item("日期要相同", "leftDate = rightDate"),
+                item("只读属性要相同", "leftReadOnly = rightReadOnly"),
+                item("内容要相同", "leftContent = rightContent"),
+            ]));
+        })
+        .into_element(),
         label((6.0, 196.0, 279.0, 10.0), "找出改了名或换了文件夹的文件：").into_element(),
         list((6.0, 208.0, 310.0, 14.0), "改名检测", titles(&DETECTIONS), move || f.with(|f| f.detection().to_owned()), move |v| {
             f.update(|f| f.restore("folder_detection", v));
@@ -472,6 +516,8 @@ fn folder(d: Draft) -> Vec<AnyElement> {
             d.quick.set(f.with_untracked(|f| f.quick_limit).to_string());
             d.binary.set(f.with_untracked(|f| f.binary_limit).to_string());
             d.rename_keys.set(String::new());
+            d.also.set(String::new());
+            d.threads.set("0".to_owned());
         })
         .into_element(),
     ]

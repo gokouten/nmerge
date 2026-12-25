@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use nmerge_core::{Filter, FolderOptions, Item, Method, Options, RenameKey, Renames, Side, Status};
+use nmerge_core::{Condition, Filter, FilterFile, FolderOptions, Item, Method, Options, RenameKey, Renames, Side, Status};
 
 use super::columns;
 
@@ -64,6 +64,12 @@ pub struct FolderSettings {
     /// 凭什么找，写成 `Name;Size`。
     pub rename_keys: String,
     pub merge_renames: bool,
+    /// 附加的比较条件，空的没有。
+    pub also: String,
+    pub stop_at_first: bool,
+    pub skip_links: bool,
+    /// 零是全部核心。
+    pub threads: usize,
     /// 删除时放进回收站。
     pub recycle: bool,
     pub confirm_copy: bool,
@@ -102,6 +108,10 @@ impl Default for FolderSettings {
             moved: false,
             rename_keys: String::new(),
             merge_renames: false,
+            also: String::new(),
+            stop_at_first: false,
+            skip_links: false,
+            threads: 0,
             recycle: true,
             confirm_copy: true,
             confirm_move: true,
@@ -192,7 +202,7 @@ impl FolderSettings {
     }
 
     /// 交给引擎的部分。内容怎样算相同，与文本对比用同一份选项。
-    pub fn options(&self, content: Options) -> FolderOptions {
+    pub fn options(&self, content: Options, files: &[FilterFile]) -> FolderOptions {
         FolderOptions {
             method: self.method,
             include_subfolders: self.include_subfolders,
@@ -200,10 +210,14 @@ impl FolderSettings {
             ignore_small_time_difference: self.ignore_small_time_difference,
             quick_limit: self.quick_limit << 20,
             binary_limit: self.binary_limit << 20,
-            filter: Filter::new(&self.filter),
+            filter: Filter::with(&self.filter, files),
             images: None,
             content,
             renames: self.renames(),
+            also: Condition::of_files(&self.also).ok(),
+            stop_at_first: self.stop_at_first,
+            skip_links: self.skip_links,
+            threads: self.threads,
         }
     }
 
@@ -257,6 +271,10 @@ impl FolderSettings {
             ("folder_detection", self.detection().to_owned()),
             ("folder_rename_keys", self.rename_keys.clone()),
             ("folder_merge_renames", self.merge_renames.to_string()),
+            ("folder_also", self.also.clone()),
+            ("folder_stop_at_first", self.stop_at_first.to_string()),
+            ("folder_skip_links", self.skip_links.to_string()),
+            ("folder_threads", self.threads.to_string()),
             ("folder_recycle", self.recycle.to_string()),
             ("folder_confirm_copy", self.confirm_copy.to_string()),
             ("folder_confirm_move", self.confirm_move.to_string()),
@@ -298,6 +316,10 @@ impl FolderSettings {
             }
             "folder_rename_keys" => self.rename_keys = value.to_owned(),
             "folder_merge_renames" => self.merge_renames = on,
+            "folder_also" => self.also = value.to_owned(),
+            "folder_stop_at_first" => self.stop_at_first = on,
+            "folder_skip_links" => self.skip_links = on,
+            "folder_threads" => self.threads = value.parse().unwrap_or(0),
             "folder_recycle" => self.recycle = on,
             "folder_confirm_copy" => self.confirm_copy = on,
             "folder_confirm_move" => self.confirm_move = on,

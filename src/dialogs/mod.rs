@@ -3,6 +3,7 @@
 mod about;
 mod color;
 mod encoding;
+mod filters;
 mod find;
 mod folder;
 mod font;
@@ -16,8 +17,9 @@ mod table;
 
 pub use about::about;
 pub use encoding::encoding;
+pub use filters::filters;
 pub use find::{find, replace};
-pub use folder::{Transfer, columns, confirm_transfer, filters, statistics};
+pub use folder::{Transfer, columns, confirm_transfer, statistics};
 pub use font::font;
 pub use go_to::go_to;
 pub use markers::markers;

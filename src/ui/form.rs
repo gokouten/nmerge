@@ -162,6 +162,7 @@ pub fn field(
             .label(name)
             .value(move || value.get())
             .on_change(move |v: &str| value.set(v.to_owned()))
+            .submit_behavior(SubmitBehavior::Submit)
             .on_submit(move |_: &str| on_submit())
             .auto_focus(focus)
             .select_text_on_focus(true)

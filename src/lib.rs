@@ -11,6 +11,7 @@ mod detail;
 mod dialogs;
 mod files;
 mod filter_bar;
+mod filter_files;
 mod folder;
 mod history;
 mod image;

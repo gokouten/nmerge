@@ -1,12 +1,12 @@
 //! 文件夹对比的对话框：确认复制或移动、选择列、过滤器、统计。
 
-use nmerge_core::{Filter, Side, Status};
+use nmerge_core::{Side, Status};
 use nsh_base::{button, checkbox};
-use nsh_core::{element::desktop::popup_menu, prelude::*};
+use nsh_core::prelude::*;
 
 use crate::{
     app::Shared,
-    folder::{Folder, FolderSettings, columns, filter},
+    folder::{Folder, FolderSettings, columns},
     store::side_name,
     ui::{
         form::{X, Y, check, close, field, group, icon, label, open_dialog, push, words},
@@ -136,62 +136,6 @@ pub fn columns(shared: Shared, three: bool) {
     });
 }
 
-/// 自带的过滤器。
-const PRESETS: [(&str, &str); 6] = [
-    ("所有文件", "*.*"),
-    ("不看版本控制的文件夹", "*.*;!.git\\;!.svn\\;!.hg\\;!CVS\\"),
-    ("不看编译结果", "*.*;!*.o;!*.obj;!*.exe;!*.dll;!*.class;!*.pyc;!target\\;!node_modules\\;!bin\\;!obj\\;!.git\\"),
-    ("C/C++ 源代码", "*.c;*.cc;*.cpp;*.cxx;*.h;*.hh;*.hpp;*.hxx;*.rc;*.idl"),
-    ("网页", "*.html;*.htm;*.css;*.js;*.ts;*.json;*.php"),
-    ("文本和文档", "*.txt;*.md;*.rst;*.csv;*.ini;*.log"),
-];
-
-pub fn filters(shared: Shared) {
-    open_dialog("filters", "过滤器", (530.0, 176.0), move || {
-        let mask = signal(shared.folder.with_untracked(|s| s.filter.clone()));
-        let wrong = signal(SharedString::from("通配符或过滤表达式"));
-        let apply = move || {
-            let text = mask.get_untracked().trim().to_owned();
-            if let Err(e) = Filter::parse(&text) {
-                return wrong.set(format!("有错：{e}").into());
-            }
-            shared.folder.update(|s| s.filter = if text.is_empty() { "*.*".to_owned() } else { text });
-            close();
-        };
-        let presets = PRESETS.map(move |(name, value)| {
-            button()
-                .flex_row()
-                .items_center()
-                .h(px(20.0))
-                .px(px(6.0))
-                .bg(move || rgb(if mask.with(|m| m == value) { theme::CHROME_PRESSED } else { theme::EDITOR }))
-                .on_press(move || mask.set(value.to_owned()))
-                .child(words(name).w(px(180.0)))
-                .child(words(value).number_of_lines(1).flex_1())
-        });
-        view()
-            .flex_1()
-            .child(label((6.0, 6.0, 500.0, 10.0), move || wrong.get()))
-            .child(field((6.0, 16.0, 498.0, 13.0), "掩码", mask, true, apply))
-            .child(push((505.0, 16.0, 17.0, 13.0), "=", false, move || drop(popup_menu(filter::add_menu(mask)))))
-            .child(label((6.0, 34.0, 500.0, 10.0), "预设的过滤器（用分号隔开；! 开头是排除；\\ 结尾只管文件夹）"))
-            .child(
-                view()
-                    .absolute()
-                    .left(px(6.0 * X))
-                    .top(px(44.0 * Y))
-                    .w(px(516.0 * X))
-                    .h(px(108.0 * Y))
-                    .bg(rgb(theme::EDITOR))
-                    .border_1()
-                    .border_color(rgb(theme::BOX))
-                    .children(presets),
-            )
-            .child(push((418.0, 156.0, 50.0, 14.0), "确定", true, apply))
-            .child(push((473.0, 156.0, 50.0, 14.0), "取消", false, close))
-    });
-}
-
 /// 比较结果统计：各种结果的文件夹、文件和二进制文件各有几个。
 pub fn statistics(folder: Folder) {
     let result = folder.result.get_untracked();
@@ -277,7 +221,6 @@ pub fn reset_compare_page(settings: &mut FolderSettings) {
     (settings.renamed, settings.moved) = (plain.renamed, plain.moved);
     settings.rename_keys = plain.rename_keys;
     settings.merge_renames = plain.merge_renames;
-    settings.recycle = plain.recycle;
-    settings.confirm_copy = plain.confirm_copy;
-    settings.confirm_move = plain.confirm_move;
+    settings.also = plain.also;
+    (settings.stop_at_first, settings.skip_links, settings.threads) = (plain.stop_at_first, plain.skip_links, plain.threads);
 }

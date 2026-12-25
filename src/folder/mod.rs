@@ -12,6 +12,7 @@ use nsh_base::{DataTable, data_table::DataTableApi};
 use nsh_core::prelude::*;
 
 use crate::{
+    filter_files,
     app::{App, Kind, Origin, Shot},
     command::ToFile,
     settings as saved,
@@ -818,7 +819,7 @@ impl Folder {
 
 /// 比较用的全部选项。
 fn options(app: App) -> nmerge_core::FolderOptions {
-    let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get()));
+    let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get(), &filter_files::used_by(app.shared, &s.filter)));
     options.images = app.shared.image.with(|i| i.in_folders.then(|| (Filter::new(&i.patterns), i.threshold as f32)));
     options
 }

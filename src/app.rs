@@ -56,6 +56,8 @@ pub struct FileSettings {
     pub keep_times: bool,
     /// 外部编辑器的命令；空的用系统默认程序。
     pub editor: String,
+    /// 放过滤器文件的文件夹；空的用默认的。
+    pub filter_dir: String,
 }
 
 impl Default for FileSettings {
@@ -68,6 +70,7 @@ impl Default for FileSettings {
             backup_bak: true,
             backup_time: false,
             keep_times: false,
+            filter_dir: String::new(),
             editor: if cfg!(windows) { "notepad.exe".to_owned() } else { String::new() },
         }
     }

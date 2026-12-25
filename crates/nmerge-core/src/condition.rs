@@ -73,7 +73,12 @@ pub struct Condition(Expression);
 impl Eq for Condition {}
 
 impl Condition {
-    pub fn parse(text: &str, properties: &[&'static str]) -> Result<Condition, String> {
+    /// 文件的条件。
+    pub fn of_files(text: &str) -> Result<Condition, String> {
+        Condition::parse(text, OF_ITEMS)
+    }
+
+    pub(crate) fn parse(text: &str, properties: &[&'static str]) -> Result<Condition, String> {
         let tokens = tokens(text)?;
         let mut parser = Parser { tokens: &tokens, at: 0, properties };
         let expression = parser.binary(0)?;
@@ -84,7 +89,7 @@ impl Condition {
     }
 
     /// 没有写明哪一侧时，有一侧符合就算。
-    pub fn holds(&self, subject: &dyn Subject) -> bool {
+    pub(crate) fn holds(&self, subject: &dyn Subject) -> bool {
         let now = Local::now();
         subject.sides().into_iter().any(|here| Look { subject, here, now }.value(&self.0) == Value::Flag(true))
     }
