@@ -16,6 +16,7 @@ mod merge;
 mod moved;
 mod patch;
 mod result;
+mod table;
 mod three;
 
 pub use comments::CommentStyle;
@@ -30,4 +31,5 @@ pub use merge::{Edit, apply_edits, auto_merge, copy_all, copy_hunks};
 pub use moved::Move;
 pub use patch::{PatchFile, PatchStyle, html_report, patch};
 pub use result::{Labels, Line, MergeResult, Origin, Output, Protected};
+pub use table::{Cell, Columns, Table};
 pub use three::{Conflicts, conflicts};

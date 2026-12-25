@@ -57,9 +57,11 @@ fn copies_go_to_the_neighbour_of_the_active_pane() {
     t.see("有 3 处差异");
     // 到了右栏，再往右没有了，就从中间复制过来。
     t.keys(&["f6", "f6", "alt+home", "alt+right", "mod+s"]);
-    t.saying("已保存");
     t.see("有 2 处差异");
-    assert_eq!(fs::read_to_string(&t.right).unwrap(), "A\nb\nC\nd\ne2\n");
+    // 先存中间，再存右侧；等到右侧也存好。
+    let right = t.right.clone();
+    let saved = move || fs::read_to_string(&right).is_ok_and(|s| s == "A\nb\nC\nd\ne2\n");
+    t.app.wait_until("右侧已保存", std::time::Duration::from_secs(5), move |_| saved()).unwrap();
     assert_eq!(fs::read_to_string(t.left.with_file_name("middle.txt")).unwrap(), "A\nb\nc\nd\ne\n");
 }
 

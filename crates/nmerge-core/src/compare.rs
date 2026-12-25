@@ -4,7 +4,7 @@ use std::{borrow::Cow, ops::Range};
 
 use imara_diff::{Algorithm, Diff, InternedInput};
 
-use crate::{align::align, comments::CommentStyle, file::Eols, inline::inline_diff, moved::{Move, find_moves}};
+use crate::{align::align, comments::CommentStyle, file::Eols, inline::inline_diff, moved::{Move, find_moves}, table::{Columns, without}};
 
 /// 一栏。`Middle` 只在三路对比里有，放在最后，所以两路的数据里左、右总是第 0、1 个。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -93,6 +93,8 @@ pub struct Context {
     pub comments: Option<CommentStyle>,
     /// 同步点：每个是左右两侧切开的那一行，前后两段分开比较。两侧都要越来越大，不合的不算。
     pub sync: Vec<[u32; 2]>,
+    /// 按表格比较，有的列不看。
+    pub columns: Option<Columns>,
 }
 
 /// 同步点里能用的：不在开头，不超出文末，每一栏都比前一个靠后。
@@ -243,13 +245,18 @@ impl Comparison {
         };
 
         let eols = context.eols.as_ref().filter(|[l, r]| !options.ignore_eol && l != r);
+        let hidden = |lines: &[&str], side: Side| context.columns.as_ref().and_then(|c| c.hidden(side, lines));
+        let hidden = [hidden(&left, Side::Left), hidden(&right, Side::Right)];
         let keys = |lines: &[&'_ str], side: Side| -> Vec<String> {
             let eols = eols.map(|e| &e[side.index()]);
             lines
                 .iter()
                 .enumerate()
                 .map(|(i, line)| {
-                    let mut key = normalize(line, options).into_owned();
+                    let mut key = match &hidden[side.index()] {
+                        Some(hidden) => normalize(&without(line, &hidden[i]), options).into_owned(),
+                        None => normalize(line, options).into_owned(),
+                    };
                     // 正文里没有换行，加在末尾不会与内容相混。
                     key.push_str(eols.map_or("", |e| e.of_line(i).as_str()));
                     key
@@ -339,8 +346,10 @@ impl Comparison {
                     }
                     let spans = inline_diff(a, b, options);
                     for (side, (line, spans)) in [(l, spans.0), (r, spans.1)].into_iter().enumerate() {
+                        let hidden = hidden[side].as_ref().map_or(&[][..], |h| &h[line as usize]);
+                        let seen = |s: &Range<u32>| !hidden.iter().any(|h| h.start < s.end && s.start < h.end);
                         result.inline[side].extend(
-                            spans.into_iter().map(|columns| InlineSpan { line, columns, hunk: index }),
+                            spans.into_iter().filter(seen).map(|columns| InlineSpan { line, columns, hunk: index }),
                         );
                     }
                 }

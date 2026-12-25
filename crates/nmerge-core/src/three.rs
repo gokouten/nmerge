@@ -5,6 +5,7 @@ use std::ops::Range;
 use crate::{
     compare::{Comparison, Context, Hunk, InlineSpan, Odd, Options, Side, lines_of, normalize, usable_sync},
     file::Eols,
+    table::without,
 };
 
 /// 两次对比里互相碰到的几处差异，合成三路的一处。
@@ -30,7 +31,7 @@ impl Comparison {
         let pair = |a, b, i: usize| {
             let eols = eols.as_ref().map(|e| [e[i].clone(), e[i + 1].clone()]);
             let sync = sync.iter().map(|p| [p[i], p[i + 1]]).collect();
-            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync })
+            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync, columns: context.columns.as_ref().map(|c| c.pair(i)) })
         };
         // 下标 0 里中间在右边，下标 1 里中间在左边。
         let pairs = [pair(left, middle, 0), pair(middle, right, 1)];
@@ -38,6 +39,8 @@ impl Comparison {
         let outer = |i: usize, h: &Hunk| if i == 0 { h.left.clone() } else { h.right.clone() };
 
         let texts = [lines_of(left), lines_of(right), lines_of(middle)];
+        let hidden = [Side::Left, Side::Right, Side::Middle]
+            .map(|s| context.columns.as_ref().and_then(|c| c.hidden(s, &texts[s.index()])));
         let key = |side: Side, line: u32| {
             // 换行符的顺序是左、中、右。
             let place = match side {
@@ -46,7 +49,12 @@ impl Comparison {
                 Side::Right => 2,
             };
             let eol = eols.as_ref().filter(|_| !options.ignore_eol).map(|e| e[place].of_line(line as usize));
-            (normalize(texts[side.index()][line as usize], options), eol)
+            let text = texts[side.index()][line as usize];
+            let text = match &hidden[side.index()] {
+                Some(hidden) => without(text, &hidden[line as usize]),
+                None => text.to_owned(),
+            };
+            (normalize(&text, options).into_owned(), eol)
         };
 
         let mut result = Comparison { line_counts: texts.each_ref().map(|t| t.len() as u32), ..Comparison::default() };

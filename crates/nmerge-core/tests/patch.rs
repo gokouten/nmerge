@@ -40,9 +40,10 @@ fn patches_apply_in_every_style() {
                 let (target, input) = (dir.join("a.txt"), dir.join("a.patch"));
                 fs::write(&target, left).unwrap();
                 fs::write(&input, &text).unwrap();
-                let out = Command::new("patch").arg(&target).arg(&input).output().unwrap();
+                // Windows 上的 patch 不加 --binary 就读不了 LF 换行的补丁。
+                let out = Command::new("patch").arg("--binary").arg(&target).arg(&input).output().unwrap();
                 let after = fs::read_to_string(&target).unwrap();
-                assert_eq!(after, *right, "例 {n} {style:?} {context}\n{text}\n{}", String::from_utf8_lossy(&out.stdout));
+                assert_eq!(after, *right, "例 {n} {style:?} {context}\n{text}\n{}", String::from_utf8_lossy(&[out.stdout, out.stderr].concat()));
             }
         }
     }
