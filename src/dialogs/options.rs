@@ -6,12 +6,13 @@ use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::
 
 use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
-    app::{FileSettings, Shared},
+    app::{App, FileSettings},
     binary::BinarySettings,
     codepage::{Assume, CodepageSettings, REGIONS},
     filter_files,
     general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
+    explorer::{self, Listed},
     image::{ImageSettings, OCR_RESULTS, OcrResult, chosen, named},
     web::WebSettings,
     settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
@@ -39,12 +40,13 @@ enum Page {
     Schemes,
     Colors,
     System,
+    Explorer,
     Codepage,
     Backup,
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 14] = [
+const PAGES: [(Page, &str, f32); 15] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
@@ -57,6 +59,7 @@ const PAGES: [(Page, &str, f32); 14] = [
     (Page::Schemes, "颜色", 0.0),
     (Page::Colors, "差异", 14.0),
     (Page::System, "系统", 0.0),
+    (Page::Explorer, "资源管理器", 0.0),
     (Page::Codepage, "代码页", 0.0),
     (Page::Backup, "备份文件", 0.0),
 ];
@@ -88,6 +91,7 @@ struct Draft {
     image_patterns: Signal<String>,
     image_in_folders: Signal<bool>,
     image_ocr: Signal<OcrResult>,
+    explorer: Signal<Listed>,
     web_include: Signal<String>,
     web_exclude: Signal<String>,
     web_apart: Signal<bool>,
@@ -144,7 +148,8 @@ impl TableDraft {
     }
 }
 
-pub fn options(shared: Shared) {
+pub fn options(app: App) {
+    let shared = app.shared;
     open_dialog("options", "选项", (454.0, 332.0), move || {
         let page = signal(Page::General);
         let draft = Draft {
@@ -172,6 +177,7 @@ pub fn options(shared: Shared) {
             image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
             image_in_folders: signal(shared.image.with_untracked(|i| i.in_folders)),
             image_ocr: signal(shared.image.with_untracked(|i| i.ocr)),
+            explorer: signal(explorer::listed()),
             web_include: signal(shared.web.with_untracked(|w| w.include.clone())),
             web_exclude: signal(shared.web.with_untracked(|w| w.exclude.clone())),
             web_apart: signal(shared.web.with_untracked(|w| w.apart)),
@@ -210,6 +216,12 @@ pub fn options(shared: Shared) {
             if colors != shared.colors.get_untracked() {
                 colors.version = colors.version.wrapping_add(1);
             }
+            let listed = draft.explorer.get_untracked();
+            if listed != explorer::listed()
+                && let Err(e) = explorer::list(listed)
+            {
+                app.start(app.tell("改不了资源管理器的右键菜单", e));
+            }
             batch(|| {
                 shared.files.set(files);
                 shared.table.set(draft.table.get());
@@ -233,7 +245,8 @@ pub fn options(shared: Shared) {
             });
             close();
         };
-        let tree = PAGES.map(move |(p, title, indent)| {
+        // 资源管理器只有 Windows 有。
+        let tree = PAGES.into_iter().filter(|p| cfg!(windows) || p.0 != Page::Explorer).map(move |(p, title, indent)| {
             button()
                 .h(px(20.0))
                 .pl(px(6.0 + indent))
@@ -270,6 +283,7 @@ pub fn options(shared: Shared) {
                     Page::Schemes => schemes(draft),
                     Page::Colors => colors(draft),
                     Page::System => system(draft),
+                    Page::Explorer => explorer_menu(draft),
                     Page::Codepage => codepage(draft),
                     Page::Backup => backup(draft),
                 })
@@ -492,6 +506,19 @@ fn system(d: Draft) -> Vec<AnyElement> {
             d.editor.set(FileSettings::default().editor);
         })
         .into_element(),
+    ]
+}
+
+fn explorer_menu(d: Draft) -> Vec<AnyElement> {
+    let e = d.explorer;
+    vec![
+        group((6.0, 6.0, 310.0, 60.0), "右键点文件或文件夹时").into_element(),
+        check((14.0, 18.0, 296.0, 10.0), "有“用 nmerge 比较”，选中两三个一起比较", move || e.get().compare, move |on| e.update(|e| e.compare = on))
+            .into_element(),
+        check((14.0, 32.0, 296.0, 10.0), "有“先选这个”，再右键点另一个来比较", move || e.get().steps, move |on| e.update(|e| e.steps = on))
+            .into_element(),
+        label((14.0, 48.0, 296.0, 10.0), "Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。").into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || e.set(Listed::default())).into_element(),
     ]
 }
 

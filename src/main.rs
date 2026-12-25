@@ -9,11 +9,15 @@ use nsh_platform_macos as platform;
 #[cfg(target_os = "windows")]
 use nsh_platform_windows as platform;
 
-use nsh_app_nmerge::{general, settings};
+use nsh_app_nmerge::{explorer, general, settings};
 
-fn main() -> impl std::process::Termination {
+fn main() -> std::process::ExitCode {
+    use std::process::Termination;
     env_logger::init();
     let folder = settings::folder();
+    if explorer::answered(&folder, &std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>()) {
+        return std::process::ExitCode::SUCCESS;
+    }
     settings::bring_old(&folder);
     let args = || std::env::args_os().skip(1).filter_map(|a| a.into_string().ok());
     let (single, group) = (general::single_now(&folder, args()), general::group_now(args()));
@@ -33,5 +37,5 @@ fn main() -> impl std::process::Termination {
         },
     );
     general::wait(&folder, &group, single);
-    ended
+    ended.report()
 }

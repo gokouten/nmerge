@@ -460,7 +460,7 @@ impl Command {
             OpenClipboard => app.open_clipboard(),
             GeneratePatch => dialogs::patch(app),
             Exit => close_window(app),
-            Options => dialogs::options(app.shared),
+            Options => dialogs::options(app),
             Recent(i) => app.open_recent(i),
             SelectFont => dialogs::font(app.shared),
             DefaultFont => {

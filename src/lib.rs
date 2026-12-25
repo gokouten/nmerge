@@ -9,6 +9,7 @@ mod codepage;
 mod command;
 mod detail;
 mod dialogs;
+pub mod explorer;
 mod files;
 mod filter_bar;
 mod filter_files;
