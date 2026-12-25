@@ -11,8 +11,9 @@ use nsh_base::{
 use nsh_core::{access::file_url_path, element::{Style, StyleRefinement, desktop::popup_menu}, prelude::*};
 
 use crate::{
-    app::App,
+    app::{App, Doc},
     menu,
+    path_menu::path_menu,
     ruler::ruler,
     table,
     store::{Compared, Store, side_name},
@@ -238,6 +239,7 @@ fn header(store: Store, side: Side) -> impl IntoElement {
         move || pane.modified.get(),
         move || store.active.get() == side,
         move || store.open(Some(side)),
+        move || path_menu(store.app, side, |doc| matches!(doc, Doc::Text(s) if s.active == store.active)),
     )
 }
 
@@ -247,10 +249,12 @@ pub fn path_bar(
     modified: impl Fn() -> bool + 'static,
     active: impl Fn() -> bool + 'static,
     on_press: impl Fn() + 'static,
+    on_menu: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .accessibility_label(move || Some(SharedString::from(format!("{}文件：{}", side_name(side), title()))))
         .on_press(on_press)
+        .on_context_menu(move |_: &ContextMenuEvent| on_menu())
         .h(px(20.0))
         .px_1()
         .justify_center()

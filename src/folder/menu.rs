@@ -7,7 +7,7 @@ use super::{Expand, Folder, FolderCommand as F, Pack, Show, actions::Target};
 use crate::{
     app::Kind,
     command::Command::{self, *},
-    menu::{Row::{self, Line, More, Recent, Run, Todo}, items, todo, window},
+    menu::{Row::{self, Line, More, Recent, Run, Todo}, help, items, todo, window},
     store::side_name,
     ui::tool_button::ToolSize,
 };
@@ -35,7 +35,7 @@ pub fn menu_bar(three: bool) -> Vec<Row> {
         ]),
         More("插件(P)", todo(&["经解包插件编辑(U)...", "插件设置(L)...", "重新读取插件(R)"])),
         More("窗口(W)", window(false)),
-        More("帮助(H)", vec![Todo("nmerge 帮助(W)"), Run("关于 nmerge(A)...", About)]),
+        More("帮助(H)", help()),
     ]
 }
 
@@ -47,7 +47,7 @@ fn file() -> Vec<Row> {
             Run("二进制(B)", NewBinary(three)),
             Run("图像(I)", NewImage(three)),
         ];
-        kinds.extend(todo(&["网页(W)", "文件夹(F)"]));
+        kinds.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(three))]);
         kinds
     };
     let (new, new3) = (kinds(New, false), kinds(New3, true));

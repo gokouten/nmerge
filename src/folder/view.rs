@@ -13,7 +13,9 @@ use nsh_core::{access::file_url_path, element::{Renderer, desktop::popup_menu}, 
 
 use super::{Folder, FolderCommand, Running, columns, menu};
 use crate::{
+    app::Doc,
     command::Command,
+    path_menu::path_menu,
     status::{cell, divider, press, row},
     store::side_name,
     ui::{
@@ -40,11 +42,9 @@ pub fn folder_view(folder: Folder) -> impl IntoElement {
 
 /// 一侧的根文件夹路径。
 fn root_path(folder: Folder, side: Side) -> impl IntoElement {
-    let name = move || {
-        let caption = folder.captions.with(|c| c[side.index()].clone());
-        caption.unwrap_or_else(|| folder.root_names()[side.index()].clone().into())
-    };
-    view()
+    button()
+        .accessibility_label(move || Some(SharedString::from(format!("{}文件夹：{}", side_name(side), folder.shown_title(side)))))
+        .on_press(move || folder.pick_root(side))
         .flex_1()
         .min_w(px(0.0))
         .h(px(22.0))
@@ -53,7 +53,10 @@ fn root_path(folder: Folder, side: Side) -> impl IntoElement {
         .bg(theme::INACTIVE_HEADER)
         .border_1()
         .border_color(theme::LINE)
-        .child(cell(name))
+        .on_context_menu(move |_: &ContextMenuEvent| {
+            path_menu(folder.app, side, |doc| matches!(doc, Doc::Folder(f) if *f == folder));
+        })
+        .child(cell(move || SharedString::from(folder.shown_title(side))))
 }
 
 /// 比较时的进度条：位置照 WinMerge 的进度面板，停止、暂停和继续在右边。

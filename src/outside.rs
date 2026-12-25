@@ -6,11 +6,36 @@ use std::{
     process::Command,
 };
 
+use nmerge_core::Side;
 use nsh_core::prelude::*;
 
-use crate::app::App;
+use crate::{app::App, settings};
+
+/// 项目的网页。
+const HOME: &str = "https://github.com/gokouten/nmerge";
 
 impl App {
+    pub fn visit(&self, page: &str) {
+        let (app, url) = (*self, format!("{HOME}{page}"));
+        self.start(async move {
+            if !open_url(url.clone()).await {
+                app.tell("没有打开浏览器", url).await;
+            }
+        });
+    }
+
+    pub fn show_configuration(&self) {
+        let mut text = format!(
+            "nmerge {}\n系统：{} {}\n设置文件夹：{}\n\n",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            settings::folder().display(),
+        );
+        text.push_str(&untracked(|| settings::describe(self.shared)));
+        self.new_text().fill(Side::Left, &text);
+    }
+
     /// 用外部编辑器打开；没设时用系统默认程序。命令里的 `$file`、`$linenum` 换成文件和行号。
     pub async fn edit_outside(self, path: &Path, line: u32) {
         let command = self.shared.files.with_untracked(|f| f.editor.trim().to_owned());

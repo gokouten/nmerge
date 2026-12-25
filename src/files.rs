@@ -9,9 +9,10 @@ use nsh_base::alert_dialog;
 use nsh_core::{access::file_url_path, prelude::*};
 
 use crate::{
-    app::{App, Origin, Shot},
+    app::{App, Doc, Origin, Shot},
     command::Command::{self, *},
     pane::{length, path_bar, splitter},
+    path_menu::path_menu,
     status::{cell, divider, press, row, summary},
     store::{Reload, side_name, swap},
 };
@@ -63,6 +64,8 @@ pub struct Slot<T: 'static> {
     /// 外面改过、但用户说过不重新加载的那一次。
     declined: Stored<Option<Stamp>>,
     pub read_only: Signal<bool>,
+    /// 代替路径显示的说明。
+    pub caption: Signal<Option<SharedString>>,
 }
 
 impl<T> Clone for Slot<T> {
@@ -83,6 +86,7 @@ impl<T: Content> Slot<T> {
             stamp: stored(None),
             declined: stored(None),
             read_only: signal(false),
+            caption: signal(None),
         }
     }
 
@@ -91,6 +95,9 @@ impl<T: Content> Slot<T> {
     }
 
     pub fn title(&self) -> String {
+        if let Some(caption) = self.caption.get() {
+            return caption.to_string();
+        }
         self.path.with(|p| p.as_ref().map_or_else(|| "未命名".to_owned(), |p| p.display().to_string()))
     }
 
@@ -445,7 +452,7 @@ impl<T: Content> Files<T> {
     }
 
     /// 拖进 `side` 的文件；一次拖的个数与栏数相同时，从左到右各一个。
-    fn dropped(&self, side: Side, paths: Vec<PathBuf>) {
+    pub fn dropped(&self, side: Side, paths: Vec<PathBuf>) {
         let all = paths.len() == self.sides().len();
         if paths.iter().any(|p| p.is_dir()) || paths.len() > 1 && !all {
             return self.app.dropped(paths);
@@ -738,6 +745,13 @@ pub fn columns<T: Content>(
                     move || slot.is_modified(),
                     move || files.active.get() == side,
                     move || files.open(side),
+                    move || {
+                        path_menu(files.app, side, |doc| match doc {
+                            Doc::Image(i) => i.files.active == files.active,
+                            Doc::Binary(b) => b.files.active == files.active,
+                            _ => false,
+                        });
+                    },
                 ))
                 .child(body(side))
                 .child(

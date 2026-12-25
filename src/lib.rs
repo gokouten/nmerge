@@ -26,6 +26,7 @@ mod merge_result;
 mod output;
 mod outside;
 mod pane;
+mod path_menu;
 mod project;
 mod ruler;
 mod scroll;

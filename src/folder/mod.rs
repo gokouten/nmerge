@@ -160,7 +160,7 @@ impl Folder {
         let counted = folder;
         folder.counts = computed(move || counted.count());
         // 选项变了，已有的结果就不对了。显示方面的设置不算。
-        let options = computed(move || options(app));
+        let options = computed(move || options(app, three));
         effect(move || {
             options.with(|_| ());
             untracked(|| folder.refresh());
@@ -175,7 +175,8 @@ impl Folder {
     pub fn title(&self) -> String {
         let name = |r: &PathBuf| {
             let shown = self.shown_root(r);
-            shown.file_name().map_or_else(|| shown.display().to_string(), |name| name.to_string_lossy().into_owned())
+            let name = shown.file_name().map_or_else(|| shown.display().to_string(), |name| name.to_string_lossy().into_owned());
+            if name.is_empty() { "未命名".to_owned() } else { name }
         };
         let mut names: Vec<String> = self.roots.with(|r| self.sides().iter().map(|s| name(&r[s.index()])).collect());
         // 几个文件夹同名时只写一次。
@@ -191,6 +192,32 @@ impl Folder {
     }
 
     /// 各侧根文件夹的路径，按 [`Side::index`] 排。
+    /// 路径栏上显示的。
+    pub fn shown_title(&self, side: Side) -> String {
+        if let Some(caption) = self.captions.with(|c| c[side.index()].clone()) {
+            return caption.to_string();
+        }
+        Some(self.root_names()[side.index()].clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "点这里选文件夹".to_owned())
+    }
+
+    /// 点路径栏：选一侧的文件夹。
+    pub fn pick_root(&self, side: Side) {
+        let this = *self;
+        self.start(async move {
+            match file_dialog().title(format!("打开{}文件夹", side_name(side))).open_folder().await {
+                Ok(Some(path)) => this.change_root(side, path),
+                Ok(None) => {}
+                Err(e) => this.fail("无法打开对话框", e.to_string()).await,
+            }
+        });
+    }
+
+    /// 一侧换成别的文件夹，重新比较。
+    pub fn change_root(&self, side: Side, root: PathBuf) {
+        self.roots.update(|r| r[side.index()] = root);
+        self.refresh();
+    }
+
     pub fn root_names(&self) -> Vec<String> {
         self.roots.with(|r| r.iter().map(|r| self.shown_root(r).display().to_string()).collect())
     }
@@ -216,12 +243,16 @@ impl Folder {
     // 比较
 
     fn options(&self) -> nmerge_core::FolderOptions {
-        untracked(|| options(self.app))
+        untracked(|| options(self.app, self.three))
     }
 
     /// 从头比较（F5）。展开、选中和隐藏的条目都保留。
     pub fn refresh(&self) {
         self.stop();
+        // 新建的比较还没有选好文件夹。
+        if self.roots.with_untracked(|r| r.iter().any(|r| r.as_os_str().is_empty())) {
+            return self.message.set("请点上面的路径栏，选要比较的文件夹".into());
+        }
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
         let progress = Arc::new(Progress::default());
@@ -836,8 +867,9 @@ impl Folder {
 }
 
 /// 比较用的全部选项。
-fn options(app: App) -> nmerge_core::FolderOptions {
+fn options(app: App, three: bool) -> nmerge_core::FolderOptions {
     let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get(), &filter_files::used_by(app.shared, &s.filter)));
+    options.properties = app.shared.folder.with(|s| s.wanted_properties(three));
     options.encodings = app.encodings.with(|all| all.iter().map(|(path, e)| (path.clone(), e.load.clone())).collect());
     options.rules = app.shared.rules.with(|r| r.ready());
     options.images = app.shared.image.with(|i| i.in_folders.then(|| (Filter::new(&i.patterns), i.threshold as f32)));

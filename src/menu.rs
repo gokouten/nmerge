@@ -44,11 +44,10 @@ const R: Side = Side::Right;
 const M: Side = Side::Middle;
 
 fn file() -> Vec<Row> {
-    let kinds = ["网页(W)", "文件夹(F)"];
     let mut new = vec![Run("文本(T)", New), Run("表格(T)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
-    new.extend(todo(&kinds));
+    new.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(false))]);
     let mut new3 = vec![Run("文本(T)", New3), Run("表格(T)", NewTable(true)), Run("二进制(B)", NewBinary(true)), Run("图像(I)", NewImage(true))];
-    new3.extend(todo(&kinds));
+    new3.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(true))]);
     vec![
         More("新建(N)", new),
         More("新建(3 个窗格)", new3),
@@ -316,7 +315,7 @@ pub fn bar(app: App) -> Vec<Row> {
         ]),
         More("插件(P)", todo(&["插件设置(L)...", "重新读取插件(R)"])),
         More("窗口(W)", window(true)),
-        More("帮助(H)", vec![Todo("nmerge 帮助(W)"), Run("关于 nmerge(A)...", About)]),
+        More("帮助(H)", help()),
     ]
 }
 
@@ -522,6 +521,19 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     items(rows, store.app)
 }
 
+pub fn help() -> Vec<Row> {
+    vec![
+        Run("nmerge 帮助(W)", Website("#readme")),
+        Line,
+        Run("更新记录(R)", Website("/commits/main")),
+        Todo("翻译(T)"),
+        Line,
+        Run("配置(C)", ShowConfiguration),
+        Line,
+        Run("关于 nmerge(A)...", About),
+    ]
+}
+
 /// 定位窗格的右键菜单，点在对齐后的第 `row` 行。
 pub fn location_context(store: Store, row: u32) -> Vec<MenuItem> {
     let rows = vec![
@@ -589,7 +601,12 @@ pub fn column_context(store: Store, side: Side, column: u32) -> Vec<MenuItem> {
             Line,
             Run("全部恢复", IgnoreNoColumns),
         ]),
-        More("对齐时不看这一列", todo(&["各栏都不看", "只有这一栏不看（别的文件没有这一列）", "全部恢复"])),
+        More("对齐时不看这一列", vec![
+            Run("各栏都不看", UnalignColumn { side, column, only: false }),
+            Run("只有这一栏不看（别的文件没有这一列）", UnalignColumn { side, column, only: true }),
+            Line,
+            Run("全部恢复", AlignAllColumns),
+        ]),
         Line,
         More("按这一列筛选", vec![
             Run("文字...", FilterColumn { column, by: ColumnKind::Text }),
@@ -605,7 +622,7 @@ pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
     let rows = match of {
         New => {
             let mut rows = vec![Run("文本(T)", New), Run("表格(A)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
-            rows.extend(todo(&["网页(W)", "文件夹(F)"]));
+            rows.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(false))]);
             rows
         }
         Open => vec![

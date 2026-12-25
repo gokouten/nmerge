@@ -151,10 +151,14 @@ pub enum Command {
     NewTable(bool),
     NewImage(bool),
     NewBinary(bool),
+    NewFolder(bool),
     TableHeaders,
     FitColumns,
     IgnoreColumn { side: Side, column: u32, only: bool },
     IgnoreNoColumns,
+    /// 对齐时不看表格的一列，同上。
+    UnalignColumn { side: Side, column: u32, only: bool },
+    AlignAllColumns,
     CopyWithLineNumbers,
     CopyDifferenceText(Side),
     Options,
@@ -181,6 +185,10 @@ pub enum Command {
     PageSetup,
     PrintPreview,
     MergeMode,
+    /// 用浏览器打开项目里的一页。
+    Website(&'static str),
+    /// 把版本、系统和设置写进新的一页，报告问题时用。
+    ShowConfiguration,
     About,
     /// 从文件夹里打开的文件：换看文件夹里的另一个文件。
     ToFile(ToFile),
@@ -361,7 +369,7 @@ impl Command {
             return false;
         }
         match self {
-            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
+            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs | Arrange(_) => app.doc().is_some(),
@@ -421,6 +429,7 @@ impl Command {
             NewTable(three) => app.new_table(three),
             NewImage(three) => drop(app.new_image(three)),
             NewBinary(three) => app.new_binary(three),
+            NewFolder(three) => app.new_folder(three),
             AsText | AsImage | AsBinary if self.kind() != untracked(|| app.doc()).map(|d| kind(&d)) => {
                 if let Some(kind) = self.kind() {
                     app.show_as(kind);
@@ -442,6 +451,8 @@ impl Command {
                 app.shared.font.set(theme::FONT.into());
                 view(&|v| v.base_size = theme::FONT_SIZE);
             }
+            Website(page) => app.visit(page),
+            ShowConfiguration => app.show_configuration(),
             About => dialogs::about(),
             Toolbar(size) => view(&|v| v.toolbar = size),
             StatusBar => view(&|v| v.status_bar = !v.status_bar),
@@ -481,12 +492,13 @@ impl Command {
             EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) | Undo | Redo if merging => true,
             EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) => false,
             // 合并时几份原文不能动。
-            SaveSide(_) | ReadOnly(_) | SwapPanes(..) | ConvertEol(_) | Encoding | ToggleSync | ClearSync | AsText | AsTable | IgnoreColumn { .. } | IgnoreNoColumns if merging => false,
+            SaveSide(_) | ReadOnly(_) | SwapPanes(..) | ConvertEol(_) | Encoding | ToggleSync | ClearSync | AsText | AsTable | IgnoreColumn { .. } | IgnoreNoColumns | UnalignColumn { .. } | AlignAllColumns if merging => false,
             Save if merging => true,
             ClearSync => store.sync.with(|s| !s.is_empty()),
             AsText => store.is_table(),
             AsTable => !store.is_table(),
             IgnoreNoColumns => store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.ignored.iter().any(|i| !i.is_empty()))),
+            AlignAllColumns => store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.unaligned.iter().any(|i| !i.is_empty()))),
             AutoMerge if merging => store.three,
             Cut | Paste if merging && store.session.with(|s| s.is_some_and(|s| s.focused.get())) => true,
             // 两路对比没有中间一栏，但 Ctrl+2 在两路时指右侧。
@@ -543,6 +555,9 @@ impl Command {
             TableHeaders => Some(store.grid.with(|g| g.as_ref().is_some_and(|g| g.headers))),
             IgnoreColumn { side, column, only: false } => {
                 Some(store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.ignored[side.index()].contains(&column))))
+            }
+            UnalignColumn { side, column, only: false } => {
+                Some(store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.unaligned[side.index()].contains(&column))))
             }
             ResultPane => Some(store.session.get().is_some() && store.view.with(|v| v.result_pane)),
             ResultEol(eol) => store.session.get().map(|s| s.eol.get() == eol),
@@ -718,6 +733,8 @@ impl Command {
             FitColumns => store.fit_columns(),
             IgnoreColumn { side, column, only } => store.ignore_column(side, column, only),
             IgnoreNoColumns => store.ignore_no_columns(),
+            UnalignColumn { side, column, only } => store.unalign_column(side, column, only),
+            AlignAllColumns => store.align_all_columns(),
             ClearSync => store.clear_sync(),
             CopyWithLineNumbers => store.copy_with_line_numbers(),
             CopyDifferenceText(s) => store.copy_difference_text(if s == Side::Middle && !store.three { Side::Right } else { s }),

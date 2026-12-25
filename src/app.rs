@@ -178,7 +178,8 @@ impl Doc {
             Doc::Binary(b) => of(b.files),
             Doc::Folder(folder) => {
                 let names = folder.root_names();
-                let one = |s: &Side| (Some(PathBuf::from(&names[s.index()])), folder.read_only[s.index()].get());
+                let path = |s: &Side| Some(PathBuf::from(&names[s.index()])).filter(|p| !p.as_os_str().is_empty());
+                let one = |s: &Side| (path(s), folder.read_only[s.index()].get());
                 folder.sides().iter().map(one).collect()
             }
         }
@@ -336,6 +337,13 @@ impl App {
     pub fn new_image(&self, three: bool) -> Images {
         let app = *self;
         self.add(move || Images::new(app, three), Doc::Image)
+    }
+
+    /// 空的文件夹比较，两侧点路径栏来选。
+    pub fn new_folder(&self, three: bool) {
+        let app = *self;
+        let empty = vec![(PathBuf::new(), false); if three { 3 } else { 2 }];
+        self.add(move || Folder::new(app, empty, Vec::new()), Doc::Folder);
     }
 
     pub fn new_binary(&self, three: bool) {

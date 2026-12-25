@@ -360,3 +360,34 @@ fn files_can_be_given_an_encoding() {
     t.see("Дг 1");
     t.see("Дг 2");
 }
+
+#[test]
+fn a_new_folder_comparison_waits_for_its_folders() {
+    let mut t = open("new-folder", &[("only.txt", "x")], &[]);
+    t.menu(&["文件(F)", "新建(N)", "文件夹(F)"]);
+    t.saying("请点上面的路径栏");
+    for path in [t.left.clone(), t.right.clone()] {
+        t.app.on_open_dialog(vec![path]).unwrap();
+        // 选好的那一栏不再显示这句话。
+        t.app.press("点这里选文件夹 >> nth=0").unwrap();
+        t.app.idle(Duration::from_millis(200)).unwrap();
+    }
+    t.gone("点这里选文件夹");
+    t.saying("用时");
+    t.see("only.txt");
+}
+
+#[test]
+fn a_property_of_the_files_becomes_a_column() {
+    let mut t = open("properties", &[("a.txt", "abc")], &[("a.txt", "abc")]);
+    t.menu(&["工具(T)", "选择列(C)..."]);
+    t.app.press("role:button[附加属性]").unwrap();
+    t.app.press("role:button[展开校验值]").unwrap();
+    t.app.press("role:button[MD5]").unwrap();
+    t.app.press("role:button[>]").unwrap();
+    t.app.press("role:button[确定] >> nth=1").unwrap();
+    t.see("左侧MD5");
+    t.app.press("role:button[确定]").unwrap();
+    // 列里要的东西变了，重新比较一遍。
+    t.see("900150983cd24fb0d6963f7d28e17f72");
+}

@@ -1,9 +1,9 @@
 //! 列表有哪些列、每列显示什么、怎样排序。名称、说明和默认显示与 WinMerge 相同。
 
-use std::{cmp::Ordering, time::SystemTime};
+use std::{cmp::Ordering, sync::LazyLock, time::SystemTime};
 
 use chrono::{DateTime, Local};
-use nmerge_core::{Info, Item, Side, Status};
+use nmerge_core::{Info, Item, PROPERTIES, Side, Status, VERSION};
 
 use crate::store::side_name;
 
@@ -26,7 +26,9 @@ pub enum Kind {
     Ignored,
     Eol(Side),
     SideName(Side),
-    /// 还填不出内容：文件版本和插件。
+    /// 比较时另外读出来的属性，按名字。
+    Property(Side, &'static str),
+    /// 还填不出内容：插件。
     Blank,
 }
 
@@ -76,9 +78,9 @@ pub static COLUMNS: [Column; 39] = [
     column("middle_short_size", "中间大小 (短)", "中间文件的大小，换算成 KB、MB。", 90.0, Kind::ShortSize(M)),
     column("right_short_size", "右侧大小 (短)", "右边文件的大小，换算成 KB、MB。", 90.0, Kind::ShortSize(R)),
     column("newer", "较新的文件", "哪一边改动得更晚。", 100.0, Kind::Newer),
-    column("left_version", "左侧文件版本", "左边文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
-    column("middle_version", "中间文件版本", "中间文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
-    column("right_version", "右侧文件版本", "右边文件的版本号，不是每种文件都有。", 100.0, Kind::Blank),
+    column("left_version", "左侧文件版本", "左边文件的版本号，不是每种文件都有。", 100.0, Kind::Property(L, VERSION)),
+    column("middle_version", "中间文件版本", "中间文件的版本号，不是每种文件都有。", 100.0, Kind::Property(M, VERSION)),
+    column("right_version", "右侧文件版本", "右边文件的版本号，不是每种文件都有。", 100.0, Kind::Property(R, VERSION)),
     column("short_result", "简短结果", "比较结果，只写一两个词。", 90.0, Kind::ShortResult),
     column("binary", "二进制", "二进制文件标一个 *。", 60.0, Kind::Binary),
     column("left_attributes", "左侧属性", "左边的文件属性。", 80.0, Kind::Attributes(L)),
@@ -100,8 +102,47 @@ pub static COLUMNS: [Column; 39] = [
     column("right_name", "右侧文件名", "右边的名称。", 160.0, Kind::SideName(R)),
 ];
 
+/// 附加属性的列，每个属性三侧各一列，选了才有。
+static EXTRA: LazyLock<Vec<Column>> = LazyLock::new(|| {
+    let sides = [("left", L), ("middle", M), ("right", R)];
+    let all = PROPERTIES.iter().flat_map(|p| sides.map(|side| (p, side)));
+    all.map(|(p, (name, side))| {
+        let title = format!("{}{}", side_name(side), p.title).leak();
+        let about = format!("{}文件的{}，比较时从文件里读出来。", side_name(side), p.title).leak();
+        column(format!("{name}_prop_{}", p.key).leak(), title, about, 120.0, Kind::Property(side, p.key))
+    })
+    .collect()
+});
+
 pub fn find(key: &str) -> Option<&'static Column> {
-    COLUMNS.iter().find(|c| c.key == key)
+    COLUMNS.iter().chain(EXTRA.iter()).find(|c| c.key == key)
+}
+
+/// 选了哪些附加属性，按列的先后。
+pub fn properties(order: &[(&'static str, bool)]) -> Vec<&'static str> {
+    let mut all = Vec::new();
+    for (key, _) in order {
+        if let Some(Column { kind: Kind::Property(_, name), .. }) = EXTRA.iter().find(|c| c.key == *key)
+            && !all.contains(name)
+        {
+            all.push(*name);
+        }
+    }
+    all
+}
+
+/// 换一批附加属性：不要的列去掉，新添的排在最后。
+pub fn with_properties(order: &mut Vec<(&'static str, bool)>, three: bool, chosen: &[&'static str]) {
+    let wanted = |c: &Column| matches!(c.kind, Kind::Property(_, name) if chosen.contains(&name));
+    order.retain(|(key, _)| EXTRA.iter().find(|c| c.key == *key).is_none_or(wanted));
+    for name in chosen {
+        let new = EXTRA.iter().filter(|c| matches!(c.kind, Kind::Property(_, n) if n == *name) && (three || !c.is_middle()));
+        for c in new {
+            if !order.iter().any(|(key, _)| *key == c.key) {
+                order.push((c.key, true));
+            }
+        }
+    }
 }
 
 /// 两个或三个文件夹对比时默认的列序，`true` 是显示的。
@@ -239,6 +280,7 @@ pub fn cell(kind: Kind, item: &Item, roots: &[String]) -> String {
             Some(_) => nmerge_core::name_of(&item.paths[s.index()]).to_owned(),
             None => String::new(),
         },
+        Kind::Property(s, name) => item.details.properties[s.index()].get(name).cloned().unwrap_or_default(),
         Kind::Blank => String::new(),
     }
 }
@@ -254,6 +296,16 @@ pub fn compare(kind: Kind, a: &Item, b: &Item, roots: &[String]) -> Ordering {
         Kind::Size(s) | Kind::ShortSize(s) => info(a, s).map(|i| i.size).cmp(&info(b, s).map(|i| i.size)),
         Kind::Differences => a.details.differences.cmp(&b.details.differences),
         Kind::Ignored => a.details.ignored.cmp(&b.details.ignored),
+        Kind::Property(..) => {
+            // “1920”“44100 Hz”“1.10.0.2”按数字的大小，不按字，排在别的前面。
+            let key = |item: &Item| {
+                let text = cell(kind, item, roots).to_lowercase();
+                let measured = text.starts_with(|c: char| c.is_ascii_digit()) && text.chars().filter(|c| c.is_alphabetic()).count() < 5;
+                let numbers = text.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u64>().ok());
+                (!measured, if measured { numbers.collect() } else { Vec::new() }, text)
+            };
+            key(a).cmp(&key(b))
+        }
         _ => cell(kind, a, roots).to_lowercase().cmp(&cell(kind, b, roots).to_lowercase()),
     }
 }

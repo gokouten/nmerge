@@ -99,7 +99,7 @@ fn write(key: &str, value: String) {
     }
 }
 
-fn describe(shared: Shared) -> String {
+pub fn describe(shared: Shared) -> String {
     let o = shared.options.get();
     let v = shared.view.get();
     let whitespace = match o.whitespace {

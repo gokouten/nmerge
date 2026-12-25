@@ -251,13 +251,13 @@ impl Comparison {
         let eols = context.eols.as_ref().filter(|[l, r]| !options.ignore_eol && l != r);
         let hidden = |lines: &[&str], side: Side| context.columns.as_ref().and_then(|c| c.hidden(side, lines));
         let hidden = [hidden(&left, Side::Left), hidden(&right, Side::Right)];
-        let keys = |lines: &[&'_ str], side: Side| -> Vec<String> {
+        let keys = |lines: &[&'_ str], side: Side, hidden: &Option<Vec<Vec<Range<u32>>>>| -> Vec<String> {
             let eols = eols.map(|e| &e[side.index()]);
             lines
                 .iter()
                 .enumerate()
                 .map(|(i, line)| {
-                    let mut key = match &hidden[side.index()] {
+                    let mut key = match hidden {
                         Some(hidden) => normalize(&without(line, &hidden[i]), options).into_owned(),
                         None => normalize(line, options).into_owned(),
                     };
@@ -267,7 +267,15 @@ impl Comparison {
                 })
                 .collect()
         };
-        let (left_keys, right_keys) = (keys(&left, Side::Left), keys(&right, Side::Right));
+        let (left_keys, right_keys) = (keys(&left, Side::Left, &hidden[0]), keys(&right, Side::Right, &hidden[1]));
+        // 有的列只在找对应的行时不看，这时另用一份。
+        let to_align = |lines: &[&str], side: Side| {
+            let hidden = context.columns.as_ref().and_then(|c| c.hidden_to_align(side, lines));
+            hidden.is_some().then(|| keys(lines, side, &hidden))
+        };
+        let own = [to_align(&left, Side::Left), to_align(&right, Side::Right)];
+        let apart = own.iter().any(Option::is_some);
+        let [left_pairing, right_pairing] = [own[0].as_ref().unwrap_or(&left_keys), own[1].as_ref().unwrap_or(&right_keys)];
         let algorithm = match options.algorithm {
             DiffAlgorithm::Myers => Algorithm::Myers,
             DiffAlgorithm::Minimal => Algorithm::MyersMinimal,
@@ -276,8 +284,8 @@ impl Comparison {
         // 两行之间 `l` 和 `r` 里的差异。
         let differences = |l: Range<u32>, r: Range<u32>| -> Vec<(Range<u32>, Range<u32>)> {
             let mut input = InternedInput::<&str>::default();
-            input.update_before(left_keys[range(&l)].iter().map(String::as_str));
-            input.update_after(right_keys[range(&r)].iter().map(String::as_str));
+            input.update_before(left_pairing[range(&l)].iter().map(String::as_str));
+            input.update_after(right_pairing[range(&r)].iter().map(String::as_str));
             let mut diff = Diff::compute(algorithm, &input);
             if options.indent_heuristic {
                 diff.postprocess_lines(&input);
@@ -342,7 +350,30 @@ impl Comparison {
             from = to;
         }
         if options.align_similar {
-            found = found.into_iter().flat_map(|(l, r)| align(&left_keys, &right_keys, l, r)).collect();
+            found = found.into_iter().flat_map(|(l, r)| align(left_pairing, right_pairing, l, r)).collect();
+        }
+        if apart {
+            // 对上了的行，连同刚才没看的列再比一次。
+            let mut all: Vec<(Range<u32>, Range<u32>)> = Vec::new();
+            let (mut l, mut r) = (0, 0);
+            for (before, after) in found.into_iter().chain([(left.len() as u32..left.len() as u32, right.len() as u32..right.len() as u32)]) {
+                let mut open = false;
+                while l < before.start {
+                    let differs = left_keys[l as usize] != right_keys[r as usize];
+                    match all.last_mut() {
+                        Some((a, b)) if differs && open => (a.end, b.end) = (l + 1, r + 1),
+                        _ if differs => all.push((l..l + 1, r..r + 1)),
+                        _ => {}
+                    }
+                    open = differs;
+                    (l, r) = (l + 1, r + 1);
+                }
+                (l, r) = (before.end, after.end);
+                if !before.is_empty() || !after.is_empty() {
+                    all.push((before, after));
+                }
+            }
+            found = all;
         }
         for (before, after) in found {
             row += before.start - left_end;

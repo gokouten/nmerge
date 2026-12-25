@@ -296,11 +296,7 @@ impl App {
                         };
                         launch.names[place].clone().map(SharedString::from)
                     };
-                    match doc {
-                        Doc::Text(store) => store.sides().iter().for_each(|s| store.pane(*s).caption.set(names(*s))),
-                        Doc::Folder(folder) => folder.captions.set([Side::Left, Side::Right, Side::Middle].map(names)),
-                        _ => {}
-                    }
+                    doc.sides().iter().for_each(|s| doc.set_caption(*s, names(*s)));
                 }
             }
         }

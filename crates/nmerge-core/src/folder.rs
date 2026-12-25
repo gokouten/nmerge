@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Rules, Side, TextFile, renames::Renames};
+use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Rules, Side, TextFile, properties::{self, Values}, renames::Renames};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,6 +58,8 @@ pub struct FolderOptions {
     pub skip_links: bool,
     /// 同时用几个处理器核心，零是全部。
     pub threads: usize,
+    /// 比较时顺便读出来的附加属性，是 [`crate::PROPERTIES`] 里的名字。
+    pub properties: Vec<&'static str>,
 }
 
 impl Default for FolderOptions {
@@ -79,6 +81,7 @@ impl Default for FolderOptions {
             stop_at_first: false,
             skip_links: false,
             threads: 0,
+            properties: Vec::new(),
         }
     }
 }
@@ -144,6 +147,7 @@ pub struct Details {
     pub ignored: Option<usize>,
     pub encodings: [Option<String>; 3],
     pub eols: [Option<&'static str>; 3],
+    pub properties: [Values; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,6 +297,7 @@ impl FolderComparison {
             item.moved.swap(x, y);
             item.details.encodings.swap(x, y);
             item.details.eols.swap(x, y);
+            item.details.properties.swap(x, y);
             item.details.odd.iter_mut().for_each(turn);
             if let Status::Only(side) | Status::Missing(side) = &mut item.status {
                 turn(side);
@@ -363,7 +368,13 @@ impl FolderComparison {
                     (Status::Aborted, Details::default())
                 } else {
                     progress.at(&self.items[i].paths[0]);
-                    self.judge(i, options)
+                    let (status, mut details) = self.judge(i, options);
+                    if !options.properties.is_empty() {
+                        for side in self.sides().iter().filter(|s| self.items[i].exists(**s)) {
+                            details.properties[side.index()] = properties::read(&self.path(i, *side), &options.properties);
+                        }
+                    }
+                    (status, details)
                 };
                 results.lock().unwrap().push((i, done.0, done.1));
                 progress.done.fetch_add(1, Relaxed);

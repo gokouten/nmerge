@@ -61,12 +61,26 @@ pub struct Columns {
     pub table: Table,
     /// 各栏不参加比较的列，按 [`Side::index`] 排。
     pub ignored: [Vec<u32>; 3],
+    /// 只在找哪一行对着哪一行时不看的列；行对好以后，这些列不同仍算差异。
+    pub unaligned: [Vec<u32>; 3],
 }
 
 impl Columns {
     /// `side` 各行里不看的部分；没有时是 `None`。
     pub(crate) fn hidden(&self, side: Side, lines: &[&str]) -> Option<Vec<Vec<Range<u32>>>> {
-        let ignored = &self.ignored[side.index()];
+        self.leave_out(&self.ignored[side.index()], lines)
+    }
+
+    /// 找对应的行时各行里不看的部分。不比较的列也算；没有另外要去掉的列时是 `None`。
+    pub(crate) fn hidden_to_align(&self, side: Side, lines: &[&str]) -> Option<Vec<Vec<Range<u32>>>> {
+        let own = &self.unaligned[side.index()];
+        if own.is_empty() {
+            return None;
+        }
+        self.leave_out(&[&self.ignored[side.index()][..], own].concat(), lines)
+    }
+
+    fn leave_out(&self, ignored: &[u32], lines: &[&str]) -> Option<Vec<Vec<Range<u32>>>> {
         if ignored.is_empty() {
             return None;
         }
@@ -90,10 +104,9 @@ impl Columns {
 
     /// 两次对比里第 `i` 次用的：左、中、右里相邻的两栏。
     pub(crate) fn pair(&self, i: usize) -> Columns {
-        let of = |s: Side| self.ignored[s.index()].clone();
-        let two = if i == 0 { [of(Side::Left), of(Side::Middle)] } else { [of(Side::Middle), of(Side::Right)] };
-        let [a, b] = two;
-        Columns { table: self.table, ignored: [a, b, Vec::new()] }
+        let [a, b] = if i == 0 { [Side::Left, Side::Middle] } else { [Side::Middle, Side::Right] };
+        let two = |all: &[Vec<u32>; 3]| [all[a.index()].clone(), all[b.index()].clone(), Vec::new()];
+        Columns { table: self.table, ignored: two(&self.ignored), unaligned: two(&self.unaligned) }
     }
 }
 
@@ -130,7 +143,7 @@ mod tests {
     }
 
     fn compare(l: &str, r: &str, left: &[u32], right: &[u32]) -> Comparison {
-        let columns = Columns { table: CSV, ignored: [left.to_vec(), right.to_vec(), Vec::new()] };
+        let columns = Columns { table: CSV, ignored: [left.to_vec(), right.to_vec(), Vec::new()], unaligned: Default::default() };
         Comparison::with_context(l, r, &Options::default(), &Context { columns: Some(columns), ..Context::default() })
     }
 
@@ -147,8 +160,19 @@ mod tests {
     }
 
     #[test]
+    fn a_column_left_out_of_the_alignment_still_counts() {
+        // 编号全都变了，按名字才对得上。
+        let (l, r) = ("1,ann\n2,bob\n3,cat\n", "7,new\n8,ann\n2,bob\n9,cat\n");
+        let columns = Columns { table: CSV, ignored: Default::default(), unaligned: [vec![0], vec![0], Vec::new()] };
+        let c = Comparison::with_context(l, r, &Options::default(), &Context { columns: Some(columns), ..Context::default() });
+        let ranges: Vec<_> = c.hunks.iter().map(|h| (h.left.clone(), h.right.clone())).collect();
+        assert_eq!(ranges, [(0..0, 0..1), (0..1, 1..2), (2..3, 3..4)]);
+        assert_eq!(c.rows, 5);
+    }
+
+    #[test]
     fn three_panes_ignore_columns_too() {
-        let columns = Columns { table: CSV, ignored: [vec![1], vec![1], vec![1]] };
+        let columns = Columns { table: CSV, ignored: [vec![1], vec![1], vec![1]], unaligned: Default::default() };
         let context = Context { columns: Some(columns), ..Context::default() };
         let c = Comparison::three_way(["a,1\nb\n", "a,2\nb\n", "a,3\nB\n"], &Options::default(), None, &[], &context);
         assert_eq!(c.hunks.len(), 1);

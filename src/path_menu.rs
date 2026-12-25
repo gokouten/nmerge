@@ -1,0 +1,113 @@
+//! 路径栏的右键菜单：复制路径、改标题、直接写路径打开。
+
+use std::path::PathBuf;
+
+use nmerge_core::Side;
+use nsh_core::{element::desktop::{MenuItem, popup_menu}, prelude::*};
+
+use crate::{
+    app::{App, Doc},
+    command::Command::*,
+    dialogs,
+    files::{Content, Files},
+};
+
+/// `is` 认出是哪个标签里的；几个窗口一起显示时，点到的不一定是活动的。
+pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
+    let Some(tab) = app.tabs.with_untracked(|tabs| tabs.iter().find(|t| is(&t.doc)).copied()) else { return };
+    app.active.set(tab.id);
+    let doc = tab.doc;
+    let at = doc.sides().iter().position(|s| *s == side).unwrap_or(0);
+    let path = untracked(|| doc.files())[at].0.clone();
+    let title = untracked(|| doc.title(side));
+    let copy = |label: &str, text: Option<String>| {
+        MenuItem::new(label).disabled(text.is_none()).on_select(move || {
+            if let Some(text) = &text {
+                let _ = set_clipboard_text(text.clone());
+            }
+        })
+    };
+    let shown = title.clone();
+    let edit_title = move || {
+        dialogs::one_line("编辑标题", "标题（空着就显示路径）：", shown.clone(), move |text| {
+            let caption = Some(text.trim()).filter(|t| !t.is_empty()).map(|t| SharedString::from(t.to_owned()));
+            doc.set_caption(side, caption);
+            true
+        });
+    };
+    let typed = path.as_ref().map_or_else(String::new, |p| p.display().to_string());
+    let edit_path = move || {
+        dialogs::one_line("编辑路径", "打开这个路径：", typed.clone(), move |text| {
+            let path = PathBuf::from(text.trim());
+            let right = if matches!(doc, Doc::Folder(_)) { path.is_dir() } else { path.is_file() };
+            if right {
+                doc.open_path(side, path);
+            } else {
+                app.start(app.tell("找不到", path.display().to_string()));
+            }
+            right
+        });
+    };
+    let folder = matches!(doc, Doc::Folder(_));
+    let mut all = vec![
+        copy("复制(C)", Some(title)),
+        copy("复制完整路径(F)", path.as_ref().map(|p| p.display().to_string())),
+        copy("复制文件名(N)", path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned())),
+        MenuItem::separator(),
+        MenuItem::new("编辑标题(E)...").on_select(edit_title),
+        MenuItem::new("编辑路径(P)...").on_select(edit_path),
+    ];
+    if !folder {
+        all.extend([
+            MenuItem::separator(),
+            MenuItem::new("打开剪贴板(L)").on_select(move || OpenClipboard.run(app)),
+            MenuItem::new("打开(O)...").on_select(move || OpenSide(side).run(app)),
+            MenuItem::new("保存(S)").disabled(!untracked(|| SaveSide(side).enabled(app))).on_select(move || SaveSide(side).run(app)),
+        ]);
+    }
+    let _ = popup_menu(all);
+}
+
+impl Doc {
+    pub fn sides(&self) -> &'static [Side] {
+        match self {
+            Doc::Text(store) => store.sides(),
+            Doc::Image(i) => i.files.sides(),
+            Doc::Binary(b) => b.files.sides(),
+            Doc::Folder(folder) => folder.sides(),
+        }
+    }
+
+    /// 路径栏上显示的。
+    fn title(&self, side: Side) -> String {
+        match self {
+            Doc::Text(store) => store.pane(side).title(),
+            Doc::Image(i) => i.files.slot(side).title(),
+            Doc::Binary(b) => b.files.slot(side).title(),
+            Doc::Folder(folder) => folder.shown_title(side),
+        }
+    }
+
+    /// 代替路径显示的说明；`None` 又显示路径。
+    pub fn set_caption(&self, side: Side, caption: Option<SharedString>) {
+        match self {
+            Doc::Text(store) => store.pane(side).caption.set(caption),
+            Doc::Image(i) => i.files.slot(side).caption.set(caption),
+            Doc::Binary(b) => b.files.slot(side).caption.set(caption),
+            Doc::Folder(folder) => folder.captions.update(|c| c[side.index()] = caption),
+        }
+    }
+
+    fn open_path(&self, side: Side, path: PathBuf) {
+        fn into<T: Content>(files: Files<T>, side: Side, path: PathBuf) {
+            files.dropped(side, vec![path]);
+        }
+        self.set_caption(side, None);
+        match self {
+            Doc::Text(store) => store.dropped(side, vec![path]),
+            Doc::Image(i) => into(i.files, side, path),
+            Doc::Binary(b) => into(b.files, side, path),
+            Doc::Folder(folder) => folder.change_root(side, path),
+        }
+    }
+}

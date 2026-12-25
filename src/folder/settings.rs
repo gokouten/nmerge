@@ -197,6 +197,18 @@ impl FolderSettings {
         self.columns(three).iter().filter(|(_, on)| *on).filter_map(|(key, _)| columns::find(key)).collect()
     }
 
+    /// 显示的列里有哪些要另外从文件里读，次序固定。
+    pub fn wanted_properties(&self, three: bool) -> Vec<&'static str> {
+        let name = |c: &&columns::Column| match c.kind {
+            columns::Kind::Property(_, name) => Some(name),
+            _ => None,
+        };
+        let mut all: Vec<_> = self.shown_columns(three).iter().filter_map(name).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
     pub fn method_name(&self) -> &'static str {
         METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| m.2)
     }
@@ -220,6 +232,7 @@ impl FolderSettings {
             stop_at_first: self.stop_at_first,
             skip_links: self.skip_links,
             threads: self.threads,
+            properties: Vec::new(),
         }
     }
 

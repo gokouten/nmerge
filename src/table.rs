@@ -96,7 +96,7 @@ pub struct Grid {
 
 impl Grid {
     pub fn new(table: Table) -> Grid {
-        Grid { columns: Columns { table, ignored: Default::default() }, headers: false, wider: Vec::new() }
+        Grid { columns: Columns { table, ignored: Default::default(), unaligned: Default::default() }, headers: false, wider: Vec::new() }
     }
 }
 
@@ -457,9 +457,23 @@ impl Store {
 
     /// 比较时不看这一列；`only` 时只在这一栏不看。再选一次恢复。
     pub fn ignore_column(&self, side: Side, column: u32, only: bool) {
+        self.leave_out(side, column, only, |c| &mut c.ignored);
+    }
+
+    /// 找对应的行时不看这一列，用法同 [`Self::ignore_column`]。
+    pub fn unalign_column(&self, side: Side, column: u32, only: bool) {
+        self.leave_out(side, column, only, |c| &mut c.unaligned);
+    }
+
+    pub fn align_all_columns(&self) {
+        self.change_grid(|g| g.columns.unaligned = Default::default());
+    }
+
+    fn leave_out(&self, side: Side, column: u32, only: bool, of: impl Fn(&mut Columns) -> &mut [Vec<u32>; 3]) {
         self.change_grid(|g| {
-            let on = !g.columns.ignored[side.index()].contains(&column);
-            for (i, list) in g.columns.ignored.iter_mut().enumerate() {
+            let all = of(&mut g.columns);
+            let on = !all[side.index()].contains(&column);
+            for (i, list) in all.iter_mut().enumerate() {
                 if only && i != side.index() {
                     continue;
                 }
