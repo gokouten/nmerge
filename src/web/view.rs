@@ -248,6 +248,8 @@ fn body(pages: Pages, side: Side) -> impl IntoElement {
             .top(move || shifted(pages.shift.1, room.get().1, |w| w.height))
             .w(move || size(|w| w.width, room.get().0))
             .h(move || size(|w| w.height, room.get().1))
+            // 没有写底色的网页，浏览器里是白的。
+            .bg(rgb(0xff_ffff))
             .child(page);
         let area = view()
             .flex_1()
