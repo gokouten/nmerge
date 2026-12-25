@@ -22,6 +22,7 @@ use crate::{
     app::App,
     folder::Folder,
     history::{EolStep, History},
+    merge_result::Session,
     search::Find,
     settings,
     ui::{theme::{self, Palette}, tool_button::ToolSize},
@@ -162,6 +163,10 @@ impl PartialEq for Source {
 }
 
 impl Source {
+    pub fn file(&self, side: Side) -> &TextFile {
+        &self.files[side.index()]
+    }
+
     /// 每栏各个换行是哪种。
     pub fn eols(&self) -> [Eols; 3] {
         EVERY.map(|s| self.files[s.index()].eols(&self.texts[s.index()]))
@@ -189,6 +194,10 @@ pub struct ViewOptions {
     pub tab_bar: bool,
     pub location_pane: bool,
     pub diff_pane: bool,
+    /// 合并时显示合并结果窗格。
+    pub result_pane: bool,
+    /// 三路合并时结果另外拼一份，而不是直接改中间一栏。
+    pub merge_apart: bool,
     pub whitespace: bool,
     pub line_numbers: bool,
     pub zoom: i32,
@@ -246,6 +255,8 @@ impl Default for ViewOptions {
             tab_bar: true,
             location_pane: true,
             diff_pane: true,
+            result_pane: true,
+            merge_apart: true,
             whitespace: false,
             line_numbers: false,
             zoom: 0,
@@ -302,6 +313,10 @@ pub struct Store {
     /// 选中的差异。
     pub current: Signal<Option<usize>>,
     pub viewport: Signal<Viewport>,
+    /// 正在合并时才有，见 `merge_result`。
+    pub session: Signal<Option<Session>>,
+    /// 合并结果窗格的高度。
+    pub result_height: Signal<f32>,
     pub message: Signal<SharedString>,
     pub history: History,
     pub find: Find,
@@ -344,6 +359,8 @@ impl Store {
             compared: signal(Compared::default()),
             current: signal(None),
             viewport: signal(Viewport::default()),
+            session: signal(None),
+            result_height: signal(200.0),
             message: signal(SharedString::from("就绪")),
             history: History::new(),
             find: Find::new(),
@@ -438,6 +455,10 @@ impl Store {
     }
 
     fn recompare(&self, source: Source) {
+        // 合并时对比结果是固定的，差异的序号不能变。
+        if self.session_now().is_some() {
+            return self.say("比较的设置在合并结束后生效");
+        }
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
         if source.texts.iter().map(|t| t.len()).sum::<usize>() <= INSTANT {
@@ -473,6 +494,9 @@ impl Store {
 
     /// 与现有文本一致的对比结果；后台还没算完就现在算。
     pub fn fresh(&self) -> Compared {
+        if let Some(session) = self.session_now() {
+            return session.compared();
+        }
         let source = untracked(|| self.source());
         let known = self.compared.get_untracked();
         if known.source == source {
@@ -559,7 +583,7 @@ impl Store {
     // 合并
 
     /// 选区涉及的差异；没有选区时是选中的差异，再没有就是光标所在的差异。
-    fn chosen(&self, compared: &Compared) -> Vec<usize> {
+    pub(crate) fn chosen(&self, compared: &Compared) -> Vec<usize> {
         let side = self.active.get_untracked();
         let comparison = &compared.comparison;
         let selection = self.pane(side).api().and_then(|a| a.selections().last().copied());
@@ -613,8 +637,11 @@ impl Store {
         true
     }
 
-    /// 自动合并到中间一栏，然后停在第一处冲突上。
+    /// 自动合并到合并结果里，或直接合并到中间一栏，然后停在第一处冲突上。
     pub fn auto_merge(&self) {
+        if self.session_now().is_some() || self.view.with_untracked(|v| v.merge_apart) {
+            return self.merge_into_result();
+        }
         // 分清是谁改的，靠中间还是共同祖先；改过以后就分不清了，再合并会把合并好的又换回去。
         if self.pane(Side::Middle).modified.get_untracked() {
             return self.say("中间已经改过，要重新自动合并请先撤销或重新加载");
@@ -714,6 +741,9 @@ impl Store {
 
     /// 在活动窗格执行编辑器命令。
     pub fn edit_command(&self, command: EditorCommand) {
+        if self.result_command(command.clone()) {
+            return;
+        }
         if let Some(api) = self.pane(self.active.get_untracked()).api() {
             api.run(command);
         }
@@ -912,6 +942,10 @@ impl Store {
 
     /// 重新加载别的程序改过的文件。
     pub fn reload_changed(&self) {
+        // 合并要靠固定的原文，结束以后再看。
+        if self.session_now().is_some() {
+            return;
+        }
         let changed = self.sides().iter().filter_map(|&side| {
             let document = self.pane(side).document.get_untracked();
             let path = document.path.clone()?;
@@ -940,7 +974,7 @@ impl Store {
         }
     }
 
-    /// 把冲突文件拆成的几份放进各栏。
+    /// 把冲突文件拆成的几份放进各栏。结果另外拼一份时三栏都只看不改，结果写回原来的文件。
     pub fn put_conflict(&self, path: PathBuf, stamp: Stamp, file: TextFile, parts: Conflicts) {
         let named = |kind: &str, name: &str| Some(if name.is_empty() { kind.to_owned() } else { format!("{kind}：{name}") });
         let part = |text: String, label| {
@@ -954,6 +988,14 @@ impl Store {
                 self.pane(side).lock.set(true);
                 self.put(side, part(text, named(kind, &name)));
             }
+        }
+        if self.view.with_untracked(|v| v.merge_apart) {
+            let (name, text) = parts.ours;
+            self.put(Side::Right, part(text, named("自己的", &name)));
+            if self.begin_merge(Some(path)).is_some() {
+                self.next_conflict(true);
+            }
+            return;
         }
         // 右边保存时写回原来的文件，所以一打开就算改过。
         self.put(Side::Right, Document::opened(path, file, stamp));
@@ -1026,6 +1068,16 @@ impl Store {
                 }
             },
         };
+        let Some((file, stamp)) = self.write_file(path.clone(), TextFile::clone(&document.file), text).await else { return false };
+        pane.document.set(DocumentRef(Rc::new(Document::opened(path, file, stamp))));
+        if let Some((folder, item)) = self.origin.get_untracked().filter(|_| !elsewhere) {
+            folder.file_saved(&item);
+        }
+        true
+    }
+
+    /// 按设置留好备份，再把 `text` 用 `file` 的编码和换行符写进 `path`。
+    pub(crate) async fn write_file(&self, path: PathBuf, mut file: TextFile, text: SharedString) -> Option<(TextFile, Stamp)> {
         let settings = self.app.shared.files.get_untracked();
         if settings.backup_files {
             let (backup, original) = (settings.backup(), path.clone());
@@ -1037,42 +1089,32 @@ impl Store {
             if let Some(e) = failed
                 && !self.confirm("备份没有做成", format!("{}\n{e}", path.display()), "仍然保存").await
             {
-                return false;
+                return None;
             }
         }
         let keep = settings.keep_times.then(|| std::fs::metadata(&path).and_then(|m| m.modified()).ok()).flatten();
-        let mut file = TextFile::clone(&document.file);
-        let (to, body) = (path.clone(), text.clone());
+        let to = path.clone();
         let written = blocking(move || {
-            let mut stamp = file.save(&to, &body)?;
+            let mut stamp = file.save(&to, &text)?;
             if let Some(time) = keep {
                 let kept = std::fs::File::options().write(true).open(&to).and_then(|f| f.set_modified(time));
                 if kept.is_ok() {
                     stamp = Stamp::of(&to).map_err(nmerge_core::SaveError::Io)?;
                 }
             }
-            file.saved(&body);
+            file.saved(&text);
             Ok::<_, nmerge_core::SaveError>((file, stamp))
-        })
-        .await;
-        match written {
-            Ok(Ok((file, stamp))) => {
+        });
+        let why = match written.await {
+            Ok(Ok(done)) => {
                 self.say(format!("已保存 {}", path.display()));
-                pane.document.set(DocumentRef(Rc::new(Document::opened(path, file, stamp))));
-                if let Some((folder, item)) = self.origin.get_untracked().filter(|_| !elsewhere) {
-                    folder.file_saved(&item);
-                }
-                true
+                return Some(done);
             }
-            Ok(Err(e)) => {
-                self.fail("保存失败", format!("{}\n{e}", path.display())).await;
-                false
-            }
-            Err(e) => {
-                self.fail("保存失败", e.to_string()).await;
-                false
-            }
-        }
+            Ok(Err(e)) => format!("{}\n{e}", path.display()),
+            Err(e) => e.to_string(),
+        };
+        self.fail("保存失败", why).await;
+        None
     }
 
     pub fn convert_eol(&self, eol: Eol) {
@@ -1129,10 +1171,18 @@ impl Store {
         names.any(|n| Some(n) != first) && !self.options.with(|o| o.ignore_codepage)
     }
 
+    /// 有没保存的修改，包括合并结果。
+    pub fn has_changes(&self) -> bool {
+        self.sides().iter().any(|s| self.pane(*s).modified.get()) || self.session.get().is_some_and(|s| s.is_modified())
+    }
+
     // 询问
 
     /// 这几栏的修改可以丢掉吗：没改过，或用户已保存或放弃。
     pub async fn may_discard(&self, sides: &[Side]) -> bool {
+        if !self.end_merge().await {
+            return false;
+        }
         let modified: Vec<Side> =
             sides.iter().copied().filter(|s| self.pane(*s).modified.get_untracked()).collect();
         if modified.is_empty() {

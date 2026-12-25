@@ -4,7 +4,16 @@ mod common;
 
 use std::fs;
 
-use common::{open_one, open_three};
+use common::{Case, open_one, open_three};
+use nsh_testing::DialogAnswer;
+
+/// 自动合并直接改中间一栏，不另外拼结果。
+fn merge_in_place(t: &mut Case) {
+    t.choose(&["编辑(E)", "选项(O)..."]);
+    t.app.press("role:button[比较/合并]").unwrap();
+    t.app.press("role:checkbox[合并时另外拼出合并结果]").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+}
 
 /// 第 1 处左侧改过，第 2 处右侧改过，第 3 处是冲突。
 const FILES: [&str; 3] = ["A\nb\nc\nd\ne1\n", "a\nb\nc\nd\ne\n", "a\nb\nC\nd\ne2\n"];
@@ -13,6 +22,7 @@ const FILES: [&str; 3] = ["A\nb\nc\nd\ne1\n", "a\nb\nc\nd\ne\n", "a\nb\nC\nd\ne2
 fn merges_both_sides_into_the_middle_and_stops_at_the_conflict() {
     let mut t = open_three("merge", FILES);
     t.see("有 3 处差异");
+    merge_in_place(&mut t);
     t.keys(&["ctrl+alt+m"]);
     t.see("自动合并了 2 处，还有 1 处冲突");
     t.see("第 3 处差异（共 3 处）");
@@ -29,6 +39,7 @@ fn merges_both_sides_into_the_middle_and_stops_at_the_conflict() {
 fn a_second_merge_does_not_undo_the_first() {
     let mut t = open_three("again", FILES);
     t.see("有 3 处差异");
+    merge_in_place(&mut t);
     t.keys(&["ctrl+alt+m"]);
     t.see("自动合并了 2 处，还有 1 处冲突");
     t.keys(&["ctrl+alt+m"]);
@@ -73,10 +84,57 @@ fn a_conflicted_file_opens_in_three_panes_and_saves_back() {
     let file = t.left.with_file_name("merge.txt");
     t.see("对方的：topic");
     t.see("共同祖先：base");
-    t.see("有 1 处差异");
-    // 三栏各不相同；把对方的一路带到右边，存回原文件。
-    t.keys(&["f6", "f6", "alt+down"]);
+    t.see("冲突：1，没选的：1");
+    // 没选就存，冲突标记还在；选了再存就没有了。
+    t.app.on_dialog(|_| DialogAnswer::Press("保存".to_owned()));
     t.keys(&["mod+s"]);
     t.saying("已保存");
-    assert_eq!(fs::read_to_string(&file).unwrap(), "1\nmine\n2\n");
+    let kept = fs::read_to_string(&file).unwrap();
+    assert!(kept.contains("mine\n|||||||") && kept.contains("=======\ntheirs\n>>>>>>>"), "{kept}");
+    t.keys(&["mod+shift+3"]);
+    t.see("冲突：0，没选的：0");
+    t.keys(&["mod+s"]);
+    t.app.wait_until("saved", std::time::Duration::from_secs(5), |_| fs::read_to_string(&file).unwrap() == "1\nmine\n2\n").unwrap();
+}
+
+#[test]
+fn builds_a_result_without_touching_the_files() {
+    let mut t = open_three("result", FILES);
+    t.see("有 3 处差异");
+    t.keys(&["ctrl+alt+m"]);
+    t.see("自动合并了 2 处，还有 1 处冲突");
+    t.see("冲突：1，没选的：1");
+    // 选右侧再加上左侧，两份都要；撤销一次只剩右侧。
+    t.keys(&["mod+shift+3"]);
+    t.see("冲突：0，没选的：0");
+    t.keys(&["mod+shift+1"]);
+    t.see("e1\u{fffc}");
+    t.keys(&["mod+z"]);
+    t.app.wait_until("只剩右侧", std::time::Duration::from_secs(5), |s| !s.texts().contains(&"e1\u{fffc}")).unwrap();
+    t.see("e2\u{fffc}");
+    t.keys(&["mod+z"]);
+    t.see("冲突：1，没选的：1");
+    t.keys(&["mod+y"]);
+    t.see("冲突：0，没选的：0");
+    // 原文没有动；结束时问要不要保存。
+    t.app.on_dialog(|d| {
+        assert_eq!(d.title.as_deref(), Some("保存合并结果？"));
+        DialogAnswer::Press("不保存".to_owned())
+    });
+    t.choose(&["合并(M)", "结束合并"]);
+    t.see("合并已结束");
+    for (name, text) in ["left.txt", "middle.txt", "right.txt"].iter().zip(FILES) {
+        assert_eq!(fs::read_to_string(t.left.with_file_name(name)).unwrap(), text);
+    }
+}
+
+#[test]
+fn a_placeholder_cannot_be_typed_over() {
+    let mut t = open_three("placeholder", FILES);
+    t.see("有 3 处差异");
+    t.choose(&["合并(M)", "开始合并(I)"]);
+    t.see("冲突：1，没选的：3");
+    t.app.type_text("合并结果", "x").unwrap();
+    t.see("先给这处差异选取一侧，再修改");
+    t.see("冲突：1，没选的：3");
 }

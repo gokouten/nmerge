@@ -105,10 +105,16 @@ impl Store {
     }
 
     pub fn undo(&self) {
+        if self.result_command(EditorCommand::Undo) {
+            return;
+        }
         self.travel(self.history.undo, self.history.redo, EditorCommand::Undo);
     }
 
     pub fn redo(&self) {
+        if self.result_command(EditorCommand::Redo) {
+            return;
+        }
         self.travel(self.history.redo, self.history.undo, EditorCommand::Redo);
     }
 

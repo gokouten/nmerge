@@ -67,6 +67,17 @@ pub enum Command {
     NextConflict,
     PreviousConflict,
     AutoMerge,
+    StartMerge,
+    EndMerge,
+    /// 合并时选取或取消一侧。
+    Choose(Side),
+    /// 没解决的冲突都取一侧。
+    ChooseAll(Side),
+    ResultPane,
+    SaveResult,
+    SaveResultAs,
+    /// 合并结果的换行符；`None` 是每行保持原样。
+    ResultEol(Option<Eol>),
     /// 向右或向左复制：从 `Side` 往对面，三路时见 [`Store::route`]。
     CopyFrom(Side),
     /// 从活动窗格左边或右边的一栏复制过来。
@@ -207,6 +218,10 @@ const IN_TEXT: &[(&str, Command)] = &[
     ("alt+shift+up", PreviousConflict),
     ("shift+f7", PreviousConflict),
     ("ctrl+alt+m", AutoMerge),
+    ("mod+shift+1", Choose(Side::Left)),
+    // 两路时第二栏就是右侧，与 `CopyDifferenceText` 一样。
+    ("mod+shift+2", Choose(Side::Middle)),
+    ("mod+shift+3", Choose(Side::Right)),
     ("alt+1", NextBetween(Side::Left, Side::Middle)),
     ("alt+shift+1", PreviousBetween(Side::Left, Side::Middle)),
     ("alt+2", NextBetween(Side::Left, Side::Right)),
@@ -333,14 +348,26 @@ impl Command {
 
     fn enabled_in_text(self, store: &Store) -> bool {
         let modified = |s: Side| store.pane(s).modified.get();
+        let merging = store.session.get().is_some();
         match self {
+            StartMerge => !merging && store.significant() > 0,
+            EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) | Undo | Redo if merging => true,
+            EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) => false,
+            // 合并时几份原文不能动。
+            SaveSide(_) | ReadOnly(_) | SwapPanes(..) | ConvertEol(_) | Encoding if merging => false,
+            Save if merging => true,
+            AutoMerge if merging => store.three,
+            Cut | Paste if merging && store.session.with(|s| s.is_some_and(|s| s.focused.get())) => true,
             // 两路对比没有中间一栏，但 Ctrl+2 在两路时指右侧。
             OpenSide(Side::Middle) | SaveSide(Side::Middle) | SaveAs(Side::Middle) | ReadOnly(Side::Middle)
             | NextOnly(Side::Middle) | PreviousOnly(Side::Middle) | NextBetween(..) | PreviousBetween(..)
             | SwapPanes(Side::Middle, _) | SwapPanes(_, Side::Middle)
                 if !store.three => false,
-            NextConflict | PreviousConflict => store.compared.with(|c| store.three && c.comparison.hunks.iter().any(conflict)),
-            AutoMerge => store.three && store.significant() > 0 && !store.pane(Side::Middle).read_only.get(),
+            NextConflict | PreviousConflict => store.compared.with(|c| (store.three || merging) && c.comparison.hunks.iter().any(conflict)),
+            AutoMerge => {
+                let apart = store.view.with(|v| v.merge_apart);
+                store.three && store.significant() > 0 && (apart || !store.pane(Side::Middle).read_only.get())
+            }
             Save => store.sides().iter().copied().any(modified),
             SaveSide(s) => modified(s),
             CopyDifferenceText(_) => store.significant() > 0,
@@ -376,6 +403,8 @@ impl Command {
             Wrap => view(|v| v.wrap),
             ViewLineDifferences => Some(options.inline),
             DiffPane => view(|v| v.diff_pane),
+            ResultPane => Some(store.session.get().is_some() && store.view.with(|v| v.result_pane)),
+            ResultEol(eol) => store.session.get().map(|s| s.eol.get() == eol),
             LocationPane => view(|v| v.location_pane),
             CompareWhitespace(w) => Some(options.whitespace == w),
             IgnoreCase => Some(options.ignore_case),
@@ -399,6 +428,7 @@ impl Command {
         let view = |f: &dyn Fn(&mut ViewOptions)| store.view.update(|v| f(v));
         match self {
             OpenSide(s) => store.open(Some(s)),
+            Save if store.session_now().is_some() => store.save_result(false),
             Save => store.save(store.sides()),
             SaveSide(s) => store.save(&[s]),
             SaveAs(s) => store.save_as(s),
@@ -442,9 +472,27 @@ impl Command {
             PreviousOnly(s) => store.previous(only(store, s)),
             NextBetween(a, b) => store.next(between(a, b)),
             PreviousBetween(a, b) => store.previous(between(a, b)),
-            NextConflict => store.next(conflict),
-            PreviousConflict => store.previous(conflict),
+            NextConflict => store.next_conflict(true),
+            PreviousConflict => store.next_conflict(false),
             AutoMerge => store.auto_merge(),
+            StartMerge => {
+                if store.begin_merge(None).is_some() {
+                    store.first();
+                }
+            }
+            EndMerge => store.start(async move {
+                store.end_merge().await;
+            }),
+            Choose(s) => store.choose(if s == Side::Middle && !store.three { Side::Right } else { s }),
+            ChooseAll(s) => store.choose_all(s),
+            ResultPane => view(&|v| v.result_pane = !v.result_pane),
+            SaveResult => store.save_result(false),
+            SaveResultAs => store.save_result(true),
+            ResultEol(eol) => {
+                if let Some(session) = store.session_now() {
+                    session.eol.set(eol);
+                }
+            }
             CopyFrom(s) => store.copy(untracked(|| store.route(s.other())), false),
             CopyAndAdvance(s) => store.copy(untracked(|| store.route(s.other())), true),
             CopyAll(s) => store.copy_everything(untracked(|| store.route(s.other()))),
@@ -459,6 +507,9 @@ impl Command {
                 let next = store.beside(store.active.get_untracked(), true).unwrap_or(Side::Left);
                 // 焦点的消息晚一步才到，连按两次时不能等它。
                 store.active.set(next);
+                if let Some(session) = store.session_now() {
+                    session.focused.set(false);
+                }
                 if let Some(api) = store.pane(next).api() {
                     api.focus();
                 }
@@ -538,12 +589,18 @@ pub fn ask_before_quitting(app: App) {
 const MERGE_KEYS: &[(&str, Command)] =
     &[("down", Next), ("up", Previous), ("right", CopyFrom(Side::Left)), ("left", CopyFrom(Side::Right))];
 
+/// 键盘在合并结果里时，这几个键用来选取，不用来跳转。
+const RESULT_KEYS: &[(&str, Command)] =
+    &[("alt+1", Choose(Side::Left)), ("alt+2", Choose(Side::Middle)), ("alt+3", Choose(Side::Right))];
+
 /// 登记全部快捷键。编辑器自己也用其中几个（Alt+上下移动行），这里优先。
 pub fn bind_shortcuts(app: App) {
     let kind = computed(move || match app.doc() {
-        Some(Doc::Text(store)) => (true, false, store.merging.get()),
-        Some(Doc::Folder(folder)) => (false, folder.renaming.with(|r| r.is_none()), false),
-        None => (false, false, false),
+        Some(Doc::Text(store)) => {
+            (true, false, store.merging.get(), store.session.get().is_some_and(|s| s.focused.get()))
+        }
+        Some(Doc::Folder(folder)) => (false, folder.renaming.with(|r| r.is_none()), false, false),
+        None => (false, false, false, false),
     });
     // 换标签时重跑，上一种标签的键随之取消。退出合并模式时，方向键也这样还给编辑器。
     effect(move || {
@@ -552,7 +609,7 @@ pub fn bind_shortcuts(app: App) {
         if app.asking.get() == 0 {
             on_key_with("escape", first, move |_| escape(app));
         }
-        let (text, list, merging) = kind.get();
+        let (text, list, merging, choosing) = kind.get();
         // 消息框开着时，回车、Esc 这些都是给它的，不能落到底下的列表上。
         if app.asking.get() > 0 {
             return;
@@ -561,7 +618,11 @@ pub fn bind_shortcuts(app: App) {
         if app.tab().is_none() {
             return;
         }
-        bind(app, if text { IN_TEXT } else { IN_FOLDER });
+        let own: Vec<_> = if text { IN_TEXT } else { IN_FOLDER }.to_vec();
+        if choosing {
+            bind(app, RESULT_KEYS);
+        }
+        bind(app, &own.into_iter().filter(|(k, _)| !choosing || !RESULT_KEYS.iter().any(|r| r.0 == *k)).collect::<Vec<_>>());
         if list {
             bind(app, IN_LIST);
         }
@@ -582,7 +643,7 @@ fn escape(app: App) {
     }
 }
 
-fn bind(app: App, keys: &[(&str, Command)]) {
+fn bind(app: App, keys: &[(&'static str, Command)]) {
     for &(keys, command) in keys {
         let repeat = matches!(
             command,

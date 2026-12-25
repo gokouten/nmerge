@@ -12,6 +12,7 @@ mod folder;
 mod history;
 mod location;
 mod menu;
+mod merge_result;
 mod output;
 mod pane;
 mod ruler;
@@ -137,7 +138,15 @@ fn text_view(store: Store) -> impl IntoElement {
                                 .flex_row()
                                 .children(pane::columns(store, move |side| status::pane_status(store, side)))
                         }))
-                        .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store))),
+                        .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store)))
+                        // 只是藏起来的话，窗格里的撤销记录还要留着。
+                        .child(dynamic(move || match store.session.get() {
+                            Some(session) => view()
+                                .style_when(move || !store.view.with(|v| v.result_pane), |s| s.hidden())
+                                .child(merge_result::result_pane(store, session))
+                                .into_element(),
+                            None => view().into_element(),
+                        })),
                 ),
         )
         .child(when(shows(|v| v.status_bar), move || status::main_status(store)))

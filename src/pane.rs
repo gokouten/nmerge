@@ -102,7 +102,12 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .accessibility_label(side_name(side))
                 .value(move || Some(pane.text.get()))
                 .on_change(move |text: &SharedString| store.edited(side, text.clone()))
-                .on_focus(move || store.active.set(side))
+                .on_focus(move || {
+                    if let Some(session) = store.session_now() {
+                        session.focused.set(false);
+                    }
+                    store.active.set(side);
+                })
                 .on_selection_change(move |all: &Vec<EditorSelection>| {
                     if let Some(s) = all.last() {
                         pane.caret.set((s.head.line, s.head.column));
@@ -220,7 +225,7 @@ fn range(start: (u32, u32), end: (u32, u32)) -> EditorRange {
     EditorRange::new(EditorPosition::new(start.0, start.1), EditorPosition::new(end.0, end.1))
 }
 
-fn background(color: u32) -> Style {
+pub fn background(color: u32) -> Style {
     StyleRefinement::default().bg(rgb(color)).into()
 }
 

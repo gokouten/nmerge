@@ -16,12 +16,16 @@ pub enum Icon {
     First,
     Current,
     Last,
+    NextConflict,
+    PreviousConflict,
     ToRight,
     ToLeft,
     ToRightNext,
     ToLeftNext,
     AllRight,
     AllLeft,
+    /// 合并时选取一侧；后一项是一共几栏。
+    Choose(Side, bool),
     Options,
     Refresh,
     Caret,
@@ -74,6 +78,8 @@ impl Icon {
             Icon::LineDiff => format!(r##"<path d="M1 4h14M1 12h14" stroke="#6b7682"/><rect x="5" y="6" width="6" height="4" fill="{AMBER}"/><path d="M1 8h3M12 8h3" stroke="#6b7682"/>"##),
             Icon::Next => format!("{}{}", down(2.0), bar(12.5)),
             Icon::Previous => format!("{}{}", bar(1.5), up(4.5)),
+            Icon::NextConflict => format!(r##"{}<path d="M4 11.5l8 4M12 11.5l-8 4" stroke="#cc2b1d" stroke-width="1.6"/>"##, down(1.0)),
+            Icon::PreviousConflict => format!(r##"<path d="M4 .5l8 4M12 .5l-8 4" stroke="#cc2b1d" stroke-width="1.6"/>{}"##, up(5.5)),
             Icon::First => format!("{}{}{}", bar(0.5), bar(3.5), up(6.0)),
             Icon::Last => format!("{}{}{}", down(0.5), bar(10.5), bar(13.5)),
             Icon::Current => format!(r##"{}<path d="M1 3.5L5 8l-4 4.5z" fill="{BLUE}"/><path d="M15 3.5L11 8l4 4.5z" fill="{BLUE}"/>"##, r##"<rect x="6" y="5" width="4" height="6" fill="#d99a00"/>"##),
@@ -83,6 +89,16 @@ impl Icon {
             Icon::ToLeftNext => format!(r##"{}<path d="M4 11h8l-4 4.5z" fill="{BLUE}"/>"##, side(true, -3.0)),
             Icon::AllRight => format!(r##"<path d="M1 3v10l6-5zM7 3v10l6-5z" fill="{GREEN}"/><path d="M14.5 2v12" stroke="{GREEN}" stroke-width="2"/>"##),
             Icon::AllLeft => format!(r##"<path d="M15 3v10l-6-5zM9 3v10L3 8z" fill="{GREEN}"/><path d="M1.5 2v12" stroke="{GREEN}" stroke-width="2"/>"##),
+            Icon::Choose(side, three) => {
+                let sides = Side::all(three);
+                let width = 14.0 / sides.len() as f32;
+                let column = |(i, s): (usize, &Side)| {
+                    let fill = if *s == side { GREEN } else { "#fff" };
+                    format!(r##"<rect x="{}" y="1.5" width="{}" height="8" fill="{fill}" stroke="#6b7682"/>"##, 1.0 + width * i as f32, width - 1.5)
+                };
+                let columns: String = sides.iter().enumerate().map(column).collect();
+                format!(r##"{columns}<path d="M4 11.5h8l-4 4z" fill="{GREEN}"/>"##)
+            }
             Icon::Options => r##"<circle cx="8" cy="8" r="4.5" fill="none" stroke="#5a6570" stroke-width="3"/><path d="M8 .5v3M8 12.5v3M.5 8h3M12.5 8h3M2.7 2.7l2 2M11.3 11.3l2 2M2.7 13.3l2-2M11.3 4.7l2-2" stroke="#5a6570" stroke-width="2"/>"##.into(),
             Icon::Refresh => format!(r##"<path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="{GREEN}" stroke-width="2"/><path d="M14.5 1v6h-6z" fill="{GREEN}"/>"##),
             Icon::Caret => r##"<path d="M4 6h8l-4 4.5z" fill="#404040"/>"##.into(),

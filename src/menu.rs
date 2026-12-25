@@ -14,6 +14,7 @@ use crate::{
     app::{App, Doc},
     command::Command::{self, *},
     folder,
+    merge_result::choose_label,
     store::Store,
     ui::tool_button::ToolSize,
 };
@@ -62,13 +63,13 @@ fn file() -> Vec<Row> {
             Run("保存左侧(L)", SaveSide(L)),
             Run("保存中间(M)", SaveSide(M)),
             Run("保存右侧(R)", SaveSide(R)),
-            Todo("保存合并结果(S)"),
+            Run("保存合并结果(S)", SaveResult),
         ]),
         More("另存为(A)", vec![
             Run("左侧另存为(L)...", SaveAs(L)),
             Run("中间另存为(M)...", SaveAs(M)),
             Run("右侧另存为(R)...", SaveAs(R)),
-            Todo("另存合并结果(A)..."),
+            Run("另存合并结果(A)...", SaveResultAs),
         ]),
         Line,
         Run("打印(P)...", Print),
@@ -196,7 +197,7 @@ fn view(three: bool) -> Vec<Row> {
         Run("状态栏(S)", StatusBar),
         Run("对比窗格(P)", DiffPane),
         Run("定位窗格(C)", LocationPane),
-        Todo("合并结果窗格"),
+        Run("合并结果窗格", ResultPane),
         Todo("输出窗格"),
         Line,
         Run("刷新", Refresh),
@@ -247,7 +248,8 @@ fn merge() -> Vec<Row> {
         Run("全部复制到右侧(A)", CopyAll(L)),
         Run("全部复制到左侧(Y)", CopyAll(R)),
         Line,
-        Todo("开始三方合并(I)"),
+        Run("开始合并(I)", StartMerge),
+        Run("结束合并", EndMerge),
         Run("自动合并(U)", AutoMerge),
         Line,
         Todo("添加同步点(S)"),
@@ -451,6 +453,39 @@ pub fn linux_menu_bar() -> impl IntoElement {
         .separator_class("my-0.5 h-px bg-[#d7d7d7]")
 }
 
+/// 合并结果的右键菜单。
+pub fn result_context(store: Store) -> Vec<MenuItem> {
+    let sides = || store.sides().iter().copied();
+    let mut rows: Vec<Row> = sides().map(|s| Run(choose_label(s, false), Choose(s))).collect();
+    rows.extend(sides().map(|s| Run(choose_label(s, true), ChooseAll(s))));
+    rows.extend([
+        Run("自动合并(U)", AutoMerge),
+        Line,
+        Run("撤销(U)", Undo),
+        Run("重作(R)", Redo),
+        Line,
+        Run("剪切(T)", Cut),
+        Run("复制(C)", Copy),
+        Run("粘贴(P)", Paste),
+        Run("全选(A)", SelectAll),
+        Line,
+        Run("结束合并", EndMerge),
+    ]);
+    items(rows, store.app)
+}
+
+/// 合并结果保存时用哪种换行符。
+pub fn result_eols(store: Store) -> Vec<MenuItem> {
+    let rows = vec![
+        Run("各行原来的换行符", ResultEol(None)),
+        Line,
+        Run("Windows (CRLF)", ResultEol(Some(Eol::CrLf))),
+        Run("Unix (LF)", ResultEol(Some(Eol::Lf))),
+        Run("Mac (CR)", ResultEol(Some(Eol::Cr))),
+    ];
+    items(rows, store.app)
+}
+
 /// 工具栏按钮的下拉菜单。
 pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
     let rows = match of {
@@ -475,6 +510,9 @@ pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
             Run("左侧另存为(L)...", SaveAs(L)),
             Run("中间另存为(M)...", SaveAs(M)),
             Run("右侧另存为(R)...", SaveAs(R)),
+            Line,
+            Run("保存合并结果(S)", SaveResult),
+            Run("另存合并结果(A)...", SaveResultAs),
         ],
         _ if matches!(app.doc(), Some(Doc::Folder(_))) => vec![Run("选项(O)...", Options)],
         _ => compare_options(),

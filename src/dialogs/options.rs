@@ -399,8 +399,10 @@ fn merge(d: Draft) -> Vec<AnyElement> {
         group((7.0, 24.0, 311.0, 30.0), "行内差异").into_element(),
         check((14.0, 38.0, 296.0, 10.0), "显示行内差异", move || o.with(|o| o.inline), move |on| o.update(|o| o.inline = on))
             .into_element(),
+        check((7.0, 144.0, 309.0, 10.0), "合并时另外拼出合并结果", move || v.with(|v| v.merge_apart), move |on| v.update(|v| v.merge_apart = on))
+            .into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
-            v.update(|v| v.auto_rescan = true);
+            v.update(|v| (v.auto_rescan, v.merge_apart) = (true, true));
             o.update(|o| o.inline = true);
         })
         .into_element(),

@@ -28,7 +28,7 @@ pub fn row() -> View {
         .border_color(rgb(theme::LINE))
 }
 
-fn eol_name(eol: Eol) -> &'static str {
+pub fn eol_name(eol: Eol) -> &'static str {
     match eol {
         Eol::Lf => "LF",
         Eol::CrLf => "CRLF",

@@ -50,15 +50,43 @@ const BUTTONS: &[Button] = &[
     Some((Icon::Refresh, "刷新 (F5)", Refresh)),
 ];
 
+/// 正在合并时的工具栏：复制换成了选取。
+fn merging(three: bool) -> Vec<Button> {
+    let choose = |side: Side, label| Some((Icon::Choose(side, three), label, Choose(side)));
+    let mut all = BUTTONS[..11].to_vec();
+    all.extend([
+        None,
+        Some((Icon::NextConflict, "下一处冲突 (Alt+Shift+Down)", NextConflict)),
+        Some((Icon::PreviousConflict, "上一处冲突 (Alt+Shift+Up)", PreviousConflict)),
+        None,
+        choose(Side::Left, "选取左侧 (Ctrl+Shift+1)"),
+    ]);
+    if three {
+        all.push(choose(Side::Middle, "选取中间 (Ctrl+Shift+2)"));
+    }
+    all.push(choose(Side::Right, if three { "选取右侧 (Ctrl+Shift+3)" } else { "选取右侧 (Ctrl+Shift+2)" }));
+    all.extend_from_slice(&BUTTONS[11..15]);
+    all.extend_from_slice(&BUTTONS[24..]);
+    all
+}
+
 pub fn toolbar(app: App) -> impl IntoElement {
-    let in_folder = computed(move || matches!(app.doc(), Some(Doc::Folder(_))));
+    // 换标签但种类没变时，按钮不用重做。
+    let kind = computed(move || match app.doc() {
+        Some(Doc::Folder(_)) => (true, None),
+        Some(Doc::Text(store)) => (false, store.session.get().map(|_| store.three)),
+        None => (false, None),
+    });
     dynamic(move || {
         let size = app.shared.view.with(|v| v.toolbar);
         if size == ToolSize::Hidden {
             return nsh_core::prelude::view().into_element();
         }
-        // 换标签但种类没变时，按钮不用重做。
-        let buttons = if in_folder.get() { folder::BUTTONS } else { BUTTONS };
+        let buttons = match kind.get() {
+            (true, _) => folder::BUTTONS.to_vec(),
+            (_, Some(three)) => merging(three),
+            _ => BUTTONS.to_vec(),
+        };
         let buttons = buttons.iter().map(move |b| match b {
             None => view().w(px(1.0)).mx(px(3.0)).my(px(3.0)).bg(rgb(theme::LINE)).into_element(),
             Some((icon, label, command)) => entry(app, size, *icon, label, *command).into_element(),

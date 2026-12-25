@@ -46,9 +46,17 @@ fn undoing_a_copy_brings_back_the_line_endings() {
     t.right = t.right.with_file_name("r.txt");
     fs::write(&t.left, "a\r\nb\r\nc\r\n").unwrap();
     fs::write(&t.right, "a\nx\nc\n").unwrap();
-    t.app.on_dialog(|_| DialogAnswer::Press("不忽略".to_owned()));
+    let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let answer = answered.clone();
+    t.app.on_dialog(move |_| {
+        answer.store(true, std::sync::atomic::Ordering::SeqCst);
+        DialogAnswer::Press("不忽略".to_owned())
+    });
     let uris = [&t.left, &t.right].map(|p| format!("file://{}", p.display())).to_vec();
     t.app.drop_files("左侧", uris).unwrap();
+    // 差异数先显示，然后才问；问的时候快捷键不管用，要等答完。
+    t.app.wait_until("答完", std::time::Duration::from_secs(5), |_| answered.load(std::sync::atomic::Ordering::SeqCst)).unwrap();
+    t.app.settle();
     t.see("有 1 处差异");
     t.keys(&["alt+down", "alt+right"]);
     t.see("完全相同");

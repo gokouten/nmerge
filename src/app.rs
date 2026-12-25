@@ -112,7 +112,11 @@ impl Tab {
         match self.doc {
             Doc::Text(store) => {
                 let mut names: Vec<String> = store.sides().iter().map(|s| store.pane(*s).name()).collect();
-                let changed = store.sides().iter().any(|s| store.pane(*s).modified.get());
+                // 解冲突时，结果写回哪个文件就叫哪个名字。
+                if let Some(name) = store.session.get().and_then(|s| s.file_name()) {
+                    names = vec![name];
+                }
+                let changed = store.has_changes();
                 // 几个文件同名时只写一次。
                 if names.iter().all(|n| *n == names[0]) {
                     names.truncate(1);
@@ -375,7 +379,7 @@ impl App {
         self.start(async move {
             let mut free = true;
             for tab in app.tabs.get_untracked() {
-                if matches!(tab.doc, Doc::Text(s) if s.sides().iter().any(|p| s.pane(*p).modified.get_untracked())) {
+                if matches!(tab.doc, Doc::Text(s) if untracked(|| s.has_changes())) {
                     app.active.set(tab.id);
                 }
                 if !tab.may_close().await {
