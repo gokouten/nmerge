@@ -17,6 +17,7 @@ use nsh_core::{element::create_root, prelude::*};
 use crate::{
     dialogs,
     binary::{Binaries, BinarySettings},
+    codepage::CodepageSettings,
     command::ToFile,
     files::Content,
     general::GeneralSettings,
@@ -113,6 +114,7 @@ pub struct Shared {
     pub output: Signal<OutputSettings>,
     pub general: Signal<GeneralSettings>,
     pub plugins: Signal<PluginSettings>,
+    pub codepage: Signal<CodepageSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
 }
@@ -282,12 +284,15 @@ impl App {
             output: signal(OutputSettings::default()),
             general: signal(GeneralSettings::default()),
             plugins: signal(PluginSettings::default()),
+            codepage: signal(CodepageSettings::default()),
             table: signal(TableSettings::default()),
             image: signal(ImageSettings::default()),
             binary: signal(BinarySettings::default()),
             recent: signal(Vec::new()),
         };
         settings::keep(shared, fresh);
+        // 读文件的地方很多，由引擎统一记着。
+        effect(move || shared.codepage.with(|c| TextFile::read_unknown_as(c.ready())));
         effect(move || {
             set_color_scheme(match colors.with(|c| c.mode) {
                 ColorMode::Light => Appearance::Light,

@@ -4,11 +4,13 @@ use std::{
     fmt, fs, io,
     io::Write as _,
     path::{Path, PathBuf},
+    sync::{LazyLock, PoisonError, RwLock},
     time::SystemTime,
 };
 
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use imara_diff::{Algorithm, Diff, InternedInput};
+use regex::Regex;
 
 /// 一行末尾的换行符。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -107,6 +109,56 @@ pub struct TextFile {
     converted: bool,
 }
 
+/// 不是 UTF-8、开头也没有标记的文件按哪种编码读。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unknown {
+    /// 都看不出来时用的编码。
+    pub assume: String,
+    /// 先看 XML、网页和资源文件里自己写的编码。
+    pub declared: bool,
+    /// 再按内容猜；里面是偏向哪个地区的文字，用它的域名，空的不偏向。
+    pub guess: Option<&'static str>,
+}
+
+static UNKNOWN: RwLock<Unknown> = RwLock::new(Unknown { assume: String::new(), declared: true, guess: Some("") });
+
+impl Unknown {
+    fn encoding_of(&self, bytes: &[u8]) -> &'static Encoding {
+        if self.declared && let Some(encoding) = declared(bytes) {
+            return encoding;
+        }
+        if let Some(region) = self.guess {
+            let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+            detector.feed(bytes, true);
+            let region = Some(region.as_bytes()).filter(|r| !r.is_empty());
+            return detector.guess(region, chardetng::Utf8Detection::Allow);
+        }
+        Encoding::for_label(self.assume.as_bytes()).unwrap_or(encoding_rs::WINDOWS_1252)
+    }
+}
+
+/// 文件开头自己写的编码：`encoding="gbk"`、`charset=gbk`、`#pragma code_page(936)`。
+fn declared(bytes: &[u8]) -> Option<&'static Encoding> {
+    static WRITTEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<\?xml[^>]*\sencoding\s*=\s*["']([\w-]+)|<meta[^>]*\scharset\s*=\s*["']?([\w-]+)|<meta[^>]*content\s*=[^>]*charset=([\w-]+)|#pragma\s+code_page\(\s*(\d+)"#).unwrap()
+    });
+    // 编码的写法都是单字节的字符，别的字节不影响找它。
+    let start: String = bytes.iter().take(4096).map(|b| if b.is_ascii() { char::from(*b) } else { '?' }).collect();
+    let found = WRITTEN.captures(&start)?;
+    let name = found.iter().skip(1).flatten().next()?.as_str();
+    let name = match name {
+        "936" => "gbk",
+        "950" => "big5",
+        "932" => "shift_jis",
+        "949" => "euc-kr",
+        "65001" => "utf-8",
+        n if n.len() == 4 && n.starts_with("125") => &format!("windows-{n}"),
+        other => other,
+    };
+    // 网页写着 UTF-16 却读得到这些字，那就不是。
+    Encoding::for_label(name.as_bytes()).filter(|e| e.is_ascii_compatible())
+}
+
 #[derive(Debug)]
 pub enum LoadError {
     Io(io::Error),
@@ -172,6 +224,11 @@ impl TextFile {
         Ok((TextFile::decode_as(&bytes, name)?, stamp))
     }
 
+    /// 以后读到不是 UTF-8、开头也没有标记的文件时怎么办。整个程序共用。
+    pub fn read_unknown_as(unknown: Unknown) {
+        *UNKNOWN.write().unwrap_or_else(PoisonError::into_inner) = unknown;
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<TextFile, LoadError> {
         TextFile::decode_as(bytes, None)
     }
@@ -184,11 +241,7 @@ impl TextFile {
             _ if chosen.is_some() => (chosen.unwrap_or(UTF_8), 0),
             None if bytes.contains(&0) => return Err(LoadError::Binary),
             None if std::str::from_utf8(bytes).is_ok() => (UTF_8, 0),
-            _ => {
-                let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
-                detector.feed(bytes, true);
-                (detector.guess(None, chardetng::Utf8Detection::Allow), 0)
-            }
+            _ => (UNKNOWN.read().unwrap_or_else(PoisonError::into_inner).encoding_of(bytes), 0),
         };
         let (decoded, lossy) = encoding.decode_without_bom_handling(&bytes[bom..]);
         let (text, eols) = split_eols(&decoded);

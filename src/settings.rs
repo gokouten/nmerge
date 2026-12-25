@@ -205,6 +205,7 @@ pub fn describe(shared: Shared) -> String {
     // 每个标记一行，读回时依次加上。
     entries.extend(shared.general.with(|g| g.describe()));
     entries.extend(shared.rules.with(|r| r.describe()));
+    entries.extend(shared.codepage.with(|c| c.describe()));
     entries.extend(shared.plugins.with(|p| p.describe()));
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
@@ -356,6 +357,9 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
         _ => {}
     });
     shared.general.update(|g| g.restore(name, value));
+    if name.starts_with("codepage") {
+        shared.codepage.update(|c| c.restore(name, value));
+    }
     if name.starts_with("plugin") {
         shared.plugins.update(|p| p.restore(name, value));
     }

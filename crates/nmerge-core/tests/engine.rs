@@ -265,3 +265,12 @@ fn a_plugin_changes_what_is_compared_but_not_what_is_shown() {
     assert_eq!(aligned.hunks.iter().map(|h| (h.left.clone(), h.right.clone())).collect::<Vec<_>>(), [(0..1, 0..0), (1..2, 0..1)]);
     assert_eq!(Comparison::with_context(texts[0], texts[1], &Options::default(), &align).hunks.len(), 3);
 }
+
+#[test]
+fn a_file_may_name_its_own_encoding() {
+    let gbk = |head: &str| [head.as_bytes(), b"\xc4\xe3\xba\xc3"].concat();
+    for head in ["<?xml version=\"1.0\" encoding=\"gb2312\"?>", "<meta charset=gbk>", "<meta http-equiv=x content=\"text/html; charset=gbk\">", "#pragma code_page(936)\n"] {
+        let file = TextFile::decode(&gbk(head)).unwrap();
+        assert!(file.encoding() == "GBK" && file.text.ends_with("你好"), "{head}");
+    }
+}

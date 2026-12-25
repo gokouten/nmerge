@@ -1,6 +1,6 @@
 //! 选项。左边选页，右边改设置，按“确定”才生效。
 
-use nmerge_core::{Condition, DiffAlgorithm, InlineLevel, Marks, Options, Whitespace};
+use nmerge_core::{Condition, DiffAlgorithm, ENCODINGS, InlineLevel, Marks, Options, Whitespace};
 use nsh_base::button;
 use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::*};
 
@@ -8,6 +8,7 @@ use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
     app::{FileSettings, Shared},
     binary::BinarySettings,
+    codepage::{Assume, CodepageSettings, REGIONS},
     filter_files,
     general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
@@ -36,11 +37,12 @@ enum Page {
     Schemes,
     Colors,
     System,
+    Codepage,
     Backup,
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 12] = [
+const PAGES: [(Page, &str, f32); 13] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
@@ -52,6 +54,7 @@ const PAGES: [(Page, &str, f32); 12] = [
     (Page::Schemes, "颜色", 0.0),
     (Page::Colors, "差异", 14.0),
     (Page::System, "系统", 0.0),
+    (Page::Codepage, "代码页", 0.0),
     (Page::Backup, "备份文件", 0.0),
 ];
 
@@ -63,6 +66,9 @@ struct Draft {
     files: Signal<FileSettings>,
     colors: Signal<Colors>,
     general: Signal<GeneralSettings>,
+    codepage: Signal<CodepageSettings>,
+    /// 自定义的代码页。
+    custom: Signal<String>,
     backup_dir: Signal<String>,
     editor: Signal<String>,
     tab: Signal<String>,
@@ -141,6 +147,11 @@ pub fn options(shared: Shared) {
             files: signal(shared.files.get_untracked()),
             colors: signal(shared.colors.get_untracked()),
             general: signal(shared.general.get_untracked()),
+            codepage: signal(shared.codepage.get_untracked()),
+            custom: signal(match shared.codepage.get_untracked().assume {
+                Assume::Custom(name) => name,
+                _ => "GBK".to_owned(),
+            }),
             backup_dir: signal(shared.files.with_untracked(|f| f.backup_dir.clone())),
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
@@ -197,6 +208,7 @@ pub fn options(shared: Shared) {
                     i.in_folders = draft.image_in_folders.get_untracked();
                 });
                 shared.colors.set(colors);
+                shared.codepage.set(draft.codepage.get_untracked());
                 shared.general.set(draft.general.get_untracked());
                 shared.folder.set(folder);
                 shared.options.set(options);
@@ -240,6 +252,7 @@ pub fn options(shared: Shared) {
                     Page::Schemes => schemes(draft),
                     Page::Colors => colors(draft),
                     Page::System => system(draft),
+                    Page::Codepage => codepage(draft),
                     Page::Backup => backup(draft),
                 })
             })))
@@ -461,6 +474,32 @@ fn system(d: Draft) -> Vec<AnyElement> {
             d.editor.set(FileSettings::default().editor);
         })
         .into_element(),
+    ]
+}
+
+fn codepage(d: Draft) -> Vec<AnyElement> {
+    let c = d.codepage;
+    let assume = move |new: Assume| c.update(|c| c.assume = new);
+    let names = ENCODINGS.iter().map(|(name, title)| ((*name).to_owned(), (*title).to_owned())).collect();
+    vec![
+        group((7.0, 7.0, 311.0, 93.0), "默认代码页").into_element(),
+        label((14.0, 22.0, 298.0, 10.0), "不是 Unicode、也认不出来的文件，当成哪种编码：").into_element(),
+        choice((13.0, 42.0, 300.0, 10.0), "系统的代码页", move || c.with(|c| c.assume == Assume::System), move || assume(Assume::System)).into_element(),
+        choice((13.0, 55.0, 300.0, 10.0), "跟随界面的语言", move || c.with(|c| c.assume == Assume::Interface), move || assume(Assume::Interface)).into_element(),
+        choice((13.0, 68.0, 300.0, 10.0), "自己指定：", move || c.with(|c| matches!(c.assume, Assume::Custom(_))), move || {
+            assume(Assume::Custom(d.custom.get_untracked()));
+        })
+        .into_element(),
+        list((12.0, 80.0, 299.0, 14.0), "默认代码页", names, move || d.custom.get(), move |v| {
+            d.custom.set(v.to_owned());
+            assume(Assume::Custom(v.to_owned()));
+        })
+        .into_element(),
+        check((13.0, 112.0, 309.0, 10.0), "先看 .html、.rc、.xml 文件里自己写的编码", move || c.with(|c| c.declared), move |on| c.update(|c| c.declared = on)).into_element(),
+        check((13.0, 146.0, 309.0, 10.0), "再按文件内容猜是哪种编码，偏向：", move || c.with(|c| c.guess), move |on| c.update(|c| c.guess = on)).into_element(),
+        list((23.0, 160.0, 287.0, 14.0), "猜编码时偏向哪种文字", REGIONS.map(|(v, t)| (v.to_owned(), t.to_owned())).to_vec(), move || c.with(|c| c.region.clone()), move |v| c.update(|c| c.region = v.to_owned())).into_element(),
+        label((13.0, 182.0, 309.0, 10.0), "改了以后，再打开的文件才照新的读。").into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || c.set(CodepageSettings::default())).into_element(),
     ]
 }
 

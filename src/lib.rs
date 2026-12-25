@@ -5,6 +5,7 @@ use nsh_core::{desktop::{WindowAttributes, WindowMode}, element::desktop::{curre
 
 mod app;
 mod binary;
+mod codepage;
 mod command;
 mod detail;
 mod dialogs;

@@ -6,6 +6,7 @@ use nmerge_core::{Choice, Choices, Side};
 use nsh_core::{element::desktop::quit, prelude::*};
 
 use crate::{
+    codepage::encoding,
     app::{App, ChosenEncoding, Doc, Kind},
     folder::settings::METHODS,
     settings,
@@ -183,23 +184,6 @@ impl Launch {
     /// 第 `n` 个路径（共 `count` 个）是左、中、右里的哪一个。
     fn place(n: usize, count: usize) -> usize {
         if count == 2 && n == 1 { 2 } else { n }
-    }
-}
-
-/// 代码页的号码换成编码的名字。
-fn encoding(page: &str) -> String {
-    match page {
-        "65001" => "UTF-8".to_owned(),
-        "1200" => "UTF-16LE".to_owned(),
-        "1201" => "UTF-16BE".to_owned(),
-        "936" => "GBK".to_owned(),
-        "54936" => "gb18030".to_owned(),
-        "950" => "Big5".to_owned(),
-        "932" => "Shift_JIS".to_owned(),
-        "51932" => "EUC-JP".to_owned(),
-        "949" => "EUC-KR".to_owned(),
-        n if n.len() == 4 && n.starts_with("125") => format!("windows-{n}"),
-        other => other.to_owned(),
     }
 }
 

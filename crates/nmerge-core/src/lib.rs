@@ -35,7 +35,7 @@ pub use bytes::{ByteComparison, Bytes};
 pub use comments::CommentStyle;
 pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Odd, Options, Side, Skip, Whitespace, lines_of, usable_sync};
 pub use condition::{Condition, Facts};
-pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile};
+pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile, Unknown};
 pub use files::{Backup, copy, move_to, remove, rename};
 pub use filter::{Filter, FilterFile};
 pub use folder::{Details, FolderComparison, FolderOptions, Info, Item, Method, Progress, Status, name_of};
