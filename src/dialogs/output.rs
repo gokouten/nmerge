@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use nmerge_core::Side;
+use nsh_base::button;
 use nsh_core::{element::{AnyElement, desktop::current_window}, prelude::*};
 
 use crate::{
@@ -17,9 +19,24 @@ use crate::{
 
 type Pair = [Option<PathBuf>; 2];
 
-/// 带白底细框的清单，只看不选。
-fn listing((x, y, w, h): (f32, f32, f32, f32), lines: Vec<String>) -> impl IntoElement {
-    let lines = lines.into_iter().map(|l| words(l).number_of_lines(1).into_element()).collect::<Vec<AnyElement>>();
+/// 带白底细框的清单。`chosen` 是标出来的一项，点一项就调用 `pick`。
+fn listing(
+    (x, y, w, h): (f32, f32, f32, f32),
+    lines: Vec<String>,
+    chosen: impl Fn() -> Option<usize> + Copy + 'static,
+    pick: impl Fn(usize) + Copy + 'static,
+) -> impl IntoElement {
+    let line = move |(i, line): (usize, String)| {
+        button()
+            .px(px(3.0))
+            .h(px(18.0))
+            .justify_center()
+            .bg(move || if chosen() == Some(i) { theme::CHROME_PRESSED } else { theme::EDITOR })
+            .on_press(move || pick(i))
+            .child(words(line).number_of_lines(1))
+            .into_element()
+    };
+    let lines = lines.into_iter().enumerate().map(line).collect::<Vec<AnyElement>>();
     view()
         .absolute()
         .left(px(x * X))
@@ -29,7 +46,7 @@ fn listing((x, y, w, h): (f32, f32, f32, f32), lines: Vec<String>) -> impl IntoE
         .bg(theme::EDITOR)
         .border_1()
         .border_color(theme::BOX)
-        .child(scroll().flex_1().child(view().p(px(3.0)).gap(px(3.0)).children(lines)))
+        .child(scroll().flex_1().child(view().children(lines)))
 }
 
 fn describe([left, right]: &Pair) -> String {
@@ -52,27 +69,59 @@ fn browse(value: Signal<String>, title: &'static str, save: Option<&'static str>
     }
 }
 
-/// 可以生成补丁的几对文件：文件夹对比里选中的，或正在比较的一对。
-fn pairs(app: App) -> Vec<Pair> {
+/// 要写进补丁的。
+enum Chosen {
+    /// 每一对都写。
+    All(Vec<Pair>),
+    /// 三个文件两两配成的几对，挑一对。
+    OneOf(Vec<Pair>),
+}
+
+/// 可以生成补丁的几对文件：文件夹对比里选中的，或正在比较的。
+fn pairs(app: App) -> Chosen {
+    // 一份补丁只说两个文件之间的不同。
+    let each = |of: &dyn Fn(Side) -> Option<PathBuf>| {
+        let two = [[Side::Left, Side::Middle], [Side::Middle, Side::Right], [Side::Left, Side::Right]];
+        Chosen::OneOf(two.map(|pair| pair.map(of)).to_vec())
+    };
     untracked(|| match app.doc() {
-        Some(Doc::Text(store)) => vec![SIDES.map(|s| store.pane(s).document.with(|d| d.path.clone()))],
-        Some(Doc::Folder(folder)) => folder.selected_files(),
-        Some(Doc::Image(_) | Doc::Binary(_)) | None => Vec::new(),
+        Some(Doc::Text(store)) => {
+            let path = |s: Side| store.pane(s).document.with(|d| d.path.clone());
+            if store.three { each(&path) } else { Chosen::All(vec![SIDES.map(path)]) }
+        }
+        Some(Doc::Folder(folder)) => match (folder.selected_files(), folder.selected_texts()) {
+            (one, texts) if one.len() == 1 && texts[Side::Middle.index()].len() == 1 => {
+                let [left, right] = one[0].clone();
+                each(&|s| match s {
+                    Side::Left => left.clone(),
+                    Side::Right => right.clone(),
+                    Side::Middle => texts[s.index()].first().cloned(),
+                })
+            }
+            (all, _) => Chosen::All(all),
+        },
+        Some(Doc::Image(_) | Doc::Binary(_)) | None => Chosen::All(Vec::new()),
     })
 }
 
 pub fn patch(app: App) {
     let chosen = pairs(app);
-    let unsaved = matches!(untracked(|| app.doc()), Some(Doc::Text(s)) if SIDES.iter().any(|p| s.pane(*p).modified.get_untracked()));
+    let unsaved = matches!(untracked(|| app.doc()), Some(Doc::Text(s)) if s.sides().iter().any(|p| s.pane(*p).modified.get_untracked()));
     if unsaved {
         let body = "还有没保存的修改。\n补丁按磁盘上的文件生成，先保存再来。".to_owned();
         return app.start(app.tell("补丁生成器", body));
     }
+    let (chosen, pick) = match chosen {
+        Chosen::All(all) => (all, false),
+        Chosen::OneOf(all) => (all, true),
+    };
     open_dialog("patch", "补丁生成器", (340.0, 294.0), move || {
         let output = app.shared.output;
         let draft = signal(output.get_untracked());
+        let shown = |pair: &Pair| pair.clone().map(|p| p.map_or_else(String::new, |p| p.display().to_string()));
         let one = match &chosen[..] {
-            [pair] => pair.clone().map(|p| p.map_or_else(String::new, |p| p.display().to_string())),
+            [pair, ..] if pick => shown(pair),
+            [pair] => shown(pair),
             // 选了几对时不能改路径。
             many if many.len() > 1 => [format!("[选中 {} 个文件]", many.len()), format!("[选中 {} 个文件]", many.len())],
             _ => Default::default(),
@@ -80,9 +129,17 @@ pub fn patch(app: App) {
         let files = one.map(signal);
         let result = signal(String::new());
         let context = signal(draft.with_untracked(|d| d.context).to_string());
-        let many = (chosen.len() > 1).then(|| chosen.clone());
+        let many = (chosen.len() > 1 && !pick).then(|| chosen.clone());
         let flag = move |y: f32, x: f32, title, get: fn(&OutputSettings) -> bool, set: fn(&mut OutputSettings, bool)| {
             check((x, y, 230.0, 10.0), title, move || draft.with(get), move |v| draft.update(|d| set(d, v))).into_element()
+        };
+        let picked = signal(pick.then_some(0));
+        let choices = stored(chosen.clone());
+        let choose_pair = move |i: usize| {
+            if pick {
+                picked.set(Some(i));
+                files.iter().zip(choices.with(|c| shown(&c[i]))).for_each(|(file, path)| file.set(path));
+            }
         };
         let window = current_window();
         let go = move || {
@@ -111,8 +168,8 @@ pub fn patch(app: App) {
         let format = move || draft.with(|d| FORMATS.iter().find(|f| f.0 == d.format).map_or("", |f| f.1).to_owned());
         let choose = move |name: &str| draft.update(|d| d.format = FORMATS.iter().find(|f| f.1 == name).map_or(d.format, |f| f.0));
         view().flex_1().children([
-            label((7.0, 7.0, 254.0, 10.0), "要写进补丁的文件：").into_element(),
-            listing((7.0, 18.0, 327.0, 90.0), chosen.iter().map(describe).collect()).into_element(),
+            label((7.0, 7.0, 254.0, 10.0), if pick { "挑两个文件写进补丁：" } else { "要写进补丁的文件：" }).into_element(),
+            listing((7.0, 18.0, 327.0, 90.0), chosen.iter().map(describe).collect(), move || picked.get(), choose_pair).into_element(),
             label((7.0, 114.0, 36.0, 10.0), "文件 1：").into_element(),
             field((48.0, 111.0, 230.0, 14.0), "文件 1", files[0], false, || {}).into_element(),
             push((283.0, 111.0, 52.0, 14.0), "浏览...", false, browse(files[0], "文件 1", None)).into_element(),
@@ -174,7 +231,7 @@ fn file_report(store: Store) {
         let names: Vec<String> = untracked(|| store.sides().iter().map(|s| store.pane(*s).title()).collect());
         view().flex_1().children([
             label((7.0, 7.0, 254.0, 10.0), "包含以下比较：").into_element(),
-            listing((7.0, 18.0, 254.0, 90.0), vec![names.join("  ↔  ")]).into_element(),
+            listing((7.0, 18.0, 254.0, 90.0), vec![names.join("  ↔  ")], || None, |_| {}).into_element(),
             label((7.0, 114.0, 100.0, 10.0), "报告文件：").into_element(),
             field((7.0, 126.0, 198.0, 14.0), "报告文件", file, true, go.clone()).into_element(),
             push((210.0, 126.0, 51.0, 14.0), "浏览...", false, browse(file, "报告文件", Some("report.html"))).into_element(),

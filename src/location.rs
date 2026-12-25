@@ -1,9 +1,10 @@
 //! 定位窗格：把每个文件整体缩成一根竖条，标出差异和当前视口，点击或拖动可跳转。
 
 use nmerge_core::Side;
-use nsh_core::prelude::*;
+use nsh_base::editor::{EditorPosition, EditorSelection};
+use nsh_core::{element::desktop::popup_menu, prelude::*};
 
-use crate::{store::Store, ui::theme::{self, Shade}};
+use crate::{menu::location_context, store::Store, ui::theme::{self, Shade}};
 
 const WIDTH: f32 = 72.0;
 /// 竖条上下的留白。
@@ -17,6 +18,7 @@ pub fn location_pane(store: Store) -> impl IntoElement {
         let rows = store.compared.with(|c| c.comparison.rows).max(1) as f32;
         ((height.get() - 2.0 * MARGIN) / rows).clamp(0.0, 4.0)
     };
+    let row = move |y: f32| ((y - MARGIN).max(0.0) / untracked(scale).max(f32::EPSILON)) as u32;
     let top = stored(0.0_f32);
     let follow = move |page_y: f32| {
         store.center_row((page_y - top.get() - MARGIN) / untracked(scale).max(f32::EPSILON));
@@ -45,7 +47,21 @@ pub fn location_pane(store: Store) -> impl IntoElement {
                     // 事件里有相对本视图的位置，由此得出竖条顶端。
                     top.replace(e.page.y.0 - e.location.y.0);
                     follow(e.page.y.0);
+                    // 点在竖条之间也算最近的那一栏。
+                    let sides = store.sides();
+                    let at = (e.location.x.0 / WIDTH * sides.len() as f32).max(0.0) as usize;
+                    let side = sides[at.min(sides.len() - 1)];
+                    store.active.set(side);
+                    if store.view.with_untracked(|v| v.location_moves_caret) {
+                        let line = store.compared.with_untracked(|c| c.comparison.line_at(side, row(e.location.y.0)));
+                        if let Some(api) = store.pane(side).api() {
+                            api.set_selections(vec![EditorSelection::caret(EditorPosition::new(line, 0))]);
+                        }
+                    }
                     store.focus();
+                })
+                .on_context_menu(move |e: &ContextMenuEvent| {
+                    let _ = popup_menu(location_context(store, row(e.position.y.0)));
                 })
                 .on_responder_move(move |e: &ResponderEvent| follow(e.page.y.0))
                 .relative()
@@ -83,9 +99,11 @@ fn draw(store: Store, scale: f32) -> Painter {
     };
     let current = store.current.get();
     let palette = store.palette.get();
+    let connect = store.view.with(|v| v.moved_shown);
     store.compared.with(|c| {
         let comparison = &c.comparison;
         let all = comparison.rows as f32 * scale;
+        let moves = || comparison.moves.iter().filter(|_| connect);
         let mut p = Painter::new();
         for &side in sides {
             p = p.fill_color(color(theme::EDITOR)).fill_rect(x(side), MARGIN, bar, all);
@@ -106,23 +124,23 @@ fn draw(store: Store, scale: f32) -> Painter {
                 }
                 drawn = drawn.max(y + full);
             }
-            for m in &comparison.moves {
-                let r = m.range(side);
+            for r in moves().map(|m| m.range(side)).filter(|r| !r.is_empty()) {
                 let y = MARGIN + comparison.row_of(side, r.start) as f32 * scale;
                 p = p.fill_color(rgb(palette[Shade::Moved].back)).fill_rect(x(side), y, bar, (r.len() as f32 * scale).max(2.0));
             }
             p = p.stroke_color(rgb(0x808080)).line_width(1.0).stroke_rect(bounds(point(px(x(side)), px(MARGIN)), size(px(bar), px(all))));
         }
         // 移动的块在两侧的位置用线连起来。
-        for m in &comparison.moves {
+        for m in moves() {
+            let [from, to] = m.sides();
             let middle = |side: Side| {
                 let r = m.range(side);
                 MARGIN + (comparison.row_of(side, r.start) as f32 + r.len() as f32 / 2.0) * scale
             };
             p = p
                 .begin_path()
-                .move_to(x(Side::Left) + bar, middle(Side::Left))
-                .line_to(x(Side::Right), middle(Side::Right))
+                .move_to(x(from) + bar, middle(from))
+                .line_to(x(to), middle(to))
                 .stroke();
         }
         p

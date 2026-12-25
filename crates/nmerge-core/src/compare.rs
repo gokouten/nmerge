@@ -221,7 +221,7 @@ pub struct Comparison {
     /// 对齐后的总行数。
     pub rows: u32,
     pub(crate) inline: [Vec<InlineSpan>; 3],
-    /// 换了位置的行块，按左侧先后。三路对比时没有。
+    /// 换了位置的行块，按左侧先后；三路时先是左和中之间的，再是中和右之间的。
     pub moves: Vec<Move>,
 }
 
@@ -462,6 +462,12 @@ impl Comparison {
     /// `side` 第 `line` 行属于哪个移动的块。
     pub fn move_at(&self, side: Side, line: u32) -> Option<&Move> {
         self.moves.iter().find(|m| m.range(side).contains(&line))
+    }
+
+    /// `from` 的第 `line` 行在 `to` 里移到了哪一行。
+    pub fn moved_line(&self, from: Side, line: u32, to: Side) -> Option<u32> {
+        let same = |m: &&Move| m.range(from).contains(&line) && !m.range(to).is_empty();
+        self.moves.iter().find(same).map(|m| m.range(to).start + line - m.range(from).start)
     }
 
     /// 某一侧要补的空行。

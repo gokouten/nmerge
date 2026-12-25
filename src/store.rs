@@ -220,6 +220,10 @@ pub struct ViewOptions {
     /// 各栏上下排，而不是左右排。
     pub stacked: bool,
     pub location_pane: bool,
+    /// 定位窗格里用线连起移动过的行块。
+    pub moved_shown: bool,
+    /// 点定位窗格时光标也过去。
+    pub location_moves_caret: bool,
     pub diff_pane: bool,
     /// 合并时显示合并结果窗格。
     pub result_pane: bool,
@@ -291,6 +295,8 @@ impl Default for ViewOptions {
             output_pane: false,
             stacked: false,
             location_pane: true,
+            moved_shown: true,
+            location_moves_caret: true,
             diff_pane: true,
             result_pane: true,
             merge_apart: true,

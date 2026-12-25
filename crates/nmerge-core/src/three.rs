@@ -5,6 +5,7 @@ use std::ops::Range;
 use crate::{
     compare::{Comparison, Context, Hunk, InlineSpan, Odd, Options, Side, lines_of, normalize, usable_sync},
     file::Eols,
+    moved::Move,
     table::without,
 };
 
@@ -26,8 +27,6 @@ impl Comparison {
         context: &Context,
     ) -> Comparison {
         let sync = usable_sync(sync, [left, middle, right].map(|t| lines_of(t).len()));
-        // 移动的行只有两栏时才找。
-        let options = &Options { moved_blocks: false, ..*options };
         let pair = |a, b, i: usize| {
             let eols = eols.as_ref().map(|e| [e[i].clone(), e[i + 1].clone()]);
             let sync = sync.iter().map(|p| [p[i], p[i + 1]]).collect();
@@ -101,6 +100,13 @@ impl Comparison {
             pairs[i].inline(side).iter().map(|s| InlineSpan { hunk: homes[i][s.hunk], ..s.clone() }).collect()
         };
         result.inline = [moved(0, Side::Left), moved(1, Side::Right), joined(moved(0, Side::Right), moved(1, Side::Left))];
+        let [before, after] = &pairs;
+        result.moves = before
+            .moves
+            .iter()
+            .map(|m| Move { left: m.left.clone(), middle: m.right.clone(), right: 0..0 })
+            .chain(after.moves.iter().map(|m| Move { left: 0..0, middle: m.left.clone(), right: m.right.clone() }))
+            .collect();
         result
     }
 }

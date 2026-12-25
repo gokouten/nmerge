@@ -322,7 +322,7 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
     let words = comparison.inline(side);
     // 移动的块盖在差异的底色上。
     let moved = |shade: Shade, chosen: &dyn Fn(&Range<u32>) -> bool| -> Vec<EditorDecoration> {
-        comparison.moves.iter().map(|m| m.range(side)).filter(chosen).map(|r| line(r, palette[shade])).collect()
+        comparison.moves.iter().map(|m| m.range(side)).filter(|r| !r.is_empty() && chosen(r)).map(|r| line(r, palette[shade])).collect()
     };
     let selected = current.and_then(|i| comparison.hunks.get(i)).filter(|h| !h.ignored).map(|h| h.range(side));
     let in_selected = |r: &Range<u32>| selected.as_ref().is_some_and(|s| s.start < r.end && r.start < s.end);

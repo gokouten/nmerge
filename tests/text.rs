@@ -267,3 +267,16 @@ fn a_split_window_edits_the_same_text() {
     t.choose(&["窗口(W)", "拆分(L)"]);
     t.see("完全相同");
 }
+
+#[test]
+fn the_caret_follows_a_moved_line() {
+    let mut t = open("moved", "m1\nm2\na\nb\nc\n", "a\nb\nc\nm1\nm2\n");
+    t.see("有 2 处差异");
+    t.choose(&["编辑(E)", "选项(O)..."]);
+    t.app.press("role:button[比较]").unwrap();
+    t.app.press("role:checkbox[识别移动过的行]").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.app.idle(std::time::Duration::from_millis(200)).unwrap();
+    t.keys(&["mod+shift+g"]);
+    t.see("行：4  列：1/3");
+}

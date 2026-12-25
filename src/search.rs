@@ -238,6 +238,36 @@ impl Store {
         self.reveal_rows(compared.comparison.row_of(side, line), 1);
     }
 
+    /// 光标所在的行移到了哪一栏的哪一行，见 `Command::GoToMoved`。
+    pub fn moved_from_caret(&self, later: bool) -> Option<(Side, u32)> {
+        let pair = match (self.three, later) {
+            (false, false) => [Side::Left, Side::Right],
+            (false, true) => return None,
+            (true, false) => [Side::Left, Side::Middle],
+            (true, true) => [Side::Middle, Side::Right],
+        };
+        let from = self.active.get();
+        let to = *pair.iter().find(|s| **s != from).filter(|_| pair.contains(&from))?;
+        let line = self.pane(from).focused()?.selections().last()?.head.line;
+        self.compared.with(|c| c.comparison.moved_line(from, line, to)).map(|line| (to, line))
+    }
+
+    pub fn go_to_moved(&self, later: bool) {
+        if let Some((side, line)) = untracked(|| self.moved_from_caret(later)) {
+            self.go_to_line(side, line);
+        }
+    }
+
+    /// 选中离对齐后的第 `row` 行最近的差异。
+    pub fn go_to_nearest(&self, row: u32) {
+        let compared = self.fresh();
+        let away = |h: &nmerge_core::Hunk| if row < h.row { h.row - row } else { row.saturating_sub(h.row + h.rows().max(1) - 1) };
+        let found = compared.comparison.hunks.iter().enumerate().filter(|(_, h)| !h.ignored).min_by_key(|(_, h)| away(h));
+        if let Some((i, _)) = found {
+            self.go_to(i);
+        }
+    }
+
     /// 光标放到一行里的一列，都从 0 数。
     pub fn go_to_position(&self, side: Side, line: u32, column: u32) {
         self.go_to_line(side, line);

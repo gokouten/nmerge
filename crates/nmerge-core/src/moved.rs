@@ -4,11 +4,12 @@ use std::{collections::HashMap, ops::Range};
 
 use crate::compare::{Hunk, Side};
 
-/// 换了位置的一段，两侧行数相同。
+/// 换了位置的一段，两栏里行数相同。三路时说的是相邻的两栏，另外一栏是空的。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Move {
     pub left: Range<u32>,
     pub right: Range<u32>,
+    pub middle: Range<u32>,
 }
 
 impl Move {
@@ -16,7 +17,16 @@ impl Move {
         match side {
             Side::Left => self.left.clone(),
             Side::Right => self.right.clone(),
-            Side::Middle => 0..0,
+            Side::Middle => self.middle.clone(),
+        }
+    }
+
+    /// 是哪两栏之间的，按画面从左到右。
+    pub fn sides(&self) -> [Side; 2] {
+        match (self.left.is_empty(), self.right.is_empty()) {
+            (true, _) => [Side::Middle, Side::Right],
+            (_, true) => [Side::Left, Side::Middle],
+            _ => [Side::Left, Side::Right],
         }
     }
 }
@@ -59,7 +69,7 @@ pub fn find_moves(hunks: &[Hunk], left: &[String], right: &[String]) -> Vec<Move
         while ((l + down) as usize) < left.len() && ((r + down) as usize) < right.len() && same(l + down, r + down) {
             down += 1;
         }
-        moves.push(Move { left: l - up..l + down, right: r - up..r + down });
+        moves.push(Move { left: l - up..l + down, right: r - up..r + down, middle: 0..0 });
     }
     moves
 }

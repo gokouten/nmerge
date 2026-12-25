@@ -125,6 +125,12 @@ pub enum Command {
     Markers,
     GoTo,
     GoToDefinition,
+    /// 光标所在的行移到了旁边哪一行。`true` 是中间和右侧之间，否则是左侧和旁边那栏之间。
+    GoToMoved(bool),
+    /// 对齐后这一行上的差异；没有就是最近的一处。
+    GoToNearest(u32),
+    LocationMovesCaret,
+    ShowMoved(bool),
     ToggleBookmark,
     NextBookmark,
     PreviousBookmark,
@@ -318,6 +324,8 @@ const IN_TEXT: &[(&str, Command)] = &[
     ("mod+h", Replace),
     ("mod+g", GoTo),
     ("f12", GoToDefinition),
+    ("mod+shift+g", GoToMoved(false)),
+    ("ctrl+alt+g", GoToMoved(true)),
     ("mod+shift+m", Markers),
     ("mod+p", Print),
     ("mod+f2", ToggleBookmark),
@@ -486,6 +494,7 @@ impl Command {
             | NextOnly(Side::Middle) | PreviousOnly(Side::Middle) | NextBetween(..) | PreviousBetween(..)
             | SwapPanes(Side::Middle, _) | SwapPanes(_, Side::Middle)
                 if !store.three => false,
+            GoToMoved(later) => store.moved_from_caret(later).is_some(),
             NextConflict | PreviousConflict => store.compared.with(|c| (store.three || merging) && c.comparison.hunks.iter().any(conflict)),
             AutoMerge => {
                 let apart = store.view.with(|v| v.merge_apart);
@@ -501,7 +510,7 @@ impl Command {
             Redo => store.history.can_redo(),
             Cut | Paste => !store.pane(store.active.get()).read_only.get(),
             Next | Previous | First | Current | Last | SelectLineDifference | SelectPreviousLineDifference
-            | NextOnly(_) | PreviousOnly(_) | NextBetween(..) | PreviousBetween(..) => store.significant() > 0,
+            | NextOnly(_) | PreviousOnly(_) | NextBetween(..) | PreviousBetween(..) | GoToNearest(_) => store.significant() > 0,
             CopyFrom(s) | CopyAndAdvance(s) | CopyAll(s) => store.can_copy_to(store.route(s.other()).1),
             CopyBetween(from, to) | CopyLines(from, to) => {
                 (store.three || from != Side::Middle && to != Side::Middle) && store.can_copy_to(to)
@@ -538,6 +547,8 @@ impl Command {
             ResultPane => Some(store.session.get().is_some() && store.view.with(|v| v.result_pane)),
             ResultEol(eol) => store.session.get().map(|s| s.eol.get() == eol),
             LocationPane => view(|v| v.location_pane),
+            LocationMovesCaret => view(|v| v.location_moves_caret),
+            ShowMoved(on) => Some(store.view.with(|v| v.moved_shown == on)),
             CompareWhitespace(w) => Some(options.whitespace == w),
             IgnoreCase => Some(options.ignore_case),
             IgnoreBlankLines => Some(options.ignore_blank_lines),
@@ -606,6 +617,8 @@ impl Command {
             SwapPanes(a, b) => store.swap(a, b),
             DiffPane => view(&|v| v.diff_pane = !v.diff_pane),
             LocationPane => view(&|v| v.location_pane = !v.location_pane),
+            LocationMovesCaret => view(&|v| v.location_moves_caret = !v.location_moves_caret),
+            ShowMoved(on) => view(&|v| v.moved_shown = on),
             Refresh => store.refresh(),
             Next => store.next(|_| true),
             Previous => store.previous(|_| true),
@@ -686,6 +699,8 @@ impl Command {
             AddToReplacements => store.add_to_replacements(),
             GoTo => dialogs::go_to(store),
             GoToDefinition => store.go_to_definition(),
+            GoToMoved(later) => store.go_to_moved(later),
+            GoToNearest(row) => store.go_to_nearest(row),
             GenerateReport => dialogs::report(store.app),
             Print => store.print(true),
             PageSetup => dialogs::page(store.app.shared),

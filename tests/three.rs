@@ -140,3 +140,20 @@ fn a_placeholder_cannot_be_typed_over() {
     t.see("先给这处差异选取一侧，再修改");
     t.see("冲突：1，没选的：3");
 }
+
+#[test]
+fn a_patch_is_made_from_two_of_the_three() {
+    let mut t = open_three("patch3", FILES);
+    t.see("有 3 处差异");
+    t.choose(&["工具(T)", "生成补丁(G)..."]);
+    t.see("挑两个文件写进补丁：");
+    let [left, middle, right] = ["left.txt", "middle.txt", "right.txt"].map(|n| t.left.with_file_name(n).display().to_string());
+    t.see(&format!("{left}  ↔  {middle}"));
+    t.app.press(&format!("{middle}  ↔  {right}")).unwrap();
+    let out = t.left.with_file_name("out.patch");
+    t.app.type_text("结果", &out.display().to_string()).unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    let written = out.clone();
+    t.app.wait_until("写好", std::time::Duration::from_secs(5), move |_| written.exists()).unwrap();
+    assert_eq!(fs::read_to_string(&out).unwrap(), "3c3\n< c\n---\n> C\n5c5\n< e\n---\n> e2\n");
+}

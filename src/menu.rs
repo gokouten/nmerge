@@ -503,6 +503,14 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
         Line,
         Run("转到(G)...", GoTo),
         Run("转到定义(D)", GoToDefinition),
+    ]);
+    if store.three {
+        rows.push(Run("转到左侧和中间之间移动的行", GoToMoved(false)));
+        rows.push(Run("转到中间和右侧之间移动的行", GoToMoved(true)));
+    } else {
+        rows.push(Run("转到移动后的行", GoToMoved(false)));
+    }
+    rows.extend([
         Line,
         More("打开(O)", vec![
             Run("用默认程序打开(A)", OpenOutside { folder: false }),
@@ -511,6 +519,21 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
             Run("在文件管理器中显示(F)...", OpenOutside { folder: true }),
         ]),
     ]);
+    items(rows, store.app)
+}
+
+/// 定位窗格的右键菜单，点在对齐后的第 `row` 行。
+pub fn location_context(store: Store, row: u32) -> Vec<MenuItem> {
+    let rows = vec![
+        Run("转到差异处(G)", GoToNearest(row)),
+        Run("转到(O)...", GoTo),
+        Run("转到定义(D)", GoToDefinition),
+        Line,
+        Run("点击时移动光标(M)", LocationMovesCaret),
+        Line,
+        Run("不显示移动的行块(N)", ShowMoved(false)),
+        Run("显示移动的行块(A)", ShowMoved(true)),
+    ];
     items(rows, store.app)
 }
 

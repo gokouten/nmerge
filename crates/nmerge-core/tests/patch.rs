@@ -2,7 +2,7 @@
 
 use std::{fs, process::Command};
 
-use nmerge_core::{Comparison, Options, PatchFile, PatchStyle, Side, TextFile, html_report, patch};
+use nmerge_core::{Comparison, Context, Options, PatchFile, PatchStyle, Side, TextFile, html_report, patch};
 
 fn file(name: &str, text: &str) -> PatchFile {
     PatchFile { name: name.to_owned(), time: String::new(), file: Some(TextFile::decode(text.as_bytes()).unwrap()) }
@@ -101,4 +101,17 @@ fn the_report_escapes_text_and_leaves_out_far_lines() {
     let html = html_report(&[(Side::Left, "l", &left), (Side::Right, "r", &right)], &c, Some(2));
     assert!(html.contains("&lt;<span class=\"w\">b</span>&gt;"));
     assert!(html.contains("省略 18 行") && !html.contains("line 5<"));
+}
+
+#[test]
+fn moved_lines_are_found_between_neighbours_of_three() {
+    let options = Options { moved_blocks: true, ..Options::default() };
+    let texts = ["m1\nm2\na\nb\nc\n", "a\nb\nc\nm1\nm2\n", "a\nm1\nm2\nb\nc\n"];
+    let c = Comparison::three_way(texts, &options, None, &[], &Context::default());
+    let moves: Vec<_> = c.moves.iter().map(|m| (m.sides(), m.left.clone(), m.middle.clone(), m.right.clone())).collect();
+    assert_eq!(moves.len(), 2);
+    assert_eq!(moves[0], ([Side::Left, Side::Middle], 0..2, 3..5, 0..0));
+    assert_eq!(moves[1].0, [Side::Middle, Side::Right]);
+    assert_eq!(c.moved_line(Side::Left, 1, Side::Middle), Some(4));
+    assert_eq!(c.moved_line(Side::Left, 1, Side::Right), None);
 }
