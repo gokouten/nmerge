@@ -34,7 +34,7 @@ pub fn menu_bar(three: bool) -> Vec<Row> {
             Run("生成报告(R)...", GenerateReport),
         ]),
         More("插件(P)", todo(&["经解包插件编辑(U)...", "插件设置(L)...", "重新读取插件(R)"])),
-        More("窗口(W)", window()),
+        More("窗口(W)", window(false)),
         More("帮助(H)", vec![Todo("nmerge 帮助(W)"), Run("关于 nmerge(A)...", About)]),
     ]
 }

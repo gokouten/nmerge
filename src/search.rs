@@ -54,7 +54,7 @@ impl Find {
 impl Store {
     /// 打开查找时，选中的文字（一行以内）就是要找的。
     pub fn prefill_query(&self) {
-        if let Some(api) = self.pane(self.active.get_untracked()).api() {
+        if let Some(api) = self.pane(self.active.get_untracked()).focused() {
             let text = api.selected_text();
             if !text.is_empty() && !text.contains('\n') {
                 self.find.query.set(text);

@@ -6,7 +6,7 @@
 use std::{ops::Range, time::{Duration, Instant}};
 
 use nmerge_core::{Side, Skip};
-use nsh_base::editor::EditorFoldRange;
+use nsh_base::{Editor, editor::{EditorApi, EditorFoldRange}};
 use nsh_core::prelude::*;
 
 use crate::store::{Store, Viewport};
@@ -155,17 +155,19 @@ impl Store {
     // 差异上下文
 
     /// 在编辑器里把该藏的行折叠起来。对比结果或上下文一变就重来。
-    pub fn keep_folded(&self, side: Side) {
-        let this = *self;
+    pub fn keep_folded(&self, side: Side, editor: &ComponentRef<Editor>) {
+        let (this, editor) = (*self, editor.clone());
+        let api = move || editor.api::<EditorApi>();
         effect(move || {
             this.compared.with(|_| {});
             let folds = this.skips.with(|s| folds(s, side));
-            if this.pane(side).api().is_none_or(|api| api.folds() == folds) {
+            if api().is_some_and(|api| api.folds() == folds) {
                 return;
             }
             // 刚打开上下文时，编辑器要到下一轮才接受折叠。
+            let api = api.clone();
             set_timeout(Duration::ZERO, move || {
-                if let Some(api) = this.pane(side).api() {
+                if let Some(api) = api() {
                     let offset = api.scroll_offset();
                     api.set_folds(folds.clone());
                     api.set_scroll_offset(offset);

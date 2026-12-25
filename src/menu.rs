@@ -273,19 +273,24 @@ fn merge() -> Vec<Row> {
     ]
 }
 
-pub fn window() -> Vec<Row> {
-    vec![
+/// `files` 时比较的是文件，不是文件夹。
+pub fn window(files: bool) -> Vec<Row> {
+    let mut rows = vec![
         Run("关闭(O)", CloseTab),
         Run("全部关闭(S)", CloseAllTabs),
         Line,
         Run("切换窗格(P)", NextPane),
         Line,
-        Todo("拆分(L)"),
-        Line,
+    ];
+    if files {
+        rows.extend([Run("拆分(L)", SplitWindow), Line]);
+    }
+    rows.extend([
         Run("水平平铺(H)", Arrange(How::Horizontal)),
         Run("垂直平铺(V)", Arrange(How::Vertical)),
         Run("层叠(C)", Arrange(How::Cascade)),
-    ]
+    ]);
+    rows
 }
 
 pub fn bar(app: App) -> Vec<Row> {
@@ -310,7 +315,7 @@ pub fn bar(app: App) -> Vec<Row> {
             Run("生成压缩包(A)...", GenerateArchive),
         ]),
         More("插件(P)", todo(&["插件设置(L)...", "重新读取插件(R)"])),
-        More("窗口(W)", window()),
+        More("窗口(W)", window(true)),
         More("帮助(H)", vec![Todo("nmerge 帮助(W)"), Run("关于 nmerge(A)...", About)]),
     ]
 }

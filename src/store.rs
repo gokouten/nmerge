@@ -94,6 +94,10 @@ pub struct Pane {
     /// 手工选的语言；`None` 按文件名判断。
     pub language: Signal<Option<&'static str>>,
     pub editor: ComponentRef<Editor>,
+    /// 窗口拆分后下面那个。
+    pub lower: ComponentRef<Editor>,
+    /// 键盘上次在下面那个里。
+    pub below: Signal<bool>,
 }
 
 impl Pane {
@@ -117,11 +121,18 @@ impl Pane {
             scroll_x: signal(0.0),
             language: signal(None),
             editor: component_ref::<Editor>(),
+            lower: component_ref::<Editor>(),
+            below: signal(false),
         }
     }
 
     pub fn api(&self) -> Option<Rc<EditorApi>> {
         self.editor.api::<EditorApi>()
+    }
+
+    /// 键盘所在的那个编辑器；没拆分时就是 [`Pane::api`]。
+    pub fn focused(&self) -> Option<Rc<EditorApi>> {
+        self.lower.api::<EditorApi>().filter(|_| self.below.get_untracked()).or_else(|| self.api())
     }
 
     /// 路径；未命名时为“未命名”。
@@ -365,6 +376,10 @@ pub struct Store {
     pub shares: Signal<[f32; 3]>,
     /// 各栏排开的方向上一共多长。
     pub panes_length: Signal<f32>,
+    /// 窗口拆成上下两排。
+    pub split: Signal<bool>,
+    /// 下面那排的高度是上面的几倍。
+    pub split_share: Signal<f32>,
     /// 合并模式（F9）：方向键不用按 Alt。
     pub merging: Signal<bool>,
     /// 每栏已知的滚动位置，用来分辨是用户滚的还是同步滚的。
@@ -419,6 +434,8 @@ impl Store {
             palette: app.shared.palette,
             shares: signal(if three { [1.0 / 3.0; 3] } else { [0.5, 0.5, 0.0] }),
             panes_length: signal(0.0),
+            split: signal(false),
+            split_share: signal(1.0),
             merging: signal(false),
             offsets: std::array::from_fn(|_| stored(Point::default())),
             leader: stored(None),
@@ -641,7 +658,7 @@ impl Store {
     pub(crate) fn chosen(&self, compared: &Compared) -> Vec<usize> {
         let side = self.active.get_untracked();
         let comparison = &compared.comparison;
-        let selection = self.pane(side).api().and_then(|a| a.selections().last().copied());
+        let selection = self.pane(side).focused().and_then(|a| a.selections().last().copied());
         if let Some(s) = selection
             && s.anchor.line != s.head.line
         {
@@ -693,7 +710,7 @@ impl Store {
     /// 活动窗格的选区；`caret` 时没有选中文字也算。
     fn selected(&self, caret: bool) -> Option<Selected> {
         let side = self.active.get_untracked();
-        let s = self.pane(side).api()?.selections().last().copied()?;
+        let s = self.pane(side).focused()?.selections().last().copied()?;
         let (a, b) = ((s.anchor.line, s.anchor.column), (s.head.line, s.head.column));
         (caret || a != b).then_some(Selected { side, start: a.min(b), end: a.max(b) })
     }
@@ -818,7 +835,7 @@ impl Store {
     }
 
     /// 在 `side` 的编辑器里执行编辑，一步撤销。
-    fn apply(&self, side: Side, edits: Vec<Edit>) -> bool {
+    pub(crate) fn apply(&self, side: Side, edits: Vec<Edit>) -> bool {
         let pane = self.pane(side);
         if pane.read_only.get_untracked() {
             self.say(format!("{}是只读的", side_name(side)));
@@ -853,7 +870,7 @@ impl Store {
         if self.result_command(command.clone()) {
             return;
         }
-        if let Some(api) = self.pane(self.active.get_untracked()).api() {
+        if let Some(api) = self.pane(self.active.get_untracked()).focused() {
             api.run(command);
         }
     }
@@ -990,7 +1007,7 @@ impl Store {
 
     /// 键盘回到活动窗格。
     pub fn focus(&self) {
-        if let Some(api) = self.pane(self.active.get_untracked()).api() {
+        if let Some(api) = self.pane(self.active.get_untracked()).focused() {
             api.focus();
         }
     }
@@ -1239,7 +1256,7 @@ impl Store {
     /// 复制选中的行，每行前面加行号。没有选区时是光标所在的行。
     pub fn copy_with_line_numbers(&self) {
         let pane = self.pane(self.active.get_untracked());
-        let Some(s) = pane.api().and_then(|a| a.selections().last().copied()) else { return };
+        let Some(s) = pane.focused().and_then(|a| a.selections().last().copied()) else { return };
         let (from, to) = (s.anchor.line.min(s.head.line), s.anchor.line.max(s.head.line));
         let width = (to + 1).to_string().len();
         let text = pane.text.get_untracked();

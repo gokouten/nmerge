@@ -181,6 +181,8 @@ pub enum Command {
     CloseAllTabs,
     /// 平铺或层叠。
     Arrange(Arrange),
+    /// 文本对比拆成上下两排。
+    SplitWindow,
     /// 后一个标签，或前一个。
     SwitchTab(bool),
     TabBar,
@@ -515,6 +517,7 @@ impl Command {
         let options = store.options.get();
         match self {
             ReadOnly(s) => Some(store.pane(s).read_only.get()),
+            SplitWindow => Some(store.split.get()),
             ViewWhitespace => view(|v| v.whitespace),
             ViewLineNumbers => view(|v| v.line_numbers),
             ViewEol => view(|v| v.eol_marks),
@@ -567,6 +570,7 @@ impl Command {
             }
             ConvertEol(eol) => store.convert_eol(eol),
             Reload => store.reload(),
+            SplitWindow => store.toggle_split(),
             Undo => store.undo(),
             Redo => store.redo(),
             Cut => store.edit_command(EditorCommand::Cut),

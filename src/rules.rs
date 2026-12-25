@@ -110,7 +110,7 @@ impl Store {
 
     /// 活动窗格选中的文字，跨行时只要第一行；没有选中就说一声。
     fn chosen_text(&self) -> Option<String> {
-        let text = self.pane(self.active.get_untracked()).api().map(|a| a.selected_text()).unwrap_or_default();
+        let text = self.pane(self.active.get_untracked()).focused().map(|a| a.selected_text()).unwrap_or_default();
         let line = text.lines().find(|l| !l.trim().is_empty()).map(str::to_owned);
         if line.is_none() {
             self.say("先选中一段文字");

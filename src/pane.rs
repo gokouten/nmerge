@@ -5,8 +5,9 @@ use std::{ops::Range, time::Duration};
 use nmerge_core::{Comparison, Eol, Eols, InlineSpan, Marker, Side, Skip};
 use nsh_base::{
     button, editor,
-    editor::{EditorBlock, EditorContextMenuEvent, EditorDecoration, EditorEvent, EditorFoldRange, EditorGutterMark, EditorPosition, EditorRange, EditorSearchResult, EditorSelection, EditorStyles},
+    editor::{EditorBlock, EditorElement, EditorContextMenuEvent, EditorDecoration, EditorEvent, EditorFoldRange, EditorGutterMark, EditorPosition, EditorRange, EditorSearchResult, EditorSelection, EditorStyles},
 };
+
 use nsh_core::{access::file_url_path, element::{Style, StyleRefinement, desktop::popup_menu}, prelude::*};
 
 use crate::{
@@ -73,13 +74,7 @@ pub fn splitter(app: App, shares: Signal<[f32; 3]>, length: impl Fn() -> f32 + '
 
 pub fn pane(store: Store, side: Side) -> impl IntoElement {
     let pane = store.pane(side);
-    store.keep_folded(side);
-    // 标记随文本走，与差异无关，单独算。
-    let markers = store.app.shared.markers;
-    let marked = computed(move || {
-        let text = pane.text.get();
-        markers.with(|m| if m.enabled { m.list.iter().flat_map(|m| marks(m, &text)).collect() } else { Vec::new() })
-    });
+    store.keep_folded(side, &pane.editor);
     // 换行符只标在看得见的地方附近，否则几十万行的文件会卡住。标记变一次仍然不便宜，
     // 所以等滚动停下来再标。
     let nearby = signal(0..0);
@@ -112,19 +107,19 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
         .child(when(move || store.is_table(), move || table::header(store, side)))
         .child(when(move || store.view.with(|v| v.ruler) && !store.is_table(), move || ruler(store, side)))
         .child(
-            editor()
+            editing(store, side, nearby)
                 .component_ref(&pane.editor)
                 .accessibility_label(side_name(side))
-                .value(move || Some(pane.text.get()))
                 .on_change(move |text: &SharedString| store.edited(side, text.clone()))
                 .on_focus(move || {
                     if let Some(session) = store.session_now() {
                         session.focused.set(false);
                     }
+                    pane.below.set(false);
                     store.active.set(side);
                 })
                 .on_selection_change(move |all: &Vec<EditorSelection>| {
-                    if let Some(s) = all.last() {
+                    if let Some(s) = all.last().filter(|_| !pane.below.get_untracked()) {
                         pane.caret.set((s.head.line, s.head.column));
                         pane.selection.set(*s);
                     }
@@ -134,77 +129,90 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                         store.find.result.set(r.clone());
                     }
                 })
-                .on_context_menu(move |_: &EditorContextMenuEvent| {
-                    store.active.set(side);
-                    let _ = popup_menu(menu::context(store, side));
-                })
                 // 只有活动窗格需要查找，匹配数也以它为准。
                 .search(move || if store.active.get() == side { store.find.search() } else { None })
                 .on_scroll(move |e: &EditorEvent| {
                     if let EditorEvent::Scroll(offset, _, size) = e {
                         store.scrolled(side, *offset, size.height);
                     }
-                })
-                .language(move || pane.language.get().map(SharedString::from).or_else(|| pane.document.with(|d| {
-                    d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned().into())
-                })))
-                .highlighting(move || store.view.with(|v| v.highlight))
-                // 表格里的制表符是分隔符，只占一个字。
-                .tab_size(move || Some(if store.is_table() { 1 } else { store.view.with(|v| v.tab_size) }))
-                .hard_tabs(move || Some(!store.view.with(|v| v.tab_spaces)))
-                .gutter_decorations_width(move || {
-                    // 有书签时即使没开边距也要看得见。
-                    let shown = store.view.with(|v| v.margins) || pane.bookmarks.with(|b| !b.is_empty()) || store.sync.with(|s| !s.is_empty());
-                    px(if shown { 14.0 } else { 0.0 })
-                })
-                .read_only(move || pane.read_only.get())
-                .line_numbers(move || store.view.with(|v| v.line_numbers))
-                .show_whitespaces(move || store.view.with(|v| v.whitespace))
-                .font_family(move || store.font.get())
-                .font_size(move || px(store.view.with(|v| v.font_size())))
-                .line_height(move || px(store.view.with(|v| v.line_height())))
-                // 与 WinMerge 一致：只管文本，不自动补括号。折叠只用来藏起差异之外的行，
-                // 用户自己不能折叠。
-                .folding(move || store.view.with(|v| v.context.is_some() || v.invert) || store.filter.with(|f| !f.is_empty()))
-                .fold_ranges(Some(Vec::new()))
-                .on_fold_change(move |folds: &Vec<EditorFoldRange>| store.folds_changed(side, folds))
-                .soft_wrap(move || store.view.with(|v| v.wrap) && !store.is_table())
-                .auto_close(false)
-                .indent_guides(false)
-                .active_line(false)
-                .scroll_beyond_last_line(false)
-                .cursor_surrounding_lines(0)
-                .decorations(move || {
-                    let look = Look { current: store.current.get(), hide_ignored: store.view.with(|v| v.hide_ignored), palette: store.palette.get() };
-                    let eols = store.view.with(|v| v.eol_marks).then(|| {
-                        store.compared.with(|c| store.skips.with(|s| eol_marks(c, side, nearby.get(), s)))
-                    });
-                    let mut fixed = eols.unwrap_or_default();
-                    fixed.extend(table::padding(store, side, nearby.get()));
-                    let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, fixed));
-                    all.extend(marked.get());
-                    all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
-                    all.extend(store.sync.with(|s| s.iter().map(|p| sync_point(p[side.index()])).collect::<Vec<_>>()));
-                    // 差异行的底色盖住了编辑器自己的匹配高亮，正在看的匹配要另外标出来。
-                    if store.active.get() == side && store.find.result.with(|r| r.current.is_some()) {
-                        let s = pane.selection.get();
-                        let (from, to) = ((s.anchor.line, s.anchor.column), (s.head.line, s.head.column));
-                        let mut d = EditorDecoration::default();
-                        d.range = range(from.min(to), from.max(to));
-                        d.style = Some(background(theme::MATCH));
-                        all.push(d);
-                    }
-                    all
-                })
-                .blocks(move || {
-                    let height = store.view.with(|v| v.line_height());
-                    store.compared.with(|c| store.skips.with(|s| blocks(&c.comparison, side, height, s)))
-                })
-                .render_block(move |block: &EditorBlock| ghost(store, block))
-                .styles(move || styles(store.view.with(|v| v.wrap)))
-                .flex_1()
-                .bg(theme::EDITOR),
+                }),
         )
+}
+
+/// 上下两排共用的编辑器：内容、外观和差异的标记。`nearby` 是要标换行符的行。
+pub fn editing(store: Store, side: Side, nearby: Signal<Range<u32>>) -> EditorElement {
+    let pane = store.pane(side);
+    // 标记随文本走，与差异无关，单独算。
+    let markers = store.app.shared.markers;
+    let marked = computed(move || {
+        let text = pane.text.get();
+        markers.with(|m| if m.enabled { m.list.iter().flat_map(|m| marks(m, &text)).collect() } else { Vec::new() })
+    });
+    editor()
+        .value(move || Some(pane.text.get()))
+        .on_context_menu(move |_: &EditorContextMenuEvent| {
+            store.active.set(side);
+            let _ = popup_menu(menu::context(store, side));
+        })
+        .language(move || pane.language.get().map(SharedString::from).or_else(|| pane.document.with(|d| {
+            d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned().into())
+        })))
+        .highlighting(move || store.view.with(|v| v.highlight))
+        // 表格里的制表符是分隔符，只占一个字。
+        .tab_size(move || Some(if store.is_table() { 1 } else { store.view.with(|v| v.tab_size) }))
+        .hard_tabs(move || Some(!store.view.with(|v| v.tab_spaces)))
+        .gutter_decorations_width(move || {
+            // 有书签时即使没开边距也要看得见。
+            let shown = store.view.with(|v| v.margins) || pane.bookmarks.with(|b| !b.is_empty()) || store.sync.with(|s| !s.is_empty());
+            px(if shown { 14.0 } else { 0.0 })
+        })
+        .read_only(move || pane.read_only.get())
+        .line_numbers(move || store.view.with(|v| v.line_numbers))
+        .show_whitespaces(move || store.view.with(|v| v.whitespace))
+        .font_family(move || store.font.get())
+        .font_size(move || px(store.view.with(|v| v.font_size())))
+        .line_height(move || px(store.view.with(|v| v.line_height())))
+        // 与 WinMerge 一致：只管文本，不自动补括号。折叠只用来藏起差异之外的行，
+        // 用户自己不能折叠。
+        .folding(move || store.view.with(|v| v.context.is_some() || v.invert) || store.filter.with(|f| !f.is_empty()))
+        .fold_ranges(Some(Vec::new()))
+        .on_fold_change(move |folds: &Vec<EditorFoldRange>| store.folds_changed(side, folds))
+        .soft_wrap(move || store.view.with(|v| v.wrap) && !store.is_table())
+        .auto_close(false)
+        .indent_guides(false)
+        .active_line(false)
+        .scroll_beyond_last_line(false)
+        .cursor_surrounding_lines(0)
+        .decorations(move || {
+            let look = Look { current: store.current.get(), hide_ignored: store.view.with(|v| v.hide_ignored), palette: store.palette.get() };
+            let eols = store.view.with(|v| v.eol_marks).then(|| {
+                store.compared.with(|c| store.skips.with(|s| eol_marks(c, side, nearby.get(), s)))
+            });
+            let mut fixed = eols.unwrap_or_default();
+            fixed.extend(table::padding(store, side, nearby.get()));
+            let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, fixed));
+            all.extend(marked.get());
+            all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
+            all.extend(store.sync.with(|s| s.iter().map(|p| sync_point(p[side.index()])).collect::<Vec<_>>()));
+            // 差异行的底色盖住了编辑器自己的匹配高亮，正在看的匹配要另外标出来。
+            if store.active.get() == side && store.find.result.with(|r| r.current.is_some()) {
+                let s = pane.selection.get();
+                let (from, to) = ((s.anchor.line, s.anchor.column), (s.head.line, s.head.column));
+                let mut d = EditorDecoration::default();
+                d.range = range(from.min(to), from.max(to));
+                d.style = Some(background(theme::MATCH));
+                all.push(d);
+            }
+            all
+        })
+        .blocks(move || {
+            let height = store.view.with(|v| v.line_height());
+            store.compared.with(|c| store.skips.with(|s| blocks(&c.comparison, side, height, s)))
+        })
+        .render_block(move |block: &EditorBlock| ghost(store, block))
+        .styles(move || styles(store.view.with(|v| v.wrap)))
+        .flex_1()
+        .bg(theme::EDITOR)
 }
 
 fn styles(wrap: bool) -> EditorStyles {

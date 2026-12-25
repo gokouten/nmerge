@@ -32,6 +32,7 @@ mod search;
 mod rules;
 pub mod settings;
 mod status;
+mod split;
 mod store;
 mod table;
 mod tabs;
@@ -150,6 +151,7 @@ fn text_view(store: Store) -> impl IntoElement {
                                         .child(when(shows(|v| v.status_bar), move || status::pane_status(store, side)))
                                 })),
                         )
+                        .child(when(move || store.split.get(), move || split::below(store)))
                         .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store)))
                         // 只是藏起来的话，窗格里的撤销记录还要留着。
                         .child(dynamic(move || match store.session.get() {

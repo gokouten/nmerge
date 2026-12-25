@@ -18,7 +18,7 @@ use crate::{
 const COLORS: [u32; 6] = [0xffff66, 0x99ff99, 0x99ffff, 0xff99ff, 0xffcc66, 0xccccff];
 
 pub fn markers(store: Store) {
-    let word = untracked(|| store.pane(store.active.get()).api().map(|a| a.selected_text()).unwrap_or_default());
+    let word = untracked(|| store.pane(store.active.get()).focused().map(|a| a.selected_text()).unwrap_or_default());
     open_dialog("markers", "标记", (296.0, 174.0), move || {
         let shared = store.app.shared.markers;
         let mut now = shared.get_untracked();

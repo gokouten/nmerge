@@ -251,3 +251,19 @@ fn the_command_line_writes_a_report() {
     t.app.wait_until("报告", Duration::from_secs(5), move |_| fs::read_to_string(&written).is_ok_and(|s| s.contains("</html>"))).unwrap();
     fs::remove_file(to).unwrap();
 }
+
+#[test]
+fn a_split_window_edits_the_same_text() {
+    let mut t = open("split", "one\ntwo\n", "one\ntwo\n");
+    t.see("完全相同");
+    t.choose(&["窗口(W)", "拆分(L)"]);
+    t.app.wait_for("下面的右侧").unwrap();
+    t.app.type_text("下面的右侧", "three\n").unwrap();
+    t.see("有 1 处差异");
+    // 撤销记录是上下两排共用的。
+    for _ in 0..8 {
+        t.keys(&["mod+z"]);
+    }
+    t.choose(&["窗口(W)", "拆分(L)"]);
+    t.see("完全相同");
+}
