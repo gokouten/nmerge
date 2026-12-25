@@ -252,8 +252,8 @@ fn merge() -> Vec<Row> {
         Run("结束合并", EndMerge),
         Run("自动合并(U)", AutoMerge),
         Line,
-        Todo("添加同步点(S)"),
-        Todo("去掉全部同步点(H)"),
+        Run("添加同步点(S)", ToggleSync),
+        Run("去掉全部同步点(H)", ClearSync),
     ]
 }
 

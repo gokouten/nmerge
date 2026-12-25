@@ -19,7 +19,7 @@ mod result;
 mod three;
 
 pub use comments::CommentStyle;
-pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Odd, Options, Side, Skip, Whitespace, lines_of};
+pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Odd, Options, Side, Skip, Whitespace, lines_of, usable_sync};
 pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile};
 pub use files::{Backup, copy, move_to, remove, rename};
 pub use filter::Filter;

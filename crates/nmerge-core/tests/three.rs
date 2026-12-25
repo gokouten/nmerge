@@ -4,7 +4,7 @@ use nmerge_core::{Comparison, Context, Odd, Options, Side, apply_edits, auto_mer
 use proptest::prelude::*;
 
 fn three(l: &str, m: &str, r: &str) -> Comparison {
-    Comparison::three_way([l, m, r], &Options::default(), None, &Context::default())
+    Comparison::three_way([l, m, r], &Options::default(), None, &[], &Context::default())
 }
 
 /// 自动合并后中间的文本。
@@ -100,5 +100,42 @@ proptest! {
     fn merging_an_unchanged_side_gives_the_other(l in text(), m in text()) {
         prop_assert_eq!(merged(&l, &m, &m), l.clone());
         prop_assert_eq!(merged(&m, &m, &l), l);
+    }
+}
+
+/// 三栏里能同时用的同步点。
+fn synced(l: &str, m: &str, r: &str, points: &[[u32; 3]]) -> Comparison {
+    Comparison::three_way([l, m, r], &Options::default(), None, points, &Default::default())
+}
+
+#[test]
+fn a_sync_point_keeps_an_insertion_on_its_own_side() {
+    // 左边在同步点之前多一行，右边从同步点起改了一行：不加同步点会连成一处。
+    let (l, m, r) = ("a\nx\nb\nc\n", "a\nb\nc\n", "a\nB\nc\n");
+    assert_eq!(three(l, m, r).hunks.len(), 1);
+    let c = synced(l, m, r, &[[2, 1, 1]]);
+    assert_eq!(c.hunks.iter().map(|h| h.odd).collect::<Vec<_>>(), [Odd::One(Side::Left), Odd::One(Side::Right)]);
+    assert_eq!([c.row_of(Side::Left, 2), c.row_of(Side::Middle, 1), c.row_of(Side::Right, 1)], [2; 3]);
+}
+
+proptest! {
+    #[test]
+    fn panes_stay_aligned_around_sync_points(l in text(), m in text(), r in text(), points in prop::collection::vec([0..12_u32, 0..12, 0..12], 0..4)) {
+        let c = synced(&l, &m, &r, &points);
+        let (tl, tr, tm) = (lines_of(&l), lines_of(&r), lines_of(&m));
+        for side in [Side::Left, Side::Middle, Side::Right] {
+            let ghosts: u32 = c.ghosts(side).iter().map(|g| g.rows).sum();
+            prop_assert_eq!(c.line_counts[side.index()] + ghosts, c.rows);
+        }
+        prop_assert_eq!(apply_edits(&m, &copy_all(&c, &[&tl, &tr, &tm], Side::Left, Side::Middle)), l.clone());
+        prop_assert_eq!(apply_edits(&l, &copy_all(&c, &[&tl, &tr, &tm], Side::Right, Side::Left)), r.clone());
+        for p in nmerge_core::usable_sync(&points, [tl.len(), tm.len(), tr.len()]) {
+            // 同步点上没有跨过去的差异。
+            for h in &c.hunks {
+                let after = [h.left.start >= p[0], h.middle.start >= p[1], h.right.start >= p[2]];
+                let before = [h.left.end <= p[0], h.middle.end <= p[1], h.right.end <= p[2]];
+                prop_assert!(after == [true; 3] || before == [true; 3], "{:?} 跨过 {:?}", h, p);
+            }
+        }
     }
 }

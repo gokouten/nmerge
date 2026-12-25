@@ -214,7 +214,7 @@ fn numbers_comments_and_the_last_line_break_can_be_ignored() {
 #[test]
 fn line_endings_count_unless_ignored() {
     let (a, b) = (TextFile::decode(b"a\r\nb\nc\n").unwrap(), TextFile::decode(b"a\nb\nc").unwrap());
-    let context = Context { eols: Some([a.eols(&a.text), b.eols(&b.text)]), comments: None };
+    let context = Context { eols: Some([a.eols(&a.text), b.eols(&b.text)]), ..Context::default() };
     let count = |o: Options| Comparison::with_context(&a.text, &b.text, &o, &context).significant();
     assert_eq!(count(Options::default()), 2);
     let eol = Options { ignore_eol: true, ..Options::default() };

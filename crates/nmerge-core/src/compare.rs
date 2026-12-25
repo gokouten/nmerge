@@ -91,6 +91,20 @@ pub struct Context {
     pub eols: Option<[Eols; 2]>,
     /// 注释写法；`None` 时 `ignore_comments` 不起作用。
     pub comments: Option<CommentStyle>,
+    /// 同步点：每个是左右两侧切开的那一行，前后两段分开比较。两侧都要越来越大，不合的不算。
+    pub sync: Vec<[u32; 2]>,
+}
+
+/// 同步点里能用的：不在开头，不超出文末，每一栏都比前一个靠后。
+pub fn usable_sync<const N: usize>(points: &[[u32; N]], counts: [usize; N]) -> Vec<[u32; N]> {
+    let mut out: Vec<[u32; N]> = Vec::new();
+    for &point in points {
+        let before = out.last().copied().unwrap_or([0; N]);
+        if (0..N).all(|i| point[i] > before[i] && (point[i] as usize) < counts[i]) {
+            out.push(point);
+        }
+    }
+    out
 }
 
 impl Default for Options {
@@ -243,20 +257,25 @@ impl Comparison {
                 .collect()
         };
         let (left_keys, right_keys) = (keys(&left, Side::Left), keys(&right, Side::Right));
-        let mut input = InternedInput::<&str>::default();
-        input.update_before(left_keys.iter().map(String::as_str));
-        input.update_after(right_keys.iter().map(String::as_str));
         let algorithm = match options.algorithm {
             DiffAlgorithm::Myers => Algorithm::Myers,
             DiffAlgorithm::Minimal => Algorithm::MyersMinimal,
             DiffAlgorithm::Histogram => Algorithm::Histogram,
         };
-        let mut diff = Diff::compute(algorithm, &input);
-        if options.indent_heuristic {
-            diff.postprocess_lines(&input);
-        } else {
-            diff.postprocess_no_heuristic(&input);
-        }
+        // 两行之间 `l` 和 `r` 里的差异。
+        let differences = |l: Range<u32>, r: Range<u32>| -> Vec<(Range<u32>, Range<u32>)> {
+            let mut input = InternedInput::<&str>::default();
+            input.update_before(left_keys[range(&l)].iter().map(String::as_str));
+            input.update_after(right_keys[range(&r)].iter().map(String::as_str));
+            let mut diff = Diff::compute(algorithm, &input);
+            if options.indent_heuristic {
+                diff.postprocess_lines(&input);
+            } else {
+                diff.postprocess_no_heuristic(&input);
+            }
+            let shift = |h: Range<u32>, by: u32| h.start + by..h.end + by;
+            diff.hunks().map(|h| (shift(h.before, l.start), shift(h.after, r.start))).collect()
+        };
         let code = context.comments.filter(|_| options.ignore_comments).map(|c| [c.strip(&left), c.strip(&right)]);
         let ignored = |l: &Range<u32>, r: &Range<u32>| {
             let blank = |lines: &[&str]| lines.iter().all(|l| l.trim().is_empty());
@@ -294,7 +313,14 @@ impl Comparison {
         // 差异块之前累计的行数。
         let mut row = 0;
         let mut left_end = 0;
-        let mut found: Vec<_> = diff.hunks().map(|h| (h.before, h.after)).collect();
+        // 同步点把文件切成几段，各段自己比较。
+        let mut from = [0, 0];
+        let mut found = Vec::new();
+        let counts = [left.len(), right.len()];
+        for to in usable_sync(&context.sync, counts).into_iter().chain([counts.map(|n| n as u32)]) {
+            found.extend(differences(from[0]..to[0], from[1]..to[1]));
+            from = to;
+        }
         if options.align_similar {
             found = found.into_iter().flat_map(|(l, r)| align(&left_keys, &right_keys, l, r)).collect();
         }

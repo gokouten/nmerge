@@ -13,7 +13,7 @@ struct Session {
 
 impl Session {
     fn new(left: &str, middle: &str, right: &str) -> Session {
-        let comparison = Comparison::three_way([left, middle, right], &Options::default(), None, &Context::default());
+        let comparison = Comparison::three_way([left, middle, right], &Options::default(), None, &[], &Context::default());
         let result = MergeResult::new(&comparison, Side::Middle, LABELS);
         let texts = [left, right, middle].map(str::to_owned);
         let mut session = Session { texts, comparison, result, now: String::new() };

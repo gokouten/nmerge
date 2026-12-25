@@ -44,13 +44,6 @@ fn clear(runs: Signal<Vec<Run>>) {
     }
 }
 
-/// 书签跟着文本的改动走。
-fn follow(bookmarks: Signal<Vec<u32>>, old: &str, new: &str) {
-    if bookmarks.with_untracked(|b| !b.is_empty()) {
-        bookmarks.update(|b| *b = moved(b, old, new));
-    }
-}
-
 impl History {
     pub fn new() -> History {
         History { eols: stored(Vec::new()), undo: signal(Vec::new()), redo: signal(Vec::new()) }
@@ -97,11 +90,29 @@ impl Store {
             return;
         }
         batch(|| {
-            push(self.history.undo, side, before);
+            push(self.history.undo, side, before.clone());
             clear(self.history.redo);
-            follow(pane.bookmarks, &pane.text.get_untracked(), &text);
+            self.follow(side, &before, &text);
             pane.text.set(text);
         });
+    }
+
+    /// 书签和同步点跟着文本的改动走，行删掉了就没有了。
+    fn follow(&self, side: Side, old: &str, new: &str) {
+        let bookmarks = self.pane(side).bookmarks;
+        if bookmarks.with_untracked(|b| !b.is_empty()) {
+            bookmarks.update(|b| *b = moved(b, old, new));
+        }
+        if self.sync.with_untracked(|s| !s.is_empty()) {
+            self.sync.update(|s| {
+                s.retain_mut(|point| {
+                    let line = &mut point[side.index()];
+                    let to = moved(&[*line], old, new).first().copied();
+                    *line = to.unwrap_or(*line);
+                    to.is_some()
+                });
+            });
+        }
     }
 
     pub fn undo(&self) {
@@ -128,7 +139,7 @@ impl Store {
             batch(|| {
                 if after != before {
                     push(to, run.side, before.clone());
-                    follow(pane.bookmarks, &before, &after);
+                    self.follow(run.side, &before, &after);
                     pane.text.set(after.clone());
                     let now = pane.document.get_untracked();
                     if let Some(document) = self.history.eols_for(run.side, &before, &after, &now) {

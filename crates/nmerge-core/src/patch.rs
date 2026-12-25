@@ -58,7 +58,7 @@ pub fn patch(files: &[PatchFile; 2], style: PatchStyle, context: u32, options: &
     let full = |i: usize| files[i].file.as_ref().map_or("", |f| f.text.as_str());
     let options = Options { inline: false, align_similar: false, moved_blocks: false, ..*options };
     let extension = |f: &PatchFile| CommentStyle::of_extension(f.name.rsplit_once('.')?.1);
-    let settings = Context { eols: None, comments: files.iter().find_map(extension) };
+    let settings = Context { comments: files.iter().find_map(extension), ..Context::default() };
     let compared = Comparison::with_context(full(0), full(1), &options, &settings);
     // 末尾没有换行的一侧，最后一行内容相同也要写进补丁，否则打上补丁后换行对不上。
     let counts = texts.each_ref().map(|t| t.lines.len() as u32);

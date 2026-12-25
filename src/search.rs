@@ -165,6 +165,44 @@ impl Store {
         self.pane(self.active.get_untracked()).bookmarks.set(Vec::new());
     }
 
+    // 同步点
+
+    /// 在各栏光标所在的行切开，前后两段分开比较。活动窗格的光标已经在同步点上时去掉它。
+    pub fn toggle_sync(&self) {
+        let active = self.active.get_untracked().index();
+        let mut point = [0; 3];
+        let mut counts = [usize::MAX; 3];
+        for side in self.sides() {
+            let pane = self.pane(*side);
+            point[side.index()] = pane.caret.get_untracked().0;
+            counts[side.index()] = pane.text.with_untracked(|t| t.split('\n').count());
+        }
+        let mut points = self.sync.get_untracked();
+        if let Some(i) = points.iter().position(|p| p[active] == point[active]) {
+            points.remove(i);
+            self.say("已去掉同步点");
+        } else {
+            points.push(point);
+            points.sort_by_key(|p| p[active]);
+            // 每一栏的次序都要一致，不然对不齐。
+            let in_order = self.sides().iter().map(|s| s.index()).all(|s| {
+                let lines: Vec<u32> = points.iter().map(|p| p[s]).collect();
+                lines[0] > 0 && lines.is_sorted_by(|a, b| a < b) && (lines[lines.len() - 1] as usize) < counts[s]
+            });
+            if !in_order {
+                return self.say("这几行不能加同步点：开头不行，也不能与已有的同步点交叉");
+            }
+            self.say("已添加同步点：从各栏光标所在的行起，前后分开比较");
+        }
+        self.sync.set(points);
+    }
+
+    pub fn clear_sync(&self) {
+        if self.sync.with_untracked(|s| !s.is_empty()) {
+            self.sync.set(Vec::new());
+        }
+    }
+
     /// 给每个匹配所在的行加书签（“标记所有”）。
     pub fn bookmark_matches(&self) {
         let pane = self.pane(self.active.get_untracked());

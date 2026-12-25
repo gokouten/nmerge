@@ -157,3 +157,20 @@ fn escape_closes_what_the_options_say() {
     t.keys(&["escape"]);
     t.app.wait_until("空窗口", Duration::from_secs(5), |s| !s.texts().iter().any(|x| *x == "有 1 处差异")).unwrap();
 }
+
+#[test]
+fn a_sync_point_lines_up_the_caret_lines() {
+    let mut t = open("sync", "a\nfoo\nb\n", "a\nb\nfoo\nb\n");
+    t.see("有 1 处差异");
+    // 左边的光标在 b，右边的在第一个 b：强行对齐。
+    t.app.press("text:b >> nth=0").unwrap();
+    t.keys(&["f6"]);
+    t.keys(&["down"]);
+    t.see("行：2  列：1/2");
+    t.keys(&["alt+s"]);
+    t.see("已添加同步点：从各栏光标所在的行起，前后分开比较");
+    t.see("有 2 处差异");
+    t.keys(&["alt+s"]);
+    t.see("已去掉同步点");
+    t.see("有 1 处差异");
+}

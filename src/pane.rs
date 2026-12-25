@@ -138,7 +138,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .hard_tabs(move || Some(!store.view.with(|v| v.tab_spaces)))
                 .gutter_decorations_width(move || {
                     // 有书签时即使没开边距也要看得见。
-                    let shown = store.view.with(|v| v.margins) || pane.bookmarks.with(|b| !b.is_empty());
+                    let shown = store.view.with(|v| v.margins) || pane.bookmarks.with(|b| !b.is_empty()) || store.sync.with(|s| !s.is_empty());
                     px(if shown { 14.0 } else { 0.0 })
                 })
                 .read_only(move || pane.read_only.get())
@@ -166,6 +166,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                     let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, eols.unwrap_or_default()));
                     all.extend(marked.get());
                     all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
+                    all.extend(store.sync.with(|s| s.iter().map(|p| sync_point(p[side.index()])).collect::<Vec<_>>()));
                     // 差异行的底色盖住了编辑器自己的匹配高亮，正在看的匹配要另外标出来。
                     if store.active.get() == side && store.find.result.with(|r| r.current.is_some()) {
                         let s = pane.selection.get();
@@ -300,6 +301,16 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
 fn bookmark(line: u32) -> EditorDecoration {
     let mut mark = EditorGutterMark::default();
     mark.style = Some(StyleRefinement::default().bg(rgb(theme::BOOKMARK)).w(px(8.0)).h(px(8.0)).rounded(px(2.0)).into());
+    let mut d = EditorDecoration::default();
+    d.range = range((line, 0), (line, 0));
+    d.gutter = Some(mark);
+    d
+}
+
+/// 同步点：这一行左边一道竖条。
+fn sync_point(line: u32) -> EditorDecoration {
+    let mut mark = EditorGutterMark::default();
+    mark.style = Some(StyleRefinement::default().bg(rgb(theme::SYNC)).w(px(5.0)).into());
     let mut d = EditorDecoration::default();
     d.range = range((line, 0), (line, 0));
     d.gutter = Some(mark);

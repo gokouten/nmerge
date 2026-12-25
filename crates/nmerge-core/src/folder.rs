@@ -517,10 +517,10 @@ fn compare_contents(
     let text = |i: usize| texts[i].text.as_str();
     let compared = if texts.len() > 2 {
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1), eols(2)]);
-        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &Context { eols: None, comments })
+        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &[], &Context { comments, ..Context::default() })
     } else {
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1)]);
-        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments })
+        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments, ..Context::default() })
     };
     let differences = compared.significant();
     if count {

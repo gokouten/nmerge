@@ -122,7 +122,7 @@ pub fn patch_text(pairs: &[[Option<PathBuf>; 2]], settings: &OutputSettings, opt
 fn report_of(files: &[PatchFile], options: &Options, context: Option<u32>) -> String {
     let texts: Vec<&str> = files.iter().map(|f| f.file.as_ref().map_or("", |f| f.text.as_str())).collect();
     let comparison = match texts[..] {
-        [left, middle, right] => Comparison::three_way([left, middle, right], options, None, &Context::default()),
+        [left, middle, right] => Comparison::three_way([left, middle, right], options, None, &[], &Context::default()),
         _ => Comparison::new(texts[0], texts[1], options),
     };
     let panes: Vec<_> = Side::all(files.len() > 2).iter().zip(files).zip(texts).map(|((s, f), text)| (*s, f.name.as_str(), text)).collect();

@@ -153,12 +153,14 @@ pub struct Source {
     files: [Arc<TextFile>; 3],
     options: Options,
     comments: Option<CommentStyle>,
+    /// 同步点，按 [`Side::index`] 排。
+    sync: Vec<[u32; 3]>,
 }
 
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         let same_files = self.files.iter().zip(&other.files).all(|(a, b)| Arc::ptr_eq(a, b));
-        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.texts == other.texts
+        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.sync == other.sync && self.texts == other.texts
     }
 }
 
@@ -313,6 +315,8 @@ pub struct Store {
     /// 选中的差异。
     pub current: Signal<Option<usize>>,
     pub viewport: Signal<Viewport>,
+    /// 同步点：各栏从这一行切开，按 [`Side::index`] 排，两路时中间是 0。
+    pub sync: Signal<Vec<[u32; 3]>>,
     /// 正在合并时才有，见 `merge_result`。
     pub session: Signal<Option<Session>>,
     /// 合并结果窗格的高度。
@@ -359,6 +363,7 @@ impl Store {
             compared: signal(Compared::default()),
             current: signal(None),
             viewport: signal(Viewport::default()),
+            sync: signal(Vec::new()),
             session: signal(None),
             result_height: signal(200.0),
             message: signal(SharedString::from("就绪")),
@@ -451,6 +456,7 @@ impl Store {
             comments: documents.iter().find_map(extension),
             files: documents.map(|d| d.file.clone()),
             options: self.options.get(),
+            sync: self.sync.get(),
         }
     }
 
@@ -880,6 +886,7 @@ impl Store {
             // 有字节认不出来的文件只能看。
             pane.read_only.set(document.file.is_lossy() || pane.lock.get_untracked());
             pane.bookmarks.set(Vec::new());
+            self.clear_sync();
             pane.language.set(None);
             pane.text.set(SharedString::from(document.file.text.clone()));
             pane.document.set(DocumentRef(Rc::new(document)));
@@ -1011,6 +1018,7 @@ impl Store {
             swap(l.caret, r.caret);
             swap(l.lock, r.lock);
             swap(l.bookmarks, r.bookmarks);
+            self.sync.update(|s| s.iter_mut().for_each(|p| p.swap(one.index(), two.index())));
             swap(l.language, r.language);
             self.current.set(None);
             self.history.forget();
@@ -1237,12 +1245,16 @@ pub fn conflict(h: &Hunk) -> bool {
 fn compare(source: Source) -> Compared {
     let eols = (!source.options.ignore_eol).then(|| source.eols());
     let [left, right, middle] = &source.texts;
-    let context = Context { eols: None, comments: source.comments };
+    let context = Context { comments: source.comments, ..Context::default() };
     let comparison = if source.three {
         let eols = eols.map(|[l, r, m]| [l, m, r]);
-        Comparison::three_way([left, middle, right], &source.options, eols, &context)
+        Comparison::three_way([left, middle, right], &source.options, eols, &source.sync.iter().map(|&[l, r, m]| [l, m, r]).collect::<Vec<_>>(), &context)
     } else {
-        let context = Context { eols: eols.map(|[l, r, _]| [l, r]), ..context };
+        let context = Context {
+            eols: eols.map(|[l, r, _]| [l, r]),
+            sync: source.sync.iter().map(|&[l, r, _]| [l, r]).collect(),
+            ..context
+        };
         Comparison::with_context(left, right, &source.options, &context)
     };
     Compared { comparison: Arc::new(comparison), source }

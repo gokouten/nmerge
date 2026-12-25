@@ -14,6 +14,8 @@ pub const BUTTON: u32 = 0xe1e1e1;
 /// 查找时正在看的匹配。
 pub const MATCH: u32 = 0xff8c32;
 pub const BOOKMARK: u32 = 0x3a7bd5;
+/// 同步点的竖条。
+pub const SYNC: u32 = 0xe0761a;
 pub const TEXT: u32 = 0x000000;
 pub const EDITOR: u32 = 0xffffff;
 pub const MARGIN: u32 = 0xf0f0f0;

@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    compare::{Comparison, Context, Hunk, InlineSpan, Odd, Options, Side, lines_of, normalize},
+    compare::{Comparison, Context, Hunk, InlineSpan, Odd, Options, Side, lines_of, normalize, usable_sync},
     file::Eols,
 };
 
@@ -15,13 +15,22 @@ struct Group {
 }
 
 impl Comparison {
-    /// 对比三段文本（换行须已统一为 `\n`）。`eols` 按左、中、右排，`None` 时不比较换行符。
-    pub fn three_way([left, middle, right]: [&str; 3], options: &Options, eols: Option<[Eols; 3]>, context: &Context) -> Comparison {
+    /// 对比三段文本（换行须已统一为 `\n`）。`eols` 按左、中、右排，`None` 时不比较换行符；
+    /// `sync` 是同步点，也按左、中、右排。
+    pub fn three_way(
+        [left, middle, right]: [&str; 3],
+        options: &Options,
+        eols: Option<[Eols; 3]>,
+        sync: &[[u32; 3]],
+        context: &Context,
+    ) -> Comparison {
+        let sync = usable_sync(sync, [left, middle, right].map(|t| lines_of(t).len()));
         // 移动的行只有两栏时才找。
         let options = &Options { moved_blocks: false, ..*options };
         let pair = |a, b, i: usize| {
             let eols = eols.as_ref().map(|e| [e[i].clone(), e[i + 1].clone()]);
-            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments })
+            let sync = sync.iter().map(|p| [p[i], p[i + 1]]).collect();
+            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync })
         };
         // 下标 0 里中间在右边，下标 1 里中间在左边。
         let pairs = [pair(left, middle, 0), pair(middle, right, 1)];
@@ -46,7 +55,10 @@ impl Comparison {
         let (mut row, mut middle_end) = (0, 0);
         // 两次对比的每一处各归到哪一处。
         let mut homes = [Vec::new(), Vec::new()];
-        for group in groups([&pairs[0], &pairs[1]], own) {
+        for group in groups([&pairs[0], &pairs[1]], own, |i, h| {
+            // 在第几段。插入点正好在同步点上时，看另一栏才知道是前还是后。
+            sync.iter().take_while(|p| h.left.start >= p[i] && h.right.start >= p[i + 1]).count()
+        }) {
             let Group { middle, pairs: members } = group;
             let ranges: [Range<u32>; 2] = std::array::from_fn(|i| {
                 let start = (i64::from(middle.start) + shift[i]) as u32;
@@ -86,24 +98,32 @@ impl Comparison {
 }
 
 /// 把两次对比的差异按中间那一栏的位置归到一起。
-fn groups(pairs: [&Comparison; 2], own: impl Fn(usize, &Hunk) -> Range<u32>) -> Vec<Group> {
+/// `part` 是一处差异在哪一段，不同段的不会合成一处。
+fn groups(
+    pairs: [&Comparison; 2],
+    own: impl Fn(usize, &Hunk) -> Range<u32>,
+    part: impl Fn(usize, &Hunk) -> usize,
+) -> Vec<Group> {
     let mut at = [0, 0];
     let mut out: Vec<Group> = Vec::new();
+    let mut last_part = 0;
     loop {
         // 中间位置靠前的先来；同一处的插入排在改动前面。
-        let next = |i: usize| pairs[i].hunks.get(at[i]).map(|h| own(i, h));
+        let next = |i: usize| pairs[i].hunks.get(at[i]).map(|h| (part(i, h), own(i, h)));
         let i = match (next(0), next(1)) {
             (None, None) => return out,
             (Some(_), None) => 0,
             (None, Some(_)) => 1,
-            (Some(a), Some(b)) => usize::from((b.start, b.end) < (a.start, a.end)),
+            (Some(a), Some(b)) => usize::from((b.0, b.1.start, b.1.end) < (a.0, a.1.start, a.1.end)),
         };
-        let middle = own(i, &pairs[i].hunks[at[i]]);
+        let hunk = &pairs[i].hunks[at[i]];
+        let (middle, here) = (own(i, hunk), part(i, hunk));
+        let same_part = std::mem::replace(&mut last_part, here) == here;
         // 同一次对比里的两处可以紧挨着；不同对比的，插入点挨着改动就分不出先后，算一处。
         let touches = out.last().is_some_and(|g| {
             let empty = middle.is_empty() || g.middle.is_empty();
             let across = !g.pairs[1 - i].is_empty();
-            middle.start < g.middle.end || middle.start == g.middle.end && empty && across
+            same_part && (middle.start < g.middle.end || middle.start == g.middle.end && empty && across)
         });
         if !touches {
             out.push(Group { middle: middle.clone(), pairs: at.map(|n| n..n) });
