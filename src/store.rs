@@ -199,6 +199,8 @@ pub struct ViewOptions {
     /// Windows 和 Linux 上窗口里的菜单栏。
     pub menu_bar: bool,
     pub output_pane: bool,
+    /// 各栏上下排，而不是左右排。
+    pub stacked: bool,
     pub location_pane: bool,
     pub diff_pane: bool,
     /// 合并时显示合并结果窗格。
@@ -267,6 +269,7 @@ impl Default for ViewOptions {
             tab_bar: true,
             menu_bar: true,
             output_pane: false,
+            stacked: false,
             location_pane: true,
             diff_pane: true,
             result_pane: true,
@@ -350,7 +353,8 @@ pub struct Store {
     pub palette: Signal<Palette>,
     /// 每栏占的宽度比例，按 [`Side::index`] 排，加起来是 1。
     pub shares: Signal<[f32; 3]>,
-    pub panes_width: Signal<f32>,
+    /// 各栏排开的方向上一共多长。
+    pub panes_length: Signal<f32>,
     /// 合并模式（F9）：方向键不用按 Alt。
     pub merging: Signal<bool>,
     /// 每栏已知的滚动位置，用来分辨是用户滚的还是同步滚的。
@@ -404,7 +408,7 @@ impl Store {
             font: app.shared.font,
             palette: app.shared.palette,
             shares: signal(if three { [1.0 / 3.0; 3] } else { [0.5, 0.5, 0.0] }),
-            panes_width: signal(0.0),
+            panes_length: signal(0.0),
             merging: signal(false),
             offsets: std::array::from_fn(|_| stored(Point::default())),
             leader: stored(None),

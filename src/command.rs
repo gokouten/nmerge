@@ -150,6 +150,8 @@ pub enum Command {
     /// 指定一栏的语言；`None` 按文件名判断。
     Language(Side, Option<&'static str>),
     LockPanes,
+    /// 各栏左右排，否则上下排。
+    SplitVertically,
     Margins,
     SelectFont,
     DefaultFont,
@@ -161,6 +163,7 @@ pub enum Command {
     GeneratePatch,
     GenerateReport,
     Print,
+    PageSetup,
     PrintPreview,
     MergeMode,
     About,
@@ -339,6 +342,7 @@ impl Command {
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs => app.doc().is_some(),
+            SplitVertically => app.doc().is_some_and(|d| !matches!(d, Doc::Folder(_))),
             SaveProject => app.doc().is_some_and(|d| d.files().iter().all(|(path, _)| path.is_some())),
             SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
             // 没有存过盘的内容换不了。
@@ -368,6 +372,7 @@ impl Command {
             TabBar => shown(|v| v.tab_bar),
             MenuBar => shown(|v| v.menu_bar),
             OutputPane => shown(|v| v.output_pane),
+            SplitVertically => shown(|v| !v.stacked),
             _ => match app.doc() {
                 Some(Doc::Text(store)) => self.checked_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.checked(self),
@@ -420,6 +425,7 @@ impl Command {
             TabBar => view(&|v| v.tab_bar = !v.tab_bar),
             MenuBar => view(&|v| v.menu_bar = !v.menu_bar),
             OutputPane => view(&|v| v.output_pane = !v.output_pane),
+            SplitVertically => view(&|v| v.stacked = !v.stacked),
             CloseTab => app.close(app.active.get_untracked()),
             CloseAllTabs => app.close_all(),
             SwitchTab(forward) => app.cycle(forward),
@@ -657,6 +663,7 @@ impl Command {
             GoToDefinition => store.go_to_definition(),
             GenerateReport => dialogs::report(store.app),
             Print => store.print(true),
+            PageSetup => dialogs::page(store.app.shared),
             PrintPreview => store.print(false),
             OpenInEditor => store.open_in_editor(),
             OpenWith => store.open_with(),

@@ -44,6 +44,34 @@ pub struct OutputSettings {
     pub report_open: bool,
     pub report_style: ReportStyle,
     pub report_files: bool,
+    pub paper: Paper,
+    /// 横着印。
+    pub landscape: bool,
+    /// 页边距，毫米：上、右、下、左。
+    pub page_margins: [u32; 4],
+}
+
+/// CSS 里的纸张名字，对话框里的说明也用它。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Paper(pub &'static str);
+
+pub const PAPERS: [(&str, &str); 7] = [
+    ("A3", "A3"),
+    ("A4", "A4"),
+    ("A5", "A5"),
+    ("B4", "B4"),
+    ("B5", "B5"),
+    ("letter", "Letter（信纸）"),
+    ("legal", "Legal"),
+];
+
+impl OutputSettings {
+    /// 浏览器照它排版。
+    fn page_style(&self) -> String {
+        let turn = if self.landscape { "landscape" } else { "portrait" };
+        let margins = self.page_margins.map(|m| format!("{m}mm")).join(" ");
+        format!("@page{{size:{} {turn};margin:{margins}}}", self.paper.0)
+    }
 }
 
 impl Default for OutputSettings {
@@ -59,6 +87,9 @@ impl Default for OutputSettings {
             report_open: false,
             report_style: ReportStyle::Commas,
             report_files: false,
+            paper: Paper("A4"),
+            landscape: false,
+            page_margins: [15; 4],
         }
     }
 }
@@ -354,7 +385,8 @@ impl Store {
 
     /// 打印。NSH 不能打印，所以在浏览器里打开同样内容的网页；`now` 时网页一打开就弹出打印框。
     pub fn print(&self, now: bool) {
-        let mut text = self.report_text();
+        let page = self.app.shared.output.with_untracked(|o| o.page_style());
+        let mut text = self.report_text().replacen("</style>", &format!("{page}\n@media print{{body{{margin:0}}}}</style>"), 1);
         if now {
             text = text.replace("</body>", "<script>print()</script></body>");
         }

@@ -23,37 +23,48 @@ pub fn share(store: Store, side: Side) -> f32 {
     store.shares.with(|s| s[side.index()])
 }
 
-/// 各栏从左到右排开，中间是分隔条。
-pub fn columns<E: IntoElement>(store: Store, one: impl Fn(Side) -> E) -> Vec<AnyElement> {
+/// 各栏排开的方向上有多长。
+pub fn length(app: App, bounds: &Bounds<Points>) -> f32 {
+    if app.shared.view.with_untracked(|v| v.stacked) { bounds.size.height.0 } else { bounds.size.width.0 }
+}
+
+/// 各栏依次排开，中间是分隔条。`length` 见 [`splitter`]。
+pub fn columns<E: IntoElement>(store: Store, length: impl Fn() -> f32 + Copy + 'static, one: impl Fn(Side) -> E) -> Vec<AnyElement> {
     let mut all = Vec::new();
     for &side in store.sides() {
         if let Some(left) = store.beside(side, false) {
-            all.push(splitter(store.app, store.shares, store.panes_width, left, side).into_element());
+            all.push(splitter(store.app, store.shares, length, left, side).into_element());
         }
         all.push(one(side).into_element());
     }
     all
 }
 
-/// 两栏之间的分隔条，拖动改变这两栏占的比例。
-pub fn splitter(app: App, shares: Signal<[f32; 3]>, width: Signal<f32>, left: Side, right: Side) -> impl IntoElement {
+/// 两栏之间的分隔条，拖动改变这两栏占的比例。`length` 是各栏一共多长，零就不能拖。
+pub fn splitter(app: App, shares: Signal<[f32; 3]>, length: impl Fn() -> f32 + 'static, left: Side, right: Side) -> impl IntoElement {
     let view_options = app.shared.view;
     let start = stored((0.0_f32, [0.0_f32; 3]));
+    let along = move |e: &ResponderEvent| if view_options.with_untracked(|v| v.stacked) { e.page.y.0 } else { e.page.x.0 };
     view()
-        .w(px(4.0))
+        .min_w(px(4.0))
+        .min_h(px(4.0))
         .bg(rgb(theme::CHROME))
-        .cursor(move || if view_options.with(|v| v.lock_panes) { Cursor::Default } else { Cursor::ColResize })
+        .cursor(move || view_options.with(|v| match (v.lock_panes, v.stacked) {
+            (true, _) => Cursor::Default,
+            (_, true) => Cursor::RowResize,
+            _ => Cursor::ColResize,
+        }))
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |e: &ResponderEvent| {
-            start.replace((e.page.x.0, shares.get_untracked()));
+            start.replace((along(e), shares.get_untracked()));
         })
         .on_responder_move(move |e: &ResponderEvent| {
-            let width = width.get_untracked();
-            if width > 0.0 && !view_options.with_untracked(|v| v.lock_panes) {
+            let length = length();
+            if length > 0.0 && !view_options.with_untracked(|v| v.lock_panes) {
                 let (x, mut now) = start.get();
                 let (l, r) = (left.index(), right.index());
                 let both = now[l] + now[r];
-                now[l] = (now[l] + (e.page.x.0 - x) / width).clamp(0.1, both - 0.1);
+                now[l] = (now[l] + (along(e) - x) / length).clamp(0.1, both - 0.1);
                 now[r] = both - now[l];
                 shares.set(now);
             }
@@ -92,7 +103,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
     });
     view()
         .flex_1()
-        .flex_grow(move || share(store, side))
+        .min_h(px(0.0))
         .min_w(px(0.0))
         .on_file_drop(move |e: &FileDropEvent| {
             store.dropped(side, e.uris.iter().filter_map(|u| file_url_path(u)).collect());

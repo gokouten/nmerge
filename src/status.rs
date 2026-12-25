@@ -4,7 +4,7 @@ use nmerge_core::{Eol, Side};
 use nsh_base::button;
 use nsh_core::{element::desktop::popup_menu, prelude::*};
 
-use crate::{command::Command, dialogs, menu, pane::share, store::Store, ui::theme};
+use crate::{command::Command, dialogs, menu, store::Store, ui::theme};
 
 pub fn cell(content: impl IntoReactive<SharedString>) -> Text {
     text(content)
@@ -61,8 +61,6 @@ pub fn pane_status(store: Store, side: Side) -> impl IntoElement {
         })
     };
     row()
-        .flex_1()
-        .flex_grow(move || share(store, side))
         .min_w(px(0.0))
         .child(cell(caret).flex_1())
         .child(divider())

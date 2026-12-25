@@ -6,7 +6,7 @@ use nsh_core::{prelude::*, storage::Storage};
 use crate::{
     app::Shared,
     dialogs,
-    output::{FORMATS, REPORTS},
+    output::{FORMATS, PAPERS, Paper, REPORTS},
     store::{Esc, Reload},
     ui::{theme::Palette, tool_button::ToolSize},
 };
@@ -78,6 +78,7 @@ fn describe(shared: Shared) -> String {
         ("menu_bar", v.menu_bar.to_string()),
         ("output_pane", v.output_pane.to_string()),
         ("line_filter_bar", v.filter_bar.to_string()),
+        ("stacked", v.stacked.to_string()),
         ("location_pane", v.location_pane.to_string()),
         ("diff_pane", v.diff_pane.to_string()),
         ("merge_apart", v.merge_apart.to_string()),
@@ -123,6 +124,9 @@ fn describe(shared: Shared) -> String {
         ("report_open", output.report_open.to_string()),
         ("report_style", name_in(&REPORTS, output.report_style).to_owned()),
         ("report_files", output.report_files.to_string()),
+        ("paper", output.paper.0.to_owned()),
+        ("landscape", output.landscape.to_string()),
+        ("page_margins", output.page_margins.map(|m| m.to_string()).join(",")),
         ("markers", markers.enabled.to_string()),
     ];
     // 每个标记一行，读回时依次加上。
@@ -191,6 +195,7 @@ fn restore(shared: Shared, name: &str, value: &str) {
         "menu_bar" => v.menu_bar = on,
         "output_pane" => v.output_pane = on,
         "line_filter_bar" => v.filter_bar = on,
+        "stacked" => v.stacked = on,
         "location_pane" => v.location_pane = on,
         "diff_pane" => v.diff_pane = on,
         "merge_apart" => v.merge_apart = on,
@@ -237,6 +242,13 @@ fn restore(shared: Shared, name: &str, value: &str) {
         "report_open" => f.report_open = on,
         "report_style" => f.report_style = pick(&REPORTS, value, f.report_style),
         "report_files" => f.report_files = on,
+        "paper" => f.paper = PAPERS.iter().find(|p| p.0 == value).map_or(f.paper, |p| Paper(p.0)),
+        "landscape" => f.landscape = on,
+        "page_margins" => {
+            for (kept, value) in f.page_margins.iter_mut().zip(value.split(',')) {
+                *kept = value.parse().unwrap_or(*kept);
+            }
+        }
         _ => {}
     });
     shared.markers.update(|m| match name {

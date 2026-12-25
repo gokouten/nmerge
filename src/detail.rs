@@ -7,6 +7,8 @@ use nsh_core::prelude::*;
 use crate::{pane::{Look, blank, decorations, columns, share}, store::{Store, side_name}, ui::theme};
 
 pub fn diff_pane(store: Store) -> impl IntoElement {
+    // 这里总是左右排，上下排的时候那边的长度对不上。
+    let along = move || if store.view.with_untracked(|v| v.stacked) { 0.0 } else { store.panes_length.get_untracked() };
     view()
         .h(px(110.0))
         .border_t_1()
@@ -23,7 +25,7 @@ pub fn diff_pane(store: Store) -> impl IntoElement {
             view()
                 .flex_1()
                 .flex_row()
-                .children(columns(store, move |side| half(store, side))),
+                .children(columns(store, along, move |side| half(store, side))),
         )
 }
 

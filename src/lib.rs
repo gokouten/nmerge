@@ -143,15 +143,18 @@ fn text_view(store: Store) -> impl IntoElement {
                             view()
                                 .flex_1()
                                 .min_h(px(0.0))
-                                .flex_row()
-                                .on_layout(move |b: &Bounds<Points>| store.panes_width.set(b.size.width.0))
-                                .children(pane::columns(store, move |side| pane::pane(store, side))),
+                                .style_when(shows(|v| !v.stacked), |s| s.flex_row())
+                                .on_layout(move |b: &Bounds<Points>| store.panes_length.set(pane::length(store.app, b)))
+                                .children(pane::columns(store, move || store.panes_length.get_untracked(), move |side| {
+                                    view()
+                                        .flex_1()
+                                        .flex_grow(move || pane::share(store, side))
+                                        .min_w(px(0.0))
+                                        .min_h(px(0.0))
+                                        .child(pane::pane(store, side))
+                                        .child(when(shows(|v| v.status_bar), move || status::pane_status(store, side)))
+                                })),
                         )
-                        .child(when(shows(|v| v.status_bar), move || {
-                            view()
-                                .flex_row()
-                                .children(pane::columns(store, move |side| status::pane_status(store, side)))
-                        }))
                         .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store)))
                         // 只是藏起来的话，窗格里的撤销记录还要留着。
                         .child(dynamic(move || match store.session.get() {

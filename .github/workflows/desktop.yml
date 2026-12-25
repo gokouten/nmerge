@@ -43,7 +43,8 @@ jobs:
             target/release/nsh-app-nmerge.exe
 
   macos:
-    runs-on: macos-latest
+    # 苹果芯片的机器常常排不上，Intel 的同样免费；两种程序都在这里编。
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +53,7 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: macos-${{ hashFiles('Cargo.lock') }}
+          key: macos-intel-${{ hashFiles('Cargo.lock') }}
       - name: 编译并打成 nmerge.app
         run: bash ci/bundle.sh
       - name: 启动并截图

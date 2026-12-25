@@ -11,7 +11,7 @@ use nsh_core::{access::file_url_path, prelude::*};
 use crate::{
     app::{App, Origin, Shot},
     command::Command::{self, *},
-    pane::{path_bar, splitter},
+    pane::{length, path_bar, splitter},
     settings,
     status::{cell, divider, press, row, summary},
     store::{Reload, side_name, swap},
@@ -128,7 +128,8 @@ pub struct Files<T: Content> {
     /// 从哪个文件夹比较的哪个条目打开的。
     pub origin: Signal<Option<Origin>>,
     shares: Signal<[f32; 3]>,
-    width: Signal<f32>,
+    /// 各栏排开的方向上一共多长。
+    length: Signal<f32>,
     owner: Owner,
     generation: Stored<u32>,
 }
@@ -166,7 +167,7 @@ impl<T: Content> Files<T> {
             message: signal(SharedString::from("就绪")),
             origin: signal(None),
             shares: signal(if three { [1.0 / 3.0; 3] } else { [0.5, 0.5, 0.0] }),
-            width: signal(0.0),
+            length: signal(0.0),
             owner: Owner::current(),
             generation: stored(0),
         };
@@ -715,7 +716,7 @@ pub fn columns<T: Content>(
     let mut all = Vec::new();
     for &side in files.sides() {
         if let Some(left) = files.beside(side, false) {
-            all.push(splitter(files.app, files.shares, files.width, left, side).into_element());
+            all.push(splitter(files.app, files.shares, move || files.length.get_untracked(), left, side).into_element());
         }
         let slot = files.slot(side);
         let locked = cell(move || SharedString::from(if slot.read_only.get() { "只读" } else { "" })).w(px(28.0));
@@ -724,6 +725,7 @@ pub fn columns<T: Content>(
                 .flex_1()
                 .flex_grow(move || files.shares.with(|s| s[side.index()]))
                 .min_w(px(0.0))
+                .min_h(px(0.0))
                 .on_file_drop(move |e: &FileDropEvent| {
                     files.dropped(side, e.uris.iter().filter_map(|u| file_url_path(u)).collect());
                 })
@@ -748,8 +750,8 @@ pub fn columns<T: Content>(
         .flex_1()
         .min_h(px(0.0))
         .min_w(px(0.0))
-        .flex_row()
-        .on_layout(move |b: &Bounds<Points>| files.width.set(b.size.width.0))
+        .style_when(move || !files.app.shared.view.with(|v| v.stacked), |s| s.flex_row())
+        .on_layout(move |b: &Bounds<Points>| files.length.set(length(files.app, b)))
         .children(all)
 }
 

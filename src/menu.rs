@@ -73,7 +73,7 @@ fn file() -> Vec<Row> {
         ]),
         Line,
         Run("打印(P)...", Print),
-        Todo("页面设置(U)..."),
+        Run("页面设置(U)...", PageSetup),
         Run("打印预览(W)...", PrintPreview),
         Line,
         More("只读(R)", vec![
@@ -189,7 +189,7 @@ fn view(three: bool) -> Vec<Row> {
             Run("交换组2与组3", SwapPanes(M, R)),
             if three { Run("交换组1与组3", SwapPanes(L, R)) } else { Todo("交换组1与组3") },
         ]),
-        Todo("垂直拆分(E)"),
+        Run("垂直拆分(E)", SplitVertically),
         Line,
         Run("标签栏(B)", TabBar),
         More("工具栏(T)", vec![
