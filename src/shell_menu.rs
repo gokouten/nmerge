@@ -40,6 +40,10 @@ static WAITING: Mutex<Option<Request>> = Mutex::new(None);
 
 /// 在鼠标那里弹出 `paths` 的系统菜单，等到选完才返回，所以不要在界面线程里调用。
 pub fn show(paths: Vec<PathBuf>) -> Answer {
+    // 系统不给不同文件夹里的几个文件合成一个菜单。
+    if paths.iter().any(|p| p.parent() != paths[0].parent()) {
+        return Err("选中的文件不在同一个文件夹里，系统没有它们共同的菜单。".to_owned());
+    }
     let window = window()?;
     let (answer, answered) = mpsc::channel();
     *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = Some((paths, answer));
@@ -200,16 +204,17 @@ fn pop_up(window: HWND, paths: &[PathBuf]) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// 菜单不弹出来，只看里面有东西；几个文件不在同一个文件夹也行。
+    /// 菜单不弹出来，只看里面有东西。
     #[test]
     fn the_system_has_a_menu_for_files() {
         // SAFETY: 这个线程只在这里用。
         unsafe { OleInitialize(None) }.unwrap();
-        let files = [PathBuf::from("Cargo.toml"), PathBuf::from("src/lib.rs")];
+        let files = [PathBuf::from("Cargo.toml"), PathBuf::from("README.md")];
         for files in [&files[..1], &files] {
-            let (_, popup) = ask(files, false).unwrap();
+            let (_, popup) = ask(files, false).unwrap_or_else(|e| panic!("{files:?}：{e}"));
             assert!(unsafe { GetMenuItemCount(Some(popup.0)) } > 2);
         }
         assert!(ask(&[PathBuf::from("没有这个文件")], false).is_err());
+        assert!(show(vec!["Cargo.toml".into(), "src/lib.rs".into()]).is_err());
     }
 }
