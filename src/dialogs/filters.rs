@@ -77,7 +77,7 @@ pub fn filters(app: App, page: usize) {
                 .items_center()
                 .h(px(20.0))
                 .px(px(6.0))
-                .bg(move || rgb(if on() { theme::CHROME_PRESSED } else { theme::EDITOR }))
+                .bg(move || if on() { theme::CHROME_PRESSED } else { theme::EDITOR })
                 .on_press(press)
                 .child(words(name).number_of_lines(1).w(px(200.0)))
                 .child(words(about).number_of_lines(1).flex_1())
@@ -99,7 +99,7 @@ pub fn filters(app: App, page: usize) {
                     .items_center()
                     .h(px(20.0))
                     .px(px(6.0))
-                    .bg(move || rgb(if chosen.with(|c| c.as_ref() == Some(&one)) { theme::CHROME_PRESSED } else { theme::EDITOR }))
+                    .bg(move || if chosen.with(|c| c.as_ref() == Some(&one)) { theme::CHROME_PRESSED } else { theme::EDITOR })
                     .on_press(move || {
                         if chosen.with_untracked(|c| c.as_ref() != Some(&path)) {
                             chosen.set(Some(path.clone()));
@@ -180,9 +180,9 @@ pub fn filters(app: App, page: usize) {
                         .top(px(44.0 * Y))
                         .w(px(516.0 * X))
                         .h(px(110.0 * Y))
-                        .bg(rgb(theme::EDITOR))
+                        .bg(theme::EDITOR)
                         .border_1()
-                        .border_color(rgb(theme::BOX))
+                        .border_color(theme::BOX)
                         .child(view().children(presets()).child(dynamic(own))),
                 )
                 .child(push((6.0, 156.0, 50.0, 14.0), "测试...", false, move || {
@@ -275,9 +275,9 @@ fn test(mask: String, files: Vec<FilterFile>) {
                     .w(px(235.0 * X))
                     .h(px(57.0 * Y))
                     .px(px(4.0))
-                    .bg(rgb(theme::EDITOR))
+                    .bg(theme::EDITOR)
                     .border_1()
-                    .border_color(rgb(theme::BOX))
+                    .border_color(theme::BOX)
                     .child(words(move || result.get())),
             )
             .child(push((133.0, 121.0, 50.0, 14.0), "测试", true, move || again()))

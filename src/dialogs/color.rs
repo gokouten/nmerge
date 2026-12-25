@@ -42,7 +42,7 @@ fn color(start: u32, done: impl Fn(u32) + 'static) {
                 .h(px(10.0 * Y))
                 .bg(rgb(c))
                 .border_1()
-                .border_color(move || rgb(if now() == Some(c) { theme::SELECTION } else { theme::BOX }))
+                .border_color(move || if now() == Some(c) { theme::SELECTION } else { theme::BOX })
                 .on_press(move || hex.set(format!("{c:06X}")))
                 .into_element()
         });
@@ -56,8 +56,8 @@ fn color(start: u32, done: impl Fn(u32) + 'static) {
                 .w(px(56.0 * X))
                 .h(px(20.0 * Y))
                 .border_1()
-                .border_color(rgb(theme::BOX))
-                .bg(move || rgb(now().unwrap_or(theme::EDITOR)))
+                .border_color(theme::BOX)
+                .bg(move || now().map_or(theme::EDITOR, |c| rgb(c).into()))
                 .into_element(),
             push((79.0, 109.0, 50.0, 14.0), "确定", true, ok.clone()).into_element(),
             push((133.0, 109.0, 50.0, 14.0), "取消", false, close).into_element(),
@@ -76,6 +76,6 @@ pub fn swatch((x, y, w, h): Place, name: &'static str, get: impl Fn() -> u32 + C
         .h(px(h * Y))
         .bg(move || rgb(get()))
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .on_press(move || color(untracked(get), set.clone()))
 }

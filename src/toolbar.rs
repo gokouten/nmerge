@@ -121,16 +121,16 @@ pub fn toolbar(app: App) -> impl IntoElement {
         }
         let buttons = kind.get().map_or_else(|| folder::BUTTONS.to_vec(), buttons);
         let buttons = buttons.iter().map(move |b| match b {
-            None => view().w(px(1.0)).mx(px(3.0)).my(px(3.0)).bg(rgb(theme::LINE)).into_element(),
+            None => view().w(px(1.0)).mx(px(3.0)).my(px(3.0)).bg(theme::LINE).into_element(),
             Some((icon, label, command)) => entry(app, size, *icon, label, *command).into_element(),
         });
         view()
             .role(AccessibilityRole::Toolbar)
             .flex_row()
             .px_1()
-            .bg(rgb(theme::CHROME))
+            .bg(theme::CHROME)
             .border_b_1()
-            .border_color(rgb(theme::LINE))
+            .border_color(theme::LINE)
             .children(buttons)
             .into_element()
     })

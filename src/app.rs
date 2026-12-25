@@ -27,7 +27,7 @@ use crate::{
     settings,
     store::{Store, ViewOptions, side_name},
     table::TableSettings,
-    ui::theme::{self, Palette},
+    ui::{colors::{ColorMode, Colors}, theme::{self, Palette}},
 };
 
 /// “标记”对话框里的内容。
@@ -98,7 +98,9 @@ pub struct Shared {
     pub view: Signal<ViewOptions>,
     pub folder: Signal<FolderSettings>,
     pub font: Signal<SharedString>,
-    pub palette: Signal<Palette>,
+    pub colors: Signal<Colors>,
+    /// 现在画差异用的颜色，跟着外观换。
+    pub palette: Memo<Palette>,
     pub markers: Signal<Markers>,
     pub rules: Signal<RuleSettings>,
     pub files: Signal<FileSettings>,
@@ -256,12 +258,14 @@ pub struct App {
 impl App {
     /// `fresh` 时用默认设置，也不保存。
     pub fn new(fresh: bool) -> App {
+        let colors = signal(Colors::default());
         let shared = Shared {
             options: signal(Options::default()),
             view: signal(ViewOptions::default()),
             folder: signal(FolderSettings::default()),
             font: signal(SharedString::from(theme::FONT)),
-            palette: signal(Palette::default()),
+            colors,
+            palette: computed(move || colors.with(|c| c.effective(dark()))),
             markers: signal(Markers::default()),
             rules: signal(RuleSettings::default()),
             files: signal(FileSettings::default()),
@@ -272,6 +276,13 @@ impl App {
             recent: signal(Vec::new()),
         };
         settings::keep(shared, fresh);
+        effect(move || {
+            set_color_scheme(match colors.with(|c| c.mode) {
+                ColorMode::Light => Appearance::Light,
+                ColorMode::Dark => Appearance::Dark,
+                ColorMode::System => Appearance::System,
+            });
+        });
         App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 

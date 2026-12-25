@@ -39,10 +39,10 @@ pub fn menu_bar(app: App) -> impl IntoElement {
                 drawn(entries(rows.unwrap_or_default(), app), app)
             };
             menu()
-                .popup_class("min-w-56 bg-[#f9f9f9] border border-[#cccccc] py-0.5 shadow-md")
+                .popup_class("min-w-56 bg-[#f9f9f9] dark:bg-[#2f2f2f] border border-[#cccccc] dark:border-[#555555] py-0.5 shadow-md")
                 .trigger(
                     view()
-                        .app_class("px-2 h-[22px] justify-center text-xs text-black hover:bg-[#d8e6f2] aria-expanded:bg-[#c0dcf3]")
+                        .app_class("px-2 h-[22px] justify-center text-xs text-black dark:text-[#e4e4e4] hover:bg-[#d8e6f2] dark:hover:bg-[#3a4654] aria-expanded:bg-[#c0dcf3] dark:aria-expanded:bg-[#2f5276]")
                         .child(text(title)),
                 )
                 .child(dynamic(rows))
@@ -50,7 +50,7 @@ pub fn menu_bar(app: App) -> impl IntoElement {
         .into_element()
 }
 
-const ITEM: &str = "px-2 h-[22px] flex-row items-center text-xs text-black hover:bg-[#d8e6f2] focus:bg-[#d8e6f2] disabled:opacity-40";
+const ITEM: &str = "px-2 h-[22px] flex-row items-center text-xs text-black dark:text-[#e4e4e4] hover:bg-[#d8e6f2] dark:hover:bg-[#3a4654] focus:bg-[#d8e6f2] dark:focus:bg-[#3a4654] disabled:opacity-40";
 
 /// 自己画的一级菜单。
 fn drawn(entries: Vec<Entry>, app: App) -> Vec<AnyElement> {
@@ -61,12 +61,12 @@ fn drawn(entries: Vec<Entry>, app: App) -> Vec<AnyElement> {
             .flex_row()
             .items_center()
             .flex_1()
-            .when(checkable, |v| v.child(text(if on { "✓" } else { "" }).app_class("text-xs text-black w-4")))
+            .when(checkable, |v| v.child(text(if on { "✓" } else { "" }).app_class("text-xs text-black dark:text-[#e4e4e4] w-4")))
             .child(text(label).flex_1())
-            .when_some(end, |v, end| v.child(text(end).app_class("text-xs text-black pl-6")))
+            .when_some(end, |v, end| v.child(text(end).app_class("text-xs text-black dark:text-[#e4e4e4] pl-6")))
     };
     let item = |entry| match entry {
-        Entry::Line => menu_separator().app_class("my-0.5 h-px bg-[#d7d7d7]").into_element(),
+        Entry::Line => menu_separator().app_class("my-0.5 h-px bg-[#d7d7d7] dark:bg-[#4a4a4a]").into_element(),
         Entry::More(label, rows) => submenu()
             .trigger(view().app_class(ITEM).child(line(label.to_owned(), false, Some("›".to_owned()))))
             .child(drawn(rows, app))

@@ -23,7 +23,7 @@ fn at((x, y, w, h): Place) -> View {
 }
 
 pub fn words(content: impl IntoReactive<SharedString>) -> Text {
-    text(content).text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT))
+    text(content).text_size(theme::UI_TEXT).text_color(theme::TEXT)
 }
 
 /// 打开一个固定大小的对话框窗口；已经开着就切过去。Esc 关闭。
@@ -46,7 +46,7 @@ pub fn open_dialog<E: IntoElement + 'static>(
             .attributes(attributes)
             .content(move || {
                 on_key_with("escape", KeyOptions { over_focused: true.into(), ..KeyOptions::default() }, |_| close());
-                view().flex_1().bg(rgb(theme::CHROME)).child(content())
+                view().flex_1().bg(theme::CHROME).child(content())
             }),
     );
 }
@@ -67,9 +67,9 @@ pub fn icon(place: Place, icon: Icon) -> impl IntoElement {
 /// 分组框：细线和压在线上的标题。
 pub fn group(place: Place, title: &'static str) -> impl IntoElement {
     at(place)
-        .child(view().absolute().left_0().right_0().bottom_0().top(px(7.0)).border_1().border_color(rgb(theme::LINE)))
+        .child(view().absolute().left_0().right_0().bottom_0().top(px(7.0)).border_1().border_color(theme::LINE))
         .child(
-            view().absolute().left(px(8.0)).top_0().px(px(3.0)).bg(rgb(theme::CHROME)).child(words(title)),
+            view().absolute().left(px(8.0)).top_0().px(px(3.0)).bg(theme::CHROME).child(words(title)),
         )
 }
 
@@ -88,7 +88,7 @@ pub fn check(
             .items_center()
             .gap(px(5.0))
             .indicator_style(|s| {
-                s.size(px(13.0)).items_center().justify_center().bg(rgb(theme::EDITOR)).border_1().border_color(rgb(theme::BOX))
+                s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX)
             })
             .indicator(when(get, || words("✓").text_size(px(10.0))))
             .child(words(title)),
@@ -114,10 +114,10 @@ pub fn choice(
                     .rounded(px(7.0))
                     .items_center()
                     .justify_center()
-                    .bg(rgb(theme::EDITOR))
+                    .bg(theme::EDITOR)
                     .border_1()
-                    .border_color(rgb(theme::BOX))
-                    .child(when(get, || view().size(px(7.0)).rounded(px(4.0)).bg(rgb(theme::SELECTION)))),
+                    .border_color(theme::BOX)
+                    .child(when(get, || view().size(px(7.0)).rounded(px(4.0)).bg(theme::SELECTION))),
             )
             .child(words(title)),
     )
@@ -140,11 +140,11 @@ pub fn push(place: Place, title: &'static str, default: bool, on_press: impl Fn(
         .h(px(h * Y))
         .items_center()
         .justify_center()
-        .bg(rgb(theme::BUTTON))
+        .bg(theme::BUTTON)
         .border_1()
-        .border_color(rgb(if default { theme::SELECTION } else { theme::BOX }))
-        .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
-        .active(|s| s.bg(rgb(theme::CHROME_PRESSED)))
+        .border_color(if default { theme::SELECTION } else { theme::BOX })
+        .hover(|s| s.bg(theme::CHROME_HOVER))
+        .active(|s| s.bg(theme::CHROME_PRESSED))
         .on_press(move || on_press())
         .child(words(title))
 }
@@ -168,11 +168,11 @@ pub fn field(
             .select_text_on_focus(true)
             .flex_1()
             .px(px(3.0))
-            .bg(rgb(theme::EDITOR))
+            .bg(theme::EDITOR)
             .border_1()
-            .border_color(rgb(theme::BOX))
+            .border_color(theme::BOX)
             .text_size(theme::UI_TEXT)
-            .text_color(rgb(theme::TEXT)),
+            .text_color(theme::TEXT),
     )
 }
 
@@ -195,9 +195,9 @@ pub fn list(
         .flex_row()
         .items_center()
         .px(px(4.0))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .child(words(title).number_of_lines(1).flex_1())
         .child(words("▾"));
     let items: Vec<SelectItem> = items.into_iter().map(|(v, t)| SelectItem::new(v, t)).collect();
@@ -213,8 +213,8 @@ pub fn list(
             })
             .trigger(trigger)
             .flex_1()
-            .popup_class("bg-white border border-[#adadad] shadow-md max-h-72")
-            .item_class("px-1 h-[20px] flex-row items-center text-xs text-black hover:bg-[#d8e6f2] focus:bg-[#d8e6f2]"),
+            .popup_class("bg-white dark:bg-[#2f2f2f] border border-[#adadad] dark:border-[#666666] shadow-md max-h-72")
+            .item_class("px-1 h-[20px] flex-row items-center text-xs text-black dark:text-[#e4e4e4] hover:bg-[#d8e6f2] dark:hover:bg-[#3a4654] focus:bg-[#d8e6f2] dark:focus:bg-[#3a4654]"),
     )
 }
 
@@ -238,7 +238,7 @@ pub fn slide(
                 }
             })
             .track_style(move |s| s.w(px(width)).h(px(18.0)).justify_center())
-            .indicator_style(|s| s.h(px(3.0)).bg(rgb(theme::LINE)))
-            .thumb_style(|s| s.w(px(8.0)).h(px(16.0)).bg(rgb(theme::SELECTION))),
+            .indicator_style(|s| s.h(px(3.0)).bg(theme::LINE))
+            .thumb_style(|s| s.w(px(8.0)).h(px(16.0)).bg(theme::SELECTION)),
     )
 }

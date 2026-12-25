@@ -113,7 +113,7 @@ fn rows(draft: Signal<Markers>, chosen: Signal<usize>) -> impl IntoElement {
             .h(px(20.0))
             .px(px(4.0))
             .gap(px(5.0))
-            .bg(move || rgb(if chosen.get() == i { theme::CHROME_PRESSED } else { theme::EDITOR }))
+            .bg(move || if chosen.get() == i { theme::CHROME_PRESSED } else { theme::EDITOR })
             .child(
                 checkbox()
                     .accessibility_label(move || Some(SharedString::from(format!("启用 {}", name()))))
@@ -127,7 +127,7 @@ fn rows(draft: Signal<Markers>, chosen: Signal<usize>) -> impl IntoElement {
                         });
                     })
                     .indicator_style(|s| {
-                        s.size(px(13.0)).items_center().justify_center().bg(rgb(theme::EDITOR)).border_1().border_color(rgb(theme::BOX))
+                        s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX)
                     })
                     .indicator(when(on, || words("✓").text_size(px(10.0)))),
             )
@@ -136,7 +136,7 @@ fn rows(draft: Signal<Markers>, chosen: Signal<usize>) -> impl IntoElement {
                     view()
                         .self_start()
                         .px(px(3.0))
-                        .bg(move || rgb(draft.with(|d| d.list.get(i).map_or(theme::EDITOR, |m| m.color))))
+                        .bg(move || draft.with(|d| d.list.get(i).map_or(theme::EDITOR, |m| rgb(m.color).into())))
                         .child(words(name).number_of_lines(1)),
                 ),
             )
@@ -147,8 +147,8 @@ fn rows(draft: Signal<Markers>, chosen: Signal<usize>) -> impl IntoElement {
         .top(px(15.0 * Y))
         .w(px(231.0 * X))
         .h(px(66.0 * Y))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .child(scroll().flex_1().child(each(count, |i| *i, move |i, _| row(i.get_untracked()))))
 }

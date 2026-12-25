@@ -26,9 +26,9 @@ fn listing((x, y, w, h): (f32, f32, f32, f32), lines: Vec<String>) -> impl IntoE
         .top(px(y * Y))
         .w(px(w * X))
         .h(px(h * Y))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .child(scroll().flex_1().child(view().p(px(3.0)).gap(px(3.0)).children(lines)))
 }
 

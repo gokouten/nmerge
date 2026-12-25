@@ -12,8 +12,6 @@ use crate::{
 
 /// 没有图的地方。
 const EMPTY: u32 = 0xa0_a0a0;
-/// 画布外面。
-const BEHIND: u32 = 0xab_abab;
 /// 不垫底色时，透明处的颜色。
 const CLEAR: u32 = 0xc8_c8c8;
 /// 放大后的像素不超过这么多时先放大好，边缘才清楚；再大就交给显卡放大，会有些模糊。
@@ -193,7 +191,7 @@ fn body(images: Images, side: Side, layers: Layers) -> impl IntoElement {
                 .w(move || Length::from(px(across().1)))
                 .h(move || Length::from(px(down().1)))
                 .border_1()
-                .border_color(rgb(theme::SELECTION))
+                .border_color(theme::SELECTION)
                 .bg(rgba(0x0078_d730))
                 .style_when(move || selected().is_none(), |s| s.hidden()),
         );
@@ -215,7 +213,7 @@ fn body(images: Images, side: Side, layers: Layers) -> impl IntoElement {
         .min_w(px(0.0))
         .relative()
         .overflow_hidden()
-        .bg(rgb(BEHIND))
+        .bg(theme::BEHIND)
         .label("图像")
         .cursor(cursor)
         .on_layout(move |b: &Bounds<Points>| {
@@ -290,7 +288,7 @@ fn body(images: Images, side: Side, layers: Layers) -> impl IntoElement {
             view()
                 .flex_row()
                 .child(view().flex_1().child(scrollbar(false, images.left, wide, seen_wide)))
-                .child(view().w(px(THICK)).bg(rgb(theme::CHROME))),
+                .child(view().w(px(THICK)).bg(theme::CHROME)),
         )
 }
 

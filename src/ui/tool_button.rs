@@ -62,9 +62,9 @@ pub fn tool_button(
         .px(pad)
         .items_center()
         .justify_center()
-        .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
-        .active(|s| s.bg(rgb(theme::CHROME_PRESSED)))
-        .focus_visible(|s| s.outline(px(1.0)).outline_color(rgb(theme::SELECTION)))
+        .hover(|s| s.bg(theme::CHROME_HOVER))
+        .active(|s| s.bg(theme::CHROME_PRESSED))
+        .focus_visible(|s| s.outline(px(1.0)).outline_color(theme::SELECTION))
         .disabled_style(|s| s.opacity(0.35))
         .child(svg(icon.source()).w(width).h(size.icon()))
         .tooltip(
@@ -72,9 +72,9 @@ pub fn tool_button(
                 .placement(Placement::Bottom)
                 .px_2()
                 .py_1()
-                .bg(rgb(theme::EDITOR))
+                .bg(theme::EDITOR)
                 .border_1()
-                .border_color(rgb(theme::LINE))
-                .child(text(crate::command::keys_in(label)).text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT))),
+                .border_color(theme::LINE)
+                .child(text(crate::command::keys_in(label)).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
 }

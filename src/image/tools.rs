@@ -3,7 +3,7 @@
 use nsh_base::button;
 use nsh_core::{element::ImageSrc, prelude::*};
 
-use super::{Images, channels, view::nothing, settings::{DETECTIONS, OVERLAYS, ZOOMS, chosen, named}};
+use super::{Images, view::nothing, settings::{DETECTIONS, OVERLAYS, ZOOMS, chosen, named}};
 use crate::ui::{form::{X, Y, check, field, group, label, list, slide}, theme};
 
 const WIDTH: f32 = 85.0 * X;
@@ -17,7 +17,7 @@ pub fn tools(images: Images) -> impl IntoElement {
     let detections: Vec<_> = DETECTIONS.iter().map(|d| (d.1, d.2)).collect();
     let overlays: Vec<_> = OVERLAYS.iter().map(|o| (o.1, o.2)).collect();
     let nearest = move || images.settings(|s| ZOOMS.iter().position(|z| *z >= s.zoom).unwrap_or(ZOOMS.len() - 1) as u32);
-    scroll().w(px(WIDTH)).flex_grow(0.0).bg(rgb(theme::CHROME)).border_r_1().border_color(rgb(theme::LINE)).child(
+    scroll().w(px(WIDTH)).flex_grow(0.0).bg(theme::CHROME).border_r_1().border_color(theme::LINE).child(
         view()
             .relative()
             .h(px(272.0 * Y))
@@ -81,12 +81,12 @@ fn page(images: Images) -> impl IntoElement {
             .h(px(7.0 * Y))
             .items_center()
             .justify_center()
-            .bg(rgb(theme::BUTTON))
+            .bg(theme::BUTTON)
             .border_1()
-            .border_color(rgb(theme::BOX))
-            .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
+            .border_color(theme::BOX)
+            .hover(|s| s.bg(theme::CHROME_HOVER))
             .on_press(move || images.page_to(if forward { now + 1 } else { now.saturating_sub(1) }))
-            .child(text(mark).text_size(px(7.0)).text_color(rgb(theme::TEXT)))
+            .child(text(mark).text_size(px(7.0)).text_color(theme::TEXT))
     };
     view()
         .absolute()
@@ -110,7 +110,7 @@ fn map(images: Images) -> impl IntoElement {
     let drawn = computed(move || {
         let colors = images.colors();
         files.compared.with(|c| {
-            let small = c.comparison.map(files.current.get(), colors[0], colors[1], channels(theme::EDITOR));
+            let small = c.comparison.map(files.current.get(), colors[0], colors[1], images.behind());
             (!small.is_empty()).then(|| ImageSrc::rgba(small.width, small.height, small.pixels))
         })
     });
@@ -155,7 +155,7 @@ fn map(images: Images) -> impl IntoElement {
                 .w(move || Length::from(px(seen().0.1)))
                 .h(move || Length::from(px(seen().1.1)))
                 .border_1()
-                .border_color(rgb(theme::SELECTION))
+                .border_color(theme::SELECTION)
                 .pointer_events(PointerEvents::None),
         )
 }

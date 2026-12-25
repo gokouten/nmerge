@@ -48,7 +48,7 @@ pub fn splitter(app: App, shares: Signal<[f32; 3]>, length: impl Fn() -> f32 + '
     view()
         .min_w(px(4.0))
         .min_h(px(4.0))
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .cursor(move || view_options.with(|v| match (v.lock_panes, v.stacked) {
             (true, _) => Cursor::Default,
             (_, true) => Cursor::RowResize,
@@ -203,21 +203,21 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .render_block(move |block: &EditorBlock| ghost(store, block))
                 .styles(move || styles(store.view.with(|v| v.wrap)))
                 .flex_1()
-                .bg(rgb(theme::EDITOR)),
+                .bg(theme::EDITOR),
         )
 }
 
 fn styles(wrap: bool) -> EditorStyles {
     let style = |f: fn(StyleRefinement) -> StyleRefinement| Some(Style::from(f(StyleRefinement::default())).into());
     let mut styles = EditorStyles::default();
-    styles.gutter = style(|s| s.bg(rgb(theme::MARGIN)));
+    styles.gutter = style(|s| s.bg(theme::MARGIN));
     // 自动换行时，行末的空格会让一行比算好的宽度略宽，界面库就把最后一个词裁掉了；
     // 给每行右边多留一点放空格的地方。
     if wrap {
         styles.line = style(|s| s.right(px(-24.0)));
     }
-    styles.line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
-    styles.active_line_number = style(|s| s.text_color(rgb(theme::LINE_NUMBER)));
+    styles.line_number = style(|s| s.text_color(theme::LINE_NUMBER));
+    styles.active_line_number = style(|s| s.text_color(theme::LINE_NUMBER));
     styles
 }
 
@@ -246,12 +246,12 @@ pub fn path_bar(
         .h(px(20.0))
         .px_1()
         .justify_center()
-        .bg(move || rgb(if active() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER }))
+        .bg(move || if active() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER })
         .child(
             text(move || format!("{}{}", if modified() { "* " } else { "" }, title()))
                 .text_size(theme::UI_TEXT)
                 .number_of_lines(1)
-                .text_color(rgb(theme::TEXT)),
+                .text_color(theme::TEXT),
         )
 }
 
@@ -259,8 +259,8 @@ fn range(start: (u32, u32), end: (u32, u32)) -> EditorRange {
     EditorRange::new(EditorPosition::new(start.0, start.1), EditorPosition::new(end.0, end.1))
 }
 
-pub fn background(color: u32) -> Style {
-    StyleRefinement::default().bg(rgb(color)).into()
+pub fn background(color: impl Into<AdaptiveColor>) -> Style {
+    StyleRefinement::default().bg(color.into()).into()
 }
 
 /// 透明的行底色，见 [`decorations`]。
@@ -281,8 +281,8 @@ pub struct Look {
 ///
 /// NSH 0.11.0 的编辑器有两处要绕开：
 /// - 一行只在它的装饰“序号”变化时重画，同一个装饰换颜色不会重画。所以当前差异和
-///   被忽略的差异不改原来的装饰，而是在末尾再叠一个；改了配色就在最前面多垫一个或
-///   少垫一个，让全部序号都变。
+///   被忽略的差异不改原来的装饰，而是在末尾再叠一个；改了配色就换掉最前面垫的
+///   个数，让全部序号都变。
 /// - 一行建立时如果还没有任何带 `line_style` 的装饰，以后也不会有底色。所以第一个
 ///   装饰总是一个透明的。
 pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<EditorDecoration>) -> Vec<EditorDecoration> {
@@ -296,7 +296,7 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
         } else {
             d.range = lines(r);
         }
-        d.line_style = Some(background(swatch.back));
+        d.line_style = Some(background(rgb(swatch.back)));
         d
     };
     let word = |span: &InlineSpan, swatch: Swatch| {
@@ -319,7 +319,7 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
     let selected = current.and_then(|i| comparison.hunks.get(i)).filter(|h| !h.ignored).map(|h| h.range(side));
     let in_selected = |r: &Range<u32>| selected.as_ref().is_some_and(|s| s.start < r.end && r.start < s.end);
 
-    let mut all = vec![blank(); 1 + (palette.version % 2) as usize];
+    let mut all = vec![blank(); 1 + (palette.version % 4) as usize];
     all.extend(eols);
     all.extend(hunks().map(|(_, h)| line(h.range(side), palette[Shade::Difference])));
     all.extend(moved(Shade::Moved, &|_| true));
@@ -333,7 +333,7 @@ pub fn decorations(comparison: &Comparison, side: Side, look: &Look, eols: Vec<E
 
 fn bookmark(line: u32) -> EditorDecoration {
     let mut mark = EditorGutterMark::default();
-    mark.style = Some(StyleRefinement::default().bg(rgb(theme::BOOKMARK)).w(px(8.0)).h(px(8.0)).rounded(px(2.0)).into());
+    mark.style = Some(StyleRefinement::default().bg(theme::BOOKMARK).w(px(8.0)).h(px(8.0)).rounded(px(2.0)).into());
     let mut d = EditorDecoration::default();
     d.range = range((line, 0), (line, 0));
     d.gutter = Some(mark);
@@ -343,7 +343,7 @@ fn bookmark(line: u32) -> EditorDecoration {
 /// 同步点：这一行左边一道竖条。
 fn sync_point(line: u32) -> EditorDecoration {
     let mut mark = EditorGutterMark::default();
-    mark.style = Some(StyleRefinement::default().bg(rgb(theme::SYNC)).w(px(5.0)).into());
+    mark.style = Some(StyleRefinement::default().bg(theme::SYNC).w(px(5.0)).into());
     let mut d = EditorDecoration::default();
     d.range = range((line, 0), (line, 0));
     d.gutter = Some(mark);
@@ -357,7 +357,8 @@ fn marks(marker: &Marker, text: &str) -> Vec<EditorDecoration> {
     let mark = |(line, columns): (u32, Range<u32>)| {
         let mut d = EditorDecoration::default();
         d.range = range((line, columns.start), (line, columns.end));
-        d.style = Some(background(marker.color));
+        // 标记的底色是浅的，深色外观下文字也要用黑色。
+        d.style = Some(StyleRefinement::default().bg(rgb(marker.color)).text_color(rgb(0)).into());
         d
     };
     marker.find(text, MARKS).into_iter().map(mark).collect()
@@ -373,7 +374,7 @@ const EOL_MARKS: usize = 512;
 fn eol_marks(compared: &Compared, side: Side, lines: Range<u32>, skips: &[Skip]) -> Vec<EditorDecoration> {
     let text = &compared.source.texts[side.index()];
     let eols: Eols = compared.source.eols()[side.index()].clone();
-    let style = || StyleRefinement::default().text_size(px(9.0)).text_color(rgb(theme::EOL_MARK));
+    let style = || StyleRefinement::default().text_size(px(9.0)).text_color(theme::EOL_MARK);
     let mark = |i: u32, line: &str| {
         let mut d = EditorDecoration::default();
         let end = line.encode_utf16().count() as u32;
@@ -445,9 +446,9 @@ fn ghost(store: Store, block: &EditorBlock) -> impl IntoElement + use<> {
     view().flex_1().bg(move || {
         let ignored = store.compared.with(|c| hunk.and_then(|i| c.comparison.hunks.get(i)).is_some_and(|h| h.ignored));
         if ignored && store.view.with(|v| v.hide_ignored) {
-            return rgb(theme::EDITOR);
+            return theme::EDITOR;
         }
-        rgb(store.palette.get().line(store.current.get() == hunk, ignored).ghost)
+        rgb(store.palette.get().line(store.current.get() == hunk, ignored).ghost).into()
     })
 }
 

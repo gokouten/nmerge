@@ -55,7 +55,7 @@ pub fn log_pane(app: App) -> impl IntoElement {
         .child(
             view()
                 .h(px(4.0))
-                .bg(rgb(theme::CHROME))
+                .bg(theme::CHROME)
                 .cursor(Cursor::RowResize)
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {
@@ -73,7 +73,7 @@ pub fn log_pane(app: App) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .bg(rgb(theme::INACTIVE_HEADER))
+                .bg(theme::INACTIVE_HEADER)
                 .child(cell(|| SharedString::from("输出窗格")))
                 .child(
                     nsh_base::button()
@@ -81,9 +81,9 @@ pub fn log_pane(app: App) -> impl IntoElement {
                         .size(px(16.0))
                         .items_center()
                         .justify_center()
-                        .hover(|s| s.bg(rgb(theme::CHROME_PRESSED)))
+                        .hover(|s| s.bg(theme::CHROME_PRESSED))
                         .on_press(move || app.shared.view.update(|v| v.output_pane = false))
-                        .child(text("×").text_size(px(13.0)).text_color(rgb(theme::LINE_NUMBER))),
+                        .child(text("×").text_size(px(13.0)).text_color(theme::LINE_NUMBER)),
                 ),
         )
         .child(
@@ -103,6 +103,6 @@ pub fn log_pane(app: App) -> impl IntoElement {
                 .font_size(px(12.0))
                 .line_height(px(17.0))
                 .flex_1()
-                .bg(rgb(theme::EDITOR)),
+                .bg(theme::EDITOR),
         )
 }

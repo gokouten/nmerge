@@ -16,7 +16,8 @@ use crate::{
     table::TableSettings,
     ui::{
         form::{check, choice, close, field, group, label, list, open_dialog, push},
-        theme::{self, Palette, Shade},
+        colors::{ColorMode, Colors, MODES, built_in},
+        theme::{self, Shade, Swatch},
     },
 };
 use super::color::swatch;
@@ -31,13 +32,14 @@ enum Page {
     Image,
     Editor,
     Merge,
+    Schemes,
     Colors,
     System,
     Backup,
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 11] = [
+const PAGES: [(Page, &str, f32); 12] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
@@ -46,7 +48,8 @@ const PAGES: [(Page, &str, f32); 11] = [
     (Page::Image, "图像", 14.0),
     (Page::Editor, "编辑器", 0.0),
     (Page::Merge, "比较/合并", 14.0),
-    (Page::Colors, "颜色", 0.0),
+    (Page::Schemes, "颜色", 0.0),
+    (Page::Colors, "差异", 14.0),
     (Page::System, "系统", 0.0),
     (Page::Backup, "备份文件", 0.0),
 ];
@@ -57,7 +60,7 @@ struct Draft {
     view: Signal<ViewOptions>,
     folder: Signal<FolderSettings>,
     files: Signal<FileSettings>,
-    palette: Signal<Palette>,
+    colors: Signal<Colors>,
     backup_dir: Signal<String>,
     editor: Signal<String>,
     tab: Signal<String>,
@@ -134,7 +137,7 @@ pub fn options(shared: Shared) {
             view: signal(shared.view.get_untracked()),
             folder: signal(shared.folder.get_untracked()),
             files: signal(shared.files.get_untracked()),
-            palette: signal(shared.palette.get_untracked()),
+            colors: signal(shared.colors.get_untracked()),
             backup_dir: signal(shared.files.with_untracked(|f| f.backup_dir.clone())),
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
@@ -178,9 +181,9 @@ pub fn options(shared: Shared) {
             if let InlineLevel::WordAndMarks(marks) = &mut options.inline_level {
                 *marks = Marks::new(&draft.marks.get_untracked());
             }
-            let mut palette = draft.palette.get_untracked();
-            if palette != shared.palette.get_untracked() {
-                palette.version = palette.version.wrapping_add(1);
+            let mut colors = draft.colors.get_untracked();
+            if colors != shared.colors.get_untracked() {
+                colors.version = colors.version.wrapping_add(1);
             }
             batch(|| {
                 shared.files.set(files);
@@ -190,7 +193,7 @@ pub fn options(shared: Shared) {
                     i.patterns = draft.image_patterns.get_untracked().trim().to_owned();
                     i.in_folders = draft.image_in_folders.get_untracked();
                 });
-                shared.palette.set(palette);
+                shared.colors.set(colors);
                 shared.folder.set(folder);
                 shared.options.set(options);
                 shared.view.set(view);
@@ -202,9 +205,9 @@ pub fn options(shared: Shared) {
                 .h(px(20.0))
                 .pl(px(6.0 + indent))
                 .justify_center()
-                .bg(move || rgb(if page.get() == p { theme::CHROME_PRESSED } else { theme::EDITOR }))
+                .bg(move || if page.get() == p { theme::CHROME_PRESSED } else { theme::EDITOR })
                 .on_press(move || page.set(p))
-                .child(text(title).text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT)))
+                .child(text(title).text_size(theme::UI_TEXT).text_color(theme::TEXT))
         });
         view()
             .flex_1()
@@ -215,9 +218,9 @@ pub fn options(shared: Shared) {
                     .top(px(10.0))
                     .w(px(164.0))
                     .h(px(474.0))
-                    .bg(rgb(theme::EDITOR))
+                    .bg(theme::EDITOR)
                     .border_1()
-                    .border_color(rgb(theme::BOX))
+                    .border_color(theme::BOX)
                     .children(tree),
             )
             .child(view().absolute().left(px(183.0)).top_0().w(px(488.0)).h(px(478.0)).child(dynamic(move || {
@@ -230,6 +233,7 @@ pub fn options(shared: Shared) {
                     Page::Image => image(draft),
                     Page::Editor => editor(draft),
                     Page::Merge => merge(draft),
+                    Page::Schemes => schemes(draft),
                     Page::Colors => colors(draft),
                     Page::System => system(draft),
                     Page::Backup => backup(draft),
@@ -281,8 +285,73 @@ fn general(d: Draft) -> Vec<AnyElement> {
     ]
 }
 
+/// 正在设置的是哪种外观的方案；跟随系统时是系统现在的。
+fn is_dark(d: Draft) -> bool {
+    match d.colors.with(|c| c.mode) {
+        ColorMode::Light => false,
+        ColorMode::Dark => true,
+        ColorMode::System => dark(),
+    }
+}
+
+fn schemes(d: Draft) -> Vec<AnyElement> {
+    let c = d.colors;
+    let mode = move || c.with(|c| name_in(&MODES, c.mode).to_owned());
+    let set_mode = move |name: &str| c.update(|c| c.mode = settings::pick(&MODES, name, c.mode));
+    let scheme = |y, title, dark| {
+        let names = c.with(|c| c.schemes(dark)).into_iter().map(|s| (s.name.clone(), s.name)).collect();
+        let now = move || c.with(|c| c.scheme(dark).name.clone());
+        list((7.0, y, 306.0, 14.0), title, names, now, move |name: &str| c.update(|c| c.choose(dark, name))).into_element()
+    };
+    vec![
+        label((7.0, 10.0, 306.0, 10.0), "色彩模式：").into_element(),
+        list((7.0, 22.0, 306.0, 14.0), "色彩模式", titles(&MODES), mode, set_mode).into_element(),
+        label((7.0, 38.0, 306.0, 10.0), "浅色模式方案：").into_element(),
+        scheme(50.0, "浅色方案", false),
+        label((7.0, 66.0, 306.0, 10.0), "深色模式方案：").into_element(),
+        scheme(78.0, "深色方案", true),
+        group((7.0, 94.0, 311.0, 70.0), "你的定制方案").into_element(),
+        push((17.0, 112.0, 292.0, 14.0), "保存当前方案...", false, move || save_scheme(d)).into_element(),
+        push((17.0, 136.0, 292.0, 14.0), "删除当前方案", false, move || {
+            let dark = untracked(|| is_dark(d));
+            if c.with_untracked(|c| c.can_delete(dark)) {
+                c.update(|c| c.delete(dark));
+            }
+        })
+        .into_element(),
+    ]
+}
+
+/// 问方案的名字，把正在设置的颜色存成方案。
+fn save_scheme(d: Draft) {
+    let dark = untracked(|| is_dark(d));
+    let now = d.colors.with_untracked(|c| if c.can_delete(dark) { c.scheme(dark).name.clone() } else { String::new() });
+    open_dialog("scheme-name", "保存方案", (200.0, 48.0), move || {
+        let name = signal(now.clone());
+        let done = move || {
+            let mut saved = false;
+            d.colors.update(|c| saved = c.save(dark, &name.get_untracked()));
+            if saved {
+                close();
+            }
+        };
+        view()
+            .flex_1()
+            .child(label((7.0, 9.0, 30.0, 10.0), "名字："))
+            .child(field((38.0, 7.0, 155.0, 14.0), "方案的名字", name, true, done))
+            .child(push((88.0, 28.0, 50.0, 14.0), "确定", true, done))
+            .child(push((143.0, 28.0, 50.0, 14.0), "取消", false, close))
+    });
+}
+
 fn colors(d: Draft) -> Vec<AnyElement> {
-    let p = d.palette;
+    let get = move |shade: Shade| d.colors.with(|c| c.scheme(is_dark(d)).palette[shade]);
+    // 没指定过文字颜色时，从这种外观平常的文字颜色开始选。
+    let ink = move || if untracked(|| is_dark(d)) { 0xe4_e4e4 } else { 0 };
+    let set = move |shade: Shade, change: &dyn Fn(&mut Swatch)| {
+        let dark = untracked(|| is_dark(d));
+        d.colors.update(|c| change(&mut c.scheme_mut(dark).palette.shades[shade as usize]));
+    };
     let rows = [
         (Shade::Difference, "差异", 29.0),
         (Shade::Selected, "选中的差异", 49.0),
@@ -298,31 +367,33 @@ fn colors(d: Draft) -> Vec<AnyElement> {
         label((207.0, 15.0, 29.0, 10.0), "文字").into_element(),
     ];
     for (shade, title, y) in rows {
-        let i = shade as usize;
         all.push(label((4.0, y, 116.0, 14.0), format!("{title}：")).into_element());
-        all.push(swatch((132.0, y, 17.0, 14.0), title, move || p.with(|p| p[shade].back), move |c| p.update(|p| p.shades[i].back = c)).into_element());
+        all.push(swatch((132.0, y, 17.0, 14.0), title, move || get(shade).back, move |c| set(shade, &|s| s.back = c)).into_element());
         // 行内不同的字没有“已删除”这一栏可画，不列。
         if !matches!(shade, Shade::Word | Shade::SelectedWord) {
             all.push(
-                swatch((174.0, y, 17.0, 14.0), "已删除", move || p.with(|p| p[shade].ghost), move |c| p.update(|p| p.shades[i].ghost = c))
+                swatch((174.0, y, 17.0, 14.0), "已删除", move || get(shade).ghost, move |c| set(shade, &|s| s.ghost = c))
                     .into_element(),
             );
         }
         all.push(
-            check((203.0, y, 10.0, 14.0), "", move || p.with(|p| p[shade].text.is_some()), move |on| {
-                p.update(|p| p.shades[i].text = on.then_some(p.shades[i].text.unwrap_or(0)));
+            check((203.0, y, 10.0, 14.0), "", move || get(shade).text.is_some(), move |on| {
+                set(shade, &|s| s.text = on.then_some(s.text.unwrap_or_else(ink)));
             })
             .into_element(),
         );
         all.push(
-            swatch((214.0, y, 17.0, 14.0), "文字颜色", move || p.with(|p| p[shade].text.unwrap_or(0)), move |c| {
-                p.update(|p| p.shades[i].text = Some(c));
+            swatch((214.0, y, 17.0, 14.0), "文字颜色", move || get(shade).text.unwrap_or_else(ink), move |c| {
+                set(shade, &|s| s.text = Some(c));
             })
             .into_element(),
         );
     }
     all.push(
-        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || p.update(|p| p.shades = Palette::default().shades)).into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || {
+            let dark = untracked(|| is_dark(d));
+            d.colors.update(|c| *c.scheme_mut(dark) = built_in(dark).swap_remove(0));
+        }).into_element(),
     );
     all
 }

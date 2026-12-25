@@ -83,7 +83,7 @@ pub fn columns(shared: Shared, three: bool) {
                 .items_center()
                 .h(px(20.0))
                 .px(px(4.0))
-                .bg(move || rgb(if chosen.get() == index.get() { theme::CHROME_PRESSED } else { theme::EDITOR }))
+                .bg(move || if chosen.get() == index.get() { theme::CHROME_PRESSED } else { theme::EDITOR })
                 .child(
                     checkbox()
                         .accessibility_label(column.title)
@@ -93,7 +93,7 @@ pub fn columns(shared: Shared, three: bool) {
                             toggle(*v);
                         })
                         .indicator_style(|s| {
-                            s.size(px(13.0)).items_center().justify_center().bg(rgb(theme::EDITOR)).border_1().border_color(rgb(theme::BOX))
+                            s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX)
                         })
                         .indicator(when(on, || words("✓").text_size(px(10.0)))),
                 )
@@ -120,9 +120,9 @@ pub fn columns(shared: Shared, three: bool) {
                     .top(px(7.0 * Y))
                     .w(px(158.0 * X))
                     .h(px(124.0 * Y))
-                    .bg(rgb(theme::EDITOR))
+                    .bg(theme::EDITOR)
                     .border_1()
-                    .border_color(rgb(theme::BOX))
+                    .border_color(theme::BOX)
                     .child(each(order, |c| c.0, line)),
             )
             .child(push((175.0, 8.0, 148.0, 14.0), "上移", false, move || shift(true)))

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use nmerge_core::FilterFile;
 
-use crate::app::Shared;
+use crate::{app::Shared, settings};
 
 /// 新建过滤器时先写好的内容。
 const TEMPLATE: &str = "## nmerge 的过滤器。## 开头是注释。
@@ -31,16 +31,7 @@ pub fn folder(shared: Shared) -> PathBuf {
 }
 
 pub fn default_folder() -> PathBuf {
-    let home = || std::env::home_dir().unwrap_or_default();
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let settings = if cfg!(windows) {
-        var("APPDATA").unwrap_or_else(|| home().join("AppData/Roaming"))
-    } else if cfg!(target_os = "macos") {
-        home().join("Library/Application Support")
-    } else {
-        var("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config"))
-    };
-    settings.join("nmerge").join("filters")
+    settings::folder().join("filters")
 }
 
 /// 文件夹里的每一份过滤器，按名字排。读不出来的跳过。

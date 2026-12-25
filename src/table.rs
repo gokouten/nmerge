@@ -217,7 +217,7 @@ pub fn padding(store: Store, side: Side, lines: Range<u32>) -> Vec<EditorDecorat
         d.range = range(line, column, column);
         d.label = Some("".into());
         let style = StyleRefinement::default().w(px(width.max(0.0))).h(px(store.view.with(|v| v.line_height())));
-        d.label_style = Some(if edge { style.border_r_1().border_color(rgb(theme::GRID)) } else { style }.into());
+        d.label_style = Some(if edge { style.border_r_1().border_color(theme::GRID) } else { style }.into());
         d
     };
     store.pane(side).text.with(|text| {
@@ -234,7 +234,7 @@ pub fn padding(store: Store, side: Side, lines: Range<u32>) -> Vec<EditorDecorat
                 if ignored.contains(&cell.column) && !cell.range.is_empty() {
                     let mut d = EditorDecoration::default();
                     d.range = range(line_at, cell.range.start, cell.range.end);
-                    d.style = Some(StyleRefinement::default().text_color(rgb(theme::IGNORED_COLUMN)).into());
+                    d.style = Some(StyleRefinement::default().text_color(theme::IGNORED_COLUMN).into());
                     all[at + 2] = d;
                 }
                 // 最后一格后面没有分隔符，不用垫。
@@ -317,7 +317,7 @@ pub fn header(store: Store, side: Side) -> impl IntoElement {
     view()
         .h(px(20.0))
         .overflow_hidden()
-        .bg(rgb(theme::MARGIN))
+        .bg(theme::MARGIN)
         .label("列标题")
         .child(sample("0", |a, w| a.narrow = w))
         .child(sample("中", |a, w| a.wide = w))
@@ -360,12 +360,12 @@ fn title(store: Store, side: Side, column: usize) -> impl IntoElement {
         .justify_center()
         .px(px(2.0))
         .border_r_1()
-        .border_color(rgb(theme::GRID))
+        .border_color(theme::GRID)
         .on_context_menu(move |_: &ContextMenuEvent| {
             store.active.set(side);
             let _ = popup_menu(menu::column_context(store, side, column as u32));
         })
-        .child(words(name).number_of_lines(1).text_color(move || rgb(if ignored() { theme::IGNORED_COLUMN } else { theme::TEXT })))
+        .child(words(name).number_of_lines(1).text_color(move || if ignored() { theme::IGNORED_COLUMN } else { theme::TEXT }))
         .child(
             view()
                 .absolute()

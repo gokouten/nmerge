@@ -23,16 +23,16 @@ pub fn location_pane(store: Store) -> impl IntoElement {
     };
     view()
         .w(px(WIDTH))
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .border_r_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
         .child(
             view()
                 .h(px(20.0))
                 .px_1()
                 .justify_center()
-                .bg(rgb(theme::INACTIVE_HEADER))
-                .child(text("定位窗格").text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT))),
+                .bg(theme::INACTIVE_HEADER)
+                .child(text("定位窗格").text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
         .child(
             view()
@@ -88,7 +88,7 @@ fn draw(store: Store, scale: f32) -> Painter {
         let all = comparison.rows as f32 * scale;
         let mut p = Painter::new();
         for &side in sides {
-            p = p.fill_color(rgb(theme::EDITOR)).fill_rect(x(side), MARGIN, bar, all);
+            p = p.fill_color(color(theme::EDITOR)).fill_rect(x(side), MARGIN, bar, all);
             // 大文件里许多差异落在同一像素上，画过的高度不再重画。
             let mut drawn = f32::MIN;
             for (i, h) in comparison.hunks.iter().enumerate() {

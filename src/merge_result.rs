@@ -394,7 +394,7 @@ fn marks(store: Store, session: Session) -> Vec<EditorDecoration> {
     let palette = store.palette.get();
     let current = store.current.get();
     let at = |line: usize, column: u32| EditorPosition::new(line as u32, column);
-    let mut all = vec![blank(); 1 + (palette.version % 2) as usize];
+    let mut all = vec![blank(); 1 + (palette.version % 4) as usize];
     let mut selected = Vec::new();
     let widths: Vec<u32> = session.text.with(|t| t.split('\n').map(|l| l.encode_utf16().count() as u32).collect());
     session.model.with(|model| {
@@ -411,14 +411,14 @@ fn marks(store: Store, session: Session) -> Vec<EditorDecoration> {
                 let mut line = EditorDecoration::default();
                 line.range = EditorRange::new(at(start, 0), at(end - 1, u32::from(end - start > 1)));
                 let shade = if name == "？" { Shade::Difference } else { Shade::Ignored };
-                line.line_style = Some(background(palette[shade].back));
+                line.line_style = Some(background(rgb(palette[shade].back)));
                 let mut strip = EditorGutterMark::default();
                 strip.style = Some(StyleRefinement::default().bg(rgb(color)).w(px(5.0)).into());
                 line.gutter = Some(strip);
                 if current.is_some() && hunk == current {
                     let mut chosen = line.clone();
                     chosen.gutter = None;
-                    chosen.line_style = Some(background(palette[Shade::Selected].back));
+                    chosen.line_style = Some(background(rgb(palette[Shade::Selected].back)));
                     selected.push(chosen);
                 }
                 all.push(line);
@@ -449,7 +449,7 @@ pub fn result_pane(store: Store, session: Session) -> impl IntoElement {
         .child(
             view()
                 .h(px(4.0))
-                .bg(rgb(theme::CHROME))
+                .bg(theme::CHROME)
                 .cursor(Cursor::RowResize)
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {
@@ -465,7 +465,7 @@ pub fn result_pane(store: Store, session: Session) -> impl IntoElement {
                 .h(px(20.0))
                 .px_1()
                 .justify_center()
-                .bg(move || rgb(if session.focused.get() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER }))
+                .bg(move || if session.focused.get() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER })
                 .child(cell(move || SharedString::from(format!("{}合并结果", if session.is_modified() { "* " } else { "" })))),
         )
         .child(
@@ -508,7 +508,7 @@ pub fn result_pane(store: Store, session: Session) -> impl IntoElement {
                 .scroll_beyond_last_line(false)
                 .decorations(move || marks(store, session))
                 .flex_1()
-                .bg(rgb(theme::EDITOR)),
+                .bg(theme::EDITOR),
         )
         .child(status(store, session))
 }

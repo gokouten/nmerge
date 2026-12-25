@@ -245,3 +245,21 @@ fn different_line_endings_are_asked_about_and_can_be_copied() {
     t.save("right-mixed.txt");
     assert_eq!(fs::read_to_string(&t.right).unwrap(), "a\r\nb\r\n");
 }
+
+#[test]
+fn a_color_scheme_can_be_saved_and_the_mode_changed() {
+    let mut t = open("schemes", "v1\n", "v2\n");
+    t.see("有 1 处差异");
+    t.keys(&["mod+,"]);
+    t.app.press("role:button[颜色]").unwrap();
+    t.see("你的定制方案");
+    t.app.press("role:button[保存当前方案...]").unwrap();
+    // 自带方案的名字不能用，对话框留着。
+    t.app.type_text("方案的名字", "默认\n").unwrap();
+    t.app.type_text("方案的名字", "二\n").unwrap();
+    t.see("默认二");
+    t.app.press("role:button[删除当前方案]").unwrap();
+    t.app.wait_until("方案删掉", std::time::Duration::from_secs(5), |s| !s.texts().iter().any(|s| s.contains("默认二"))).unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.see("有 1 处差异");
+}

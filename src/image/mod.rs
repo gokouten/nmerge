@@ -14,7 +14,7 @@ pub use command::ImageCommand;
 pub use settings::{Drag, ImageSettings, Overlay};
 pub use view::image_view;
 
-use crate::{app::App, files::{Content, Files}, ui::theme::Shade};
+use crate::{app::App, files::{Content, Files}, ui::theme::{self, Shade}};
 use settings::ZOOMS;
 
 /// 比较哪几页，怎样错开。
@@ -256,6 +256,12 @@ impl Images {
     /// 差异底色：平常的和选中的。
     fn colors(&self) -> [[u8; 3]; 2] {
         self.app.shared.palette.with(|p| [Shade::Difference, Shade::Selected].map(|s| channels(p[s].back)))
+    }
+
+    /// 缩略图里没有差异的地方。
+    fn behind(&self) -> [u8; 3] {
+        let c = color(theme::EDITOR).to_rgb();
+        [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
     }
 
     /// 框选的那一块。

@@ -12,14 +12,14 @@ pub fn diff_pane(store: Store) -> impl IntoElement {
     view()
         .h(px(110.0))
         .border_t_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
         .child(
             view()
                 .h(px(20.0))
                 .px_1()
                 .justify_center()
-                .bg(rgb(theme::INACTIVE_HEADER))
-                .child(text("对比窗格").text_size(theme::UI_TEXT).text_color(rgb(theme::TEXT))),
+                .bg(theme::INACTIVE_HEADER)
+                .child(text("对比窗格").text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
         .child(
             view()
@@ -59,7 +59,7 @@ fn half(store: Store, side: Side) -> impl IntoElement {
         .flex_1()
         .flex_grow(move || share(store, side))
         .min_w(px(0.0))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
 }
 
 /// 选中那处差异的装饰，行号改从 0 数。

@@ -24,7 +24,7 @@ pub fn scrollbar(
     let at = move || offset.get().min(most()) / most().max(f32::EPSILON) * track();
     let along = move |p: Point<Points>| if vertical { p.y.0 } else { p.x.0 };
     let base = view()
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .relative()
         .label(if vertical { "垂直滚动条" } else { "水平滚动条" })
         .on_layout(move |b: &Bounds<Points>| length.set(if vertical { b.size.height.0 } else { b.size.width.0 }))
@@ -45,7 +45,7 @@ pub fn scrollbar(
             let (from, was) = start.get();
             untracked(|| offset.set((was + (along(e.page) - from) / track() * most()).clamp(0.0, most())));
         });
-    let knob = view().absolute().bg(rgb(theme::BOX)).pointer_events(PointerEvents::None).style_when(move || most() <= 0.0, |s| s.hidden());
+    let knob = view().absolute().bg(theme::BOX).pointer_events(PointerEvents::None).style_when(move || most() <= 0.0, |s| s.hidden());
     if vertical {
         base.w(px(THICK)).child(
             knob.left(px(3.0)).w(px(THICK - 6.0)).top(move || Length::from(px(at()))).h(move || Length::from(px(thumb()))),

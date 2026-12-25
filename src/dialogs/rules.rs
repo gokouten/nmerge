@@ -184,9 +184,9 @@ fn rows<T: Clone + PartialEq + 'static, E: IntoElement + 'static>(
         .top(px(y * Y))
         .w(px(w * X))
         .h(px(h * Y))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .child(scroll().flex_1().child(each(computed(all), |one| one.0, move |one, _| {
             let (id, one) = one.get_untracked();
             row(id, one)
@@ -200,7 +200,7 @@ fn row(chosen: impl Fn() -> bool + 'static) -> View {
         .h(px(24.0))
         .px(px(4.0))
         .gap(px(5.0))
-        .bg(move || rgb(if chosen() { theme::CHROME_PRESSED } else { theme::EDITOR }))
+        .bg(move || if chosen() { theme::CHROME_PRESSED } else { theme::EDITOR })
 }
 
 fn cell(name: &'static str, value: Signal<String>, focus: bool, on_focus: impl Fn() + 'static) -> Input {
@@ -212,11 +212,11 @@ fn cell(name: &'static str, value: Signal<String>, focus: bool, on_focus: impl F
         .on_focus(on_focus)
         .h(px(20.0))
         .px(px(3.0))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::BOX))
+        .border_color(theme::BOX)
         .text_size(theme::UI_TEXT)
-        .text_color(rgb(theme::TEXT))
+        .text_color(theme::TEXT)
 }
 
 fn tick(title: &'static str, on: Signal<bool>) -> impl IntoElement {
@@ -227,7 +227,7 @@ fn tick(title: &'static str, on: Signal<bool>) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(px(4.0))
-        .indicator_style(|s| s.size(px(13.0)).items_center().justify_center().bg(rgb(theme::EDITOR)).border_1().border_color(rgb(theme::BOX)))
+        .indicator_style(|s| s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX))
         .indicator(when(move || on.get(), || words("✓").text_size(px(10.0))))
         .child(words(title))
 }
@@ -241,8 +241,8 @@ pub fn tabs(page: Signal<usize>, titles: &'static [&'static str]) -> impl IntoEl
             .items_center()
             .justify_center()
             .border_1()
-            .border_color(rgb(theme::LINE))
-            .bg(move || rgb(if page.get() == i { theme::EDITOR } else { theme::CHROME }))
+            .border_color(theme::LINE)
+            .bg(move || if page.get() == i { theme::EDITOR } else { theme::CHROME })
             .on_press(move || page.set(i))
             .child(words(*title))
     };

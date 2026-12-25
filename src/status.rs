@@ -10,11 +10,11 @@ pub fn cell(content: impl IntoReactive<SharedString>) -> Text {
     text(content)
         .text_size(theme::UI_TEXT)
         .number_of_lines(1)
-        .text_color(rgb(theme::TEXT))
+        .text_color(theme::TEXT)
 }
 
 pub fn divider() -> impl IntoElement {
-    view().w(px(1.0)).h(px(13.0)).mx_1().bg(rgb(theme::LINE))
+    view().w(px(1.0)).h(px(13.0)).mx_1().bg(theme::LINE)
 }
 
 pub fn row() -> View {
@@ -23,9 +23,9 @@ pub fn row() -> View {
         .items_center()
         .h(px(20.0))
         .px_1()
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .border_t_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
 }
 
 pub fn eol_name(eol: Eol) -> &'static str {
@@ -92,7 +92,7 @@ pub fn press(label: &'static str, content: Text, on_press: impl Fn() + 'static) 
         .accessibility_label(label)
         .h(px(18.0))
         .justify_center()
-        .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
+        .hover(|s| s.bg(theme::CHROME_HOVER))
         .on_press(on_press)
         .child(content)
 }

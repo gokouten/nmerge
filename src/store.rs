@@ -360,7 +360,7 @@ pub struct Store {
     pub history: History,
     pub find: Find,
     pub font: Signal<SharedString>,
-    pub palette: Signal<Palette>,
+    pub palette: Memo<Palette>,
     /// 每栏占的宽度比例，按 [`Side::index`] 排，加起来是 1。
     pub shares: Signal<[f32; 3]>,
     /// 各栏排开的方向上一共多长。

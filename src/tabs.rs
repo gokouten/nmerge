@@ -11,9 +11,9 @@ pub fn tab_bar(app: App) -> impl IntoElement {
         .horizontal()
         .h(px(24.0))
         .flex_grow(0.0)
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .border_b_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
         .child(view().flex_row().children([each(app.tabs, |tab| tab.id, move |tab, _| {
             let tab = tab.get_untracked();
             let active = move || app.active.get() == tab.id;
@@ -23,8 +23,8 @@ pub fn tab_bar(app: App) -> impl IntoElement {
                 .h(px(23.0))
                 .pr(px(4.0))
                 .border_r_1()
-                .border_color(rgb(theme::LINE))
-                .bg(move || rgb(if active() { theme::EDITOR } else { theme::CHROME }))
+                .border_color(theme::LINE)
+                .bg(move || if active() { theme::EDITOR } else { theme::CHROME })
                 .child(
                     button()
                         .role(AccessibilityRole::Tab)
@@ -37,7 +37,7 @@ pub fn tab_bar(app: App) -> impl IntoElement {
                             text(move || SharedString::from(tab.title()))
                                 .text_size(theme::UI_TEXT)
                                 .number_of_lines(1)
-                                .text_color(rgb(theme::TEXT)),
+                                .text_color(theme::TEXT),
                         ),
                 )
                 .child(
@@ -46,9 +46,9 @@ pub fn tab_bar(app: App) -> impl IntoElement {
                         .size(px(16.0))
                         .items_center()
                         .justify_center()
-                        .hover(|s| s.bg(rgb(theme::CHROME_PRESSED)))
+                        .hover(|s| s.bg(theme::CHROME_PRESSED))
                         .on_press(move || app.close(tab.id))
-                        .child(text("×").text_size(px(13.0)).text_color(rgb(theme::LINE_NUMBER))),
+                        .child(text("×").text_size(px(13.0)).text_color(theme::LINE_NUMBER)),
                 )
         })]))
 }
@@ -59,13 +59,13 @@ pub fn empty(app: App) -> impl IntoElement {
         .flex_1()
         .items_center()
         .justify_center()
-        .bg(rgb(0xababab))
+        .bg(theme::BEHIND)
         .on_file_drop(move |e: &FileDropEvent| {
             app.dropped(e.uris.iter().filter_map(|u| file_url_path(u)).collect());
         })
         .child(
             text(crate::command::keys_in("把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择"))
                 .text_size(theme::UI_TEXT)
-                .text_color(rgb(theme::TEXT)),
+                .text_color(theme::TEXT),
         )
 }

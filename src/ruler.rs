@@ -35,7 +35,7 @@ pub fn ruler(store: Store, side: Side) -> impl IntoElement {
     view()
         .h(px(HEIGHT))
         .overflow_hidden()
-        .bg(rgb(theme::MARGIN))
+        .bg(theme::MARGIN)
         .label("标尺")
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .child(
@@ -52,7 +52,7 @@ pub fn ruler(store: Store, side: Side) -> impl IntoElement {
 
 /// 每列一条短线，逢五长些，逢十写数字。
 fn draw(start: f32, advance: f32, width: f32) -> Painter {
-    let mut p = Painter::new().fill_color(rgb(theme::LINE_NUMBER)).font("9px sans-serif");
+    let mut p = Painter::new().fill_color(color(theme::LINE_NUMBER)).font("9px sans-serif");
     if advance < 1.0 {
         return p;
     }

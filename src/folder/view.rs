@@ -50,9 +50,9 @@ fn root_path(folder: Folder, side: Side) -> impl IntoElement {
         .h(px(22.0))
         .px_1()
         .justify_center()
-        .bg(rgb(theme::INACTIVE_HEADER))
+        .bg(theme::INACTIVE_HEADER)
         .border_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
         .child(cell(name))
 }
 
@@ -70,10 +70,10 @@ fn progress(folder: Folder) -> impl IntoElement {
             .h(px(22.0))
             .items_center()
             .justify_center()
-            .bg(rgb(theme::BUTTON))
+            .bg(theme::BUTTON)
             .border_1()
-            .border_color(rgb(theme::BOX))
-            .hover(|s| s.bg(rgb(theme::CHROME_HOVER)))
+            .border_color(theme::BOX)
+            .hover(|s| s.bg(theme::CHROME_HOVER))
             .on_press(on_press)
             .child(cell(title))
     };
@@ -81,9 +81,9 @@ fn progress(folder: Folder) -> impl IntoElement {
         .px_2()
         .py_1()
         .gap(px(4.0))
-        .bg(rgb(theme::CHROME))
+        .bg(theme::CHROME)
         .border_b_1()
-        .border_color(rgb(theme::LINE))
+        .border_color(theme::LINE)
         .child(
             view()
                 .flex_row()
@@ -104,9 +104,9 @@ fn progress(folder: Folder) -> impl IntoElement {
             view()
                 .flex_row()
                 .h(px(10.0))
-                .bg(rgb(theme::EDITOR))
+                .bg(theme::EDITOR)
                 .border_1()
-                .border_color(rgb(theme::BOX))
+                .border_color(theme::BOX)
                 .child(view().flex_1().flex_grow(done).bg(rgb(0x06b025)))
                 .child(view().flex_1().flex_grow(move || 1.0 - done())),
         )
@@ -171,10 +171,10 @@ fn list(folder: Folder) -> impl IntoElement {
         let (result, rows) = (folder.result.get(), folder.rows.get());
         folder.selected.with(|selected| {
             let class = |i: &usize| match result.items.get(*i).map(|i| &i.status) {
-                _ if selected.contains(i) => "bg-[#cce8ff]",
-                Some(Status::Different) => "bg-[#fff6cc]",
-                Some(Status::Only(_) | Status::Missing(_)) => "bg-[#ececec]",
-                Some(Status::Failed(_)) => "bg-[#ffdede]",
+                _ if selected.contains(i) => "bg-[#cce8ff] dark:bg-[#2c4a66]",
+                Some(Status::Different) => "bg-[#fff6cc] dark:bg-[#45401f]",
+                Some(Status::Only(_) | Status::Missing(_)) => "bg-[#ececec] dark:bg-[#333333]",
+                Some(Status::Failed(_)) => "bg-[#ffdede] dark:bg-[#5a2c2c]",
                 Some(Status::Skipped | Status::Aborted) => "opacity-60",
                 _ => "",
             };
@@ -265,7 +265,7 @@ fn list(folder: Folder) -> impl IntoElement {
         })
         .flex_1()
         .min_h(px(0.0))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
 }
 
 fn sort_by(folder: Folder, key: Option<&'static str>) {
@@ -278,13 +278,13 @@ fn sort_by(folder: Folder, key: Option<&'static str>) {
 
 fn classes() -> DataTableClasses {
     let mut classes = DataTableClasses::default();
-    classes.header = Some("bg-[#f7f7f7] border-b border-[#d0d0d0]".into());
-    classes.header_cell = Some("px-1 text-xs text-black border-r border-[#d8d8d8]".into());
-    classes.cell = Some("px-1 text-black".into());
+    classes.header = Some("bg-[#f7f7f7] dark:bg-[#2b2b2b] border-b border-[#d0d0d0] dark:border-[#454545]".into());
+    classes.header_cell = Some("px-1 text-xs text-black dark:text-[#e4e4e4] border-r border-[#d8d8d8] dark:border-[#454545]".into());
+    classes.cell = Some("px-1 text-black dark:text-[#e4e4e4]".into());
     // 选中的行由 `row_classes` 画，可以有好几行；表格自己的选中只标出键盘在哪一行。
-    classes.row_selected = Some("border-y border-[#6aa9d8]".into());
+    classes.row_selected = Some("border-y border-[#6aa9d8] dark:border-[#3a96dd]".into());
     // 只有排序的那一列看得见箭头。
-    classes.sort_indicator = Some("w-4 h-4 text-[#404040]".into());
+    classes.sort_indicator = Some("w-4 h-4 text-[#404040] dark:text-[#c0c0c0]".into());
     classes.sort_ascending = Some("opacity-0 selected:opacity-100".into());
     classes.sort_descending = Some("opacity-0 selected:opacity-100".into());
     classes
@@ -313,15 +313,15 @@ fn name_cell(folder: Folder, row: usize) -> impl IntoElement {
                 .mx(px(3.0))
                 .items_center()
                 .justify_center()
-                .bg(rgb(theme::EDITOR))
+                .bg(theme::EDITOR)
                 .border_1()
-                .border_color(rgb(theme::BOX))
+                .border_color(theme::BOX)
                 .on_press(move || {
                     folder.select(index);
                     folder.fold(index, !open);
                 })
-                .child(view().absolute().left(px(2.0)).top(px(4.0)).w(px(5.0)).h(px(1.0)).bg(rgb(theme::TEXT)))
-                .children((!open).then(|| view().absolute().left(px(4.0)).top(px(2.0)).w(px(1.0)).h(px(5.0)).bg(rgb(theme::TEXT))))
+                .child(view().absolute().left(px(2.0)).top(px(4.0)).w(px(5.0)).h(px(1.0)).bg(theme::TEXT))
+                .children((!open).then(|| view().absolute().left(px(4.0)).top(px(2.0)).w(px(1.0)).h(px(5.0)).bg(theme::TEXT)))
                 .into_element()
         } else {
             view().w(px(17.0)).into_element()
@@ -330,7 +330,7 @@ fn name_cell(folder: Folder, row: usize) -> impl IntoElement {
             rename_field(folder, name).into_element()
         } else {
             let size = move || px(folder.app.shared.view.with(|v| v.font_size()) - 1.0);
-            text(name).text_size(size).text_color(rgb(theme::TEXT)).number_of_lines(1).flex_1().into_element()
+            text(name).text_size(size).text_color(theme::TEXT).number_of_lines(1).flex_1().into_element()
         };
         view()
             .flex_1()
@@ -360,11 +360,11 @@ fn rename_field(folder: Folder, name: String) -> impl IntoElement {
         .select_text_on_focus(true)
         .flex_1()
         .px(px(2.0))
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .border_1()
-        .border_color(rgb(theme::SELECTION))
+        .border_color(theme::SELECTION)
         .text_size(theme::UI_TEXT)
-        .text_color(rgb(theme::TEXT))
+        .text_color(theme::TEXT)
 }
 
 /// 状态栏：消息、过滤器、比较方法、差异位置和各侧只读。

@@ -69,7 +69,7 @@ fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
         .flex_1()
         .min_w(px(0.0))
         .overflow_hidden()
-        .bg(rgb(theme::EDITOR))
+        .bg(theme::EDITOR)
         .label("十六进制")
         .cursor(Cursor::Text)
         .focusable(true)
@@ -129,7 +129,7 @@ fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
             view()
                 .flex_row()
                 .child(view().flex_1().child(scrollbar(false, b.left, move || WIDTH as f32 * advance.get(), move || b.viewport.get().1)))
-                .child(view().w(px(THICK)).bg(rgb(theme::CHROME))),
+                .child(view().w(px(THICK)).bg(theme::CHROME)),
         )
 }
 
@@ -150,8 +150,8 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
     let (current, caret, active) = (b.files.current.get(), b.caret.get(), b.files.active.get() == side);
     let selected = b.selection().unwrap_or(0..0);
     // 底色：连着的一段画成一整条。`hex` 和 `chars` 是两边各自的范围。
-    let mark = |mut p: Painter, range: std::ops::Range<usize>, color: u32| {
-        p = p.fill_color(rgb(color));
+    let mark = |mut p: Painter, range: std::ops::Range<usize>, color: Hsla| {
+        p = p.fill_color(color);
         for row in range.start.max(first * ROW) / ROW..range.end.min(last * ROW).div_ceil(ROW) {
             let (from, to) = (range.start.max(row * ROW) - row * ROW, range.end.min((row + 1) * ROW) - row * ROW);
             if from < to {
@@ -168,18 +168,18 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
             let swatch = palette[if current == Some(i) { Shade::Selected } else { Shade::Difference }];
             // 这一栏已经结束的部分用空行的颜色。
             let end = bytes.len().clamp(range.start, range.end);
-            p = mark(p, range.start..end, swatch.back);
-            p = mark(p, end..range.end, swatch.ghost);
+            p = mark(p, range.start..end, rgb(swatch.back).into());
+            p = mark(p, end..range.end, rgb(swatch.ghost).into());
         }
         p
     });
     if !selected.is_empty() {
-        p = mark(p, selected.start..selected.end.min(bytes.len()), theme::MATCH);
+        p = mark(p, selected.start..selected.end.min(bytes.len()), color(theme::MATCH));
     }
     for row in first..last {
         let line = bytes.slice(row * ROW..(row + 1) * ROW);
         let middle = y(row) + height / 2.0;
-        p = p.fill_color(rgb(theme::LINE_NUMBER)).fill_text(&format!("{:08X}", row * ROW), x(0) + 2.0, middle).fill_color(rgb(theme::TEXT));
+        p = p.fill_color(color(theme::LINE_NUMBER)).fill_text(&format!("{:08X}", row * ROW), x(0) + 2.0, middle).fill_color(color(theme::TEXT));
         for (i, byte) in line.iter().enumerate() {
             p = p.fill_text(&format!("{byte:02X}"), x(hex_at(i)), middle);
         }
@@ -195,9 +195,9 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
         let hex = hex_at(at) + usize::from(b.half.get());
         let (own, other, wide) = if in_text { (TEXT + at, hex_at(at), 2.0) } else { (hex, TEXT + at, 1.0) };
         p = p
-            .fill_color(rgb(theme::TEXT))
+            .fill_color(color(theme::TEXT))
             .fill_rect(x(own), y(row), 2.0, height)
-            .stroke_color(rgb(theme::LINE_NUMBER))
+            .stroke_color(color(theme::LINE_NUMBER))
             .line_width(1.0)
             .stroke_rect(bounds(point(px(x(other)), px(y(row) + 0.5)), size(px(wide * advance), px(height - 1.0))));
     }

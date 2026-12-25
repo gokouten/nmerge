@@ -1,5 +1,7 @@
 //! 设置和最近的文件，存在 NSH 的本机存储里，每行一个“名字=值”。
 
+use std::path::{Path, PathBuf};
+
 use nmerge_core::{InlineLevel, Marker, Marks, Unit, Whitespace};
 use nsh_core::{prelude::*, storage::Storage};
 
@@ -9,7 +11,7 @@ use crate::{
     rules::RuleSettings,
     output::{FORMATS, PAPERS, Paper, REPORTS},
     store::{Esc, Reload},
-    ui::{theme::Palette, tool_button::ToolSize},
+    ui::{colors::MODES, tool_button::ToolSize},
 };
 
 const SETTINGS: &str = "settings";
@@ -34,6 +36,38 @@ pub const COPY_UNITS: [(Option<Unit>, &str, &str); 4] = [
     (Some(Unit::Line), "line", "碰到的整行"),
     (Some(Unit::Character), "character", "正好选中的字"),
 ];
+
+/// 用户的设置文件夹里属于 nmerge 的那个。
+pub fn folder() -> PathBuf {
+    let home = || std::env::home_dir().unwrap_or_default();
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let settings = if cfg!(windows) {
+        var("APPDATA").unwrap_or_else(|| home().join("AppData/Roaming"))
+    } else if cfg!(target_os = "macos") {
+        home().join("Library/Application Support")
+    } else {
+        var("XDG_CONFIG_HOME").unwrap_or_else(|| home().join(".config"))
+    };
+    settings.join("nmerge")
+}
+
+/// 0.8 以前设置存在界面库给没起名的程序公用的 `default` 文件夹里，第一次启动时抄过来。
+pub fn bring_old(folder: &Path) {
+    const FILES: [&str; 2] = ["storage.json", "storage.log"];
+    let shared = if cfg!(any(windows, target_os = "macos")) {
+        folder.parent().map(|f| f.join("default"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".local/share"))).map(|f| f.join("default"))
+    };
+    let Some(shared) = shared.filter(|_| FILES.iter().all(|f| !folder.join(f).exists())) else { return };
+    let ours = |f: &&str| std::fs::read(shared.join(f)).is_ok_and(|b| String::from_utf8_lossy(&b).contains("location_pane="));
+    if FILES.iter().any(|f| ours(&f)) && std::fs::create_dir_all(folder).is_ok() {
+        for file in FILES {
+            // 只是设置，抄不过来就从默认的开始。
+            let _ = std::fs::copy(shared.join(file), folder.join(file));
+        }
+    }
+}
 
 /// 启动时读回设置，之后一有变化就保存。
 pub fn keep(shared: Shared, fresh: bool) {
@@ -76,7 +110,7 @@ fn describe(shared: Shared) -> String {
         InlineLevel::Word => "word".to_owned(),
         InlineLevel::WordAndMarks(marks) => format!("word {marks}"),
     };
-    let (files, output, markers) = (shared.files.get(), shared.output.get(), shared.markers.get());
+    let (files, output, markers, colors) = (shared.files.get(), shared.output.get(), shared.markers.get(), shared.colors.get());
     let context = v.context.map_or_else(|| "all".to_owned(), |n| n.to_string());
     let mut entries = vec![
         ("whitespace", whitespace.to_owned()),
@@ -125,7 +159,10 @@ fn describe(shared: Shared) -> String {
         ("scroll_to_first_inline", v.scroll_to_first_inline.to_string()),
         ("esc", name_in(&ESC, v.esc).to_owned()),
         ("reload", name_in(&RELOAD, v.reload).to_owned()),
-        ("colors", shared.palette.get().describe()),
+        ("color_mode", name_in(&MODES, colors.mode).to_owned()),
+        ("colors", colors.describe(false)),
+        ("colors_dark", colors.describe(true)),
+        ("color_schemes", colors.describe_saved()),
         ("backup_files", files.backup_files.to_string()),
         ("backup_folders", files.backup_folders.to_string()),
         ("backup_elsewhere", files.backup_elsewhere.to_string()),
@@ -288,9 +325,13 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
         "marker" => m.list.extend(parse_marker(value)),
         _ => {}
     });
-    if name == "colors" {
-        shared.palette.set(Palette::parse(value));
-    }
+    shared.colors.update(|c| match name {
+        "color_mode" => c.mode = pick(&MODES, value, c.mode),
+        "colors" => c.restore(false, value),
+        "colors_dark" => c.restore(true, value),
+        "color_schemes" => c.restore_saved(value),
+        _ => {}
+    });
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
     shared.image.update(|i| i.restore(name, value));
@@ -316,13 +357,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn markers_and_colors_survive_saving() {
+    fn markers_survive_saving() {
         let marker = Marker { text: "a,b=c".to_owned(), color: 0x99ff, regex: true, enabled: true, ..Marker::default() };
         assert_eq!(parse_marker(&describe_marker(&marker)), Some(marker));
         assert_eq!(parse_marker("zz,1,x"), None);
-        let mut palette = Palette::default();
-        palette.shades[2].text = Some(0x123456);
-        assert_eq!(Palette::parse(&palette.describe()), palette);
-        assert_eq!(Palette::parse("xx"), Palette::default());
     }
 }

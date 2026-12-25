@@ -29,7 +29,7 @@ mod ruler;
 mod scroll;
 mod search;
 mod rules;
-mod settings;
+pub mod settings;
 mod status;
 mod store;
 mod table;
@@ -102,7 +102,7 @@ fn content(app: State) -> impl IntoElement {
     command::bind_shortcuts(app);
     view()
         .flex_1()
-        .bg(rgb(ui::theme::CHROME))
+        .bg(ui::theme::CHROME)
         .child(when(move || app.shared.view.with(|v| v.menu_bar), move || menu_bar::menu_bar(app)))
         .child(toolbar::toolbar(app))
         .child(when(move || app.shared.view.with(|v| v.tab_bar) && app.tab().is_some(), move || tabs::tab_bar(app)))
