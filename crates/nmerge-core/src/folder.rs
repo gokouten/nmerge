@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Context, Filter, Odd, Options, Side, TextFile};
+use crate::{CommentStyle, Comparison, Context, Filter, ImageError, ImageFile, Odd, Options, Side, TextFile};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +42,8 @@ pub struct FolderOptions {
     pub quick_limit: u64,
     pub binary_limit: u64,
     pub filter: Filter,
+    /// 名字符合的按像素比较，后面是颜色相差多少以内算相同。
+    pub images: Option<(Filter, f32)>,
     pub content: Options,
 }
 
@@ -55,6 +57,7 @@ impl Default for FolderOptions {
             quick_limit: 4 << 20,
             binary_limit: 64 << 20,
             filter: Filter::default(),
+            images: None,
             content: Options::default(),
         }
     }
@@ -349,7 +352,16 @@ impl FolderComparison {
             method => method,
         };
         let path = |side| self.path(item, side);
+        let image = options.images.as_ref().filter(|i| i.0.takes_file(here.name()));
         let done = match method {
+            Method::FullContents | Method::QuickContents | Method::BinaryContents if image.is_some() => {
+                details.binary = true;
+                let threshold = image.map_or(0.0, |i| i.1);
+                let same = |a: &Path, b: &Path| -> Result<bool, ImageError> {
+                    Ok(same_bytes(a, b)? || ImageFile::load(a)?.0.looks_like(&ImageFile::load(b)?.0, threshold))
+                };
+                Verdict::of(&present, |a, b| same(&path(a), &path(b)).map_err(|e| std::io::Error::other(e.to_string())))
+            }
             Method::Existence => Ok(Verdict::Same),
             Method::Size => Verdict::of(&present, |a, b| Ok(same_size(a, b))),
             Method::Date => Verdict::of(&present, |a, b| Ok(same_date(a, b))),
@@ -512,7 +524,7 @@ fn compare_contents(
         return Ok(Verdict::Same);
     }
     let comments = files.iter().find_map(|(_, p)| CommentStyle::of_extension(&p.extension()?.to_string_lossy()));
-    let content = Options { inline: false, ..options.content.clone() };
+    let content = Options { inline: false, ..options.content };
     let eols = |i: usize| texts[i].eols(&texts[i].text);
     let text = |i: usize| texts[i].text.as_str();
     let compared = if texts.len() > 2 {

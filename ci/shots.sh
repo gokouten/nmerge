@@ -25,4 +25,6 @@ shot empty
 shot two $s/左/a.rs $s/右/a.rs
 shot three $s/左/a.rs $s/base.rs $s/右/a.rs
 shot folder $s/左 $s/右
+shot image $s/左/图.png $s/右/图.png
+shot binary $s/左/数据.bin $s/右/数据.bin
 exit $failed

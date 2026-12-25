@@ -57,7 +57,7 @@ fn pairs(app: App) -> Vec<Pair> {
     untracked(|| match app.doc() {
         Some(Doc::Text(store)) => vec![SIDES.map(|s| store.pane(s).document.with(|d| d.path.clone()))],
         Some(Doc::Folder(folder)) => folder.selected_files(),
-        None => Vec::new(),
+        Some(Doc::Image(_) | Doc::Binary(_)) | None => Vec::new(),
     })
 }
 
@@ -150,7 +150,7 @@ pub fn report(app: App) {
     match untracked(|| app.doc()) {
         Some(Doc::Text(store)) => file_report(store),
         Some(Doc::Folder(folder)) => folder_report(folder),
-        None => {}
+        Some(Doc::Image(_) | Doc::Binary(_)) | None => {}
     }
 }
 

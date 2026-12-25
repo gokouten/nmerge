@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use nsh_base::{SelectItem, button, checkbox, input, radio, select};
+use nsh_base::{SelectItem, SliderValue, button, checkbox, input, radio, select, slider};
 use nsh_core::{
     desktop::{WindowAttributes, WindowKind, WindowPosition},
     element::desktop::{current_window, open_window, window},
@@ -214,5 +214,30 @@ pub fn list(
             .flex_1()
             .popup_class("bg-white border border-[#adadad] shadow-md max-h-72")
             .item_class("px-1 h-[20px] flex-row items-center text-xs text-black hover:bg-[#d8e6f2] focus:bg-[#d8e6f2]"),
+    )
+}
+
+/// 滑块。
+pub fn slide(
+    place: Place,
+    name: &'static str,
+    most: u32,
+    get: impl Fn() -> u32 + 'static,
+    set: impl Fn(u32) + 'static,
+) -> impl IntoElement {
+    let width = place.2 * X - 2.0;
+    at(place).justify_center().child(
+        slider()
+            .accessibility_label(name)
+            .max(f64::from(most))
+            .value(move || SliderValue::Single(f64::from(get())))
+            .on_change(move |v: &SliderValue| {
+                if let SliderValue::Single(v) = v {
+                    set(v.round() as u32);
+                }
+            })
+            .track_style(move |s| s.w(px(width)).h(px(18.0)).justify_center())
+            .indicator_style(|s| s.h(px(3.0)).bg(rgb(theme::LINE)))
+            .thumb_style(|s| s.w(px(8.0)).h(px(16.0)).bg(rgb(theme::SELECTION))),
     )
 }

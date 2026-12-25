@@ -126,7 +126,9 @@ fn describe(shared: Shared) -> String {
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
     let table = shared.table.with(|t| t.describe());
-    entries.iter().chain(&folder).chain(&table).map(|(name, value)| format!("{name}={value}\n")).collect()
+    let image = shared.image.with(|i| i.describe());
+    entries.push(("binary_patterns", shared.binary.with(|b| b.patterns.clone())));
+    entries.iter().chain(&folder).chain(&table).chain(&image).map(|(name, value)| format!("{name}={value}\n")).collect()
 }
 
 /// 一张“值、保存用的名字、界面上的名字”的表里，`value` 的保存名。
@@ -241,6 +243,10 @@ fn restore(shared: Shared, name: &str, value: &str) {
     }
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
+    shared.image.update(|i| i.restore(name, value));
+    if name == "binary_patterns" {
+        shared.binary.update(|b| b.patterns = value.to_owned());
+    }
     if name == "font" && !value.is_empty() {
         shared.font.set(SharedString::from(value.to_owned()));
     }

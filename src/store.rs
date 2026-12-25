@@ -19,8 +19,7 @@ use nsh_base::{
 use nsh_core::prelude::*;
 
 use crate::{
-    app::App,
-    folder::Folder,
+    app::{App, Origin},
     history::{EolStep, History},
     merge_result::Session,
     search::Find,
@@ -306,7 +305,7 @@ pub struct Viewport {
 pub struct Store {
     pub app: App,
     /// 从文件夹对比里打开时，是哪个文件夹的哪个条目（左侧的相对路径）。
-    pub origin: Signal<Option<(Folder, String)>>,
+    pub origin: Signal<Option<Origin>>,
     /// 三路对比。开标签时就定了，不会再变。
     pub three: bool,
     /// 按 [`Side::index`] 排；两路时最后一个闲着。
@@ -1104,21 +1103,10 @@ impl Store {
 
     /// 按设置留好备份，再把 `text` 用 `file` 的编码和换行符写进 `path`。
     pub(crate) async fn write_file(&self, path: PathBuf, mut file: TextFile, text: SharedString) -> Option<(TextFile, Stamp)> {
-        let settings = self.app.shared.files.get_untracked();
-        if settings.backup_files {
-            let (backup, original) = (settings.backup(), path.clone());
-            let made = blocking(move || backup.make(&original)).await;
-            let failed = match made {
-                Ok(made) => made.err().map(|e| e.to_string()),
-                Err(e) => Some(e.to_string()),
-            };
-            if let Some(e) = failed
-                && !self.confirm("备份没有做成", format!("{}\n{e}", path.display()), "仍然保存").await
-            {
-                return None;
-            }
+        if !self.app.back_up(&path).await {
+            return None;
         }
-        let keep = settings.keep_times.then(|| std::fs::metadata(&path).and_then(|m| m.modified()).ok()).flatten();
+        let keep = self.app.shared.files.with_untracked(|f| f.keep_times).then(|| std::fs::metadata(&path).and_then(|m| m.modified()).ok()).flatten();
         let to = path.clone();
         let written = blocking(move || {
             let mut stamp = file.save(&to, &text)?;
@@ -1249,7 +1237,7 @@ impl Store {
     }
 }
 
-fn swap<T: Clone + PartialEq + 'static>(a: Signal<T>, b: Signal<T>) {
+pub fn swap<T: Clone + PartialEq + 'static>(a: Signal<T>, b: Signal<T>) {
     let old = a.get_untracked();
     a.set(b.get_untracked());
     b.set(old);

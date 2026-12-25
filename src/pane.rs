@@ -10,6 +10,7 @@ use nsh_base::{
 use nsh_core::{access::file_url_path, element::{Style, StyleRefinement, desktop::popup_menu}, prelude::*};
 
 use crate::{
+    app::App,
     menu,
     ruler::ruler,
     table,
@@ -27,33 +28,34 @@ pub fn columns<E: IntoElement>(store: Store, one: impl Fn(Side) -> E) -> Vec<Any
     let mut all = Vec::new();
     for &side in store.sides() {
         if let Some(left) = store.beside(side, false) {
-            all.push(splitter(store, left, side).into_element());
+            all.push(splitter(store.app, store.shares, store.panes_width, left, side).into_element());
         }
         all.push(one(side).into_element());
     }
     all
 }
 
-/// 两栏之间的分隔条，拖动改变这两栏的宽度，文本、状态栏和对比窗格一起变。
-fn splitter(store: Store, left: Side, right: Side) -> impl IntoElement {
+/// 两栏之间的分隔条，拖动改变这两栏占的比例。
+pub fn splitter(app: App, shares: Signal<[f32; 3]>, width: Signal<f32>, left: Side, right: Side) -> impl IntoElement {
+    let view_options = app.shared.view;
     let start = stored((0.0_f32, [0.0_f32; 3]));
     view()
         .w(px(4.0))
         .bg(rgb(theme::CHROME))
-        .cursor(move || if store.view.with(|v| v.lock_panes) { Cursor::Default } else { Cursor::ColResize })
+        .cursor(move || if view_options.with(|v| v.lock_panes) { Cursor::Default } else { Cursor::ColResize })
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |e: &ResponderEvent| {
-            start.replace((e.page.x.0, store.shares.get_untracked()));
+            start.replace((e.page.x.0, shares.get_untracked()));
         })
         .on_responder_move(move |e: &ResponderEvent| {
-            let width = store.panes_width.get_untracked();
-            if width > 0.0 && !store.view.with_untracked(|v| v.lock_panes) {
-                let (x, mut shares) = start.get();
+            let width = width.get_untracked();
+            if width > 0.0 && !view_options.with_untracked(|v| v.lock_panes) {
+                let (x, mut now) = start.get();
                 let (l, r) = (left.index(), right.index());
-                let both = shares[l] + shares[r];
-                shares[l] = (shares[l] + (e.page.x.0 - x) / width).clamp(0.1, both - 0.1);
-                shares[r] = both - shares[l];
-                store.shares.set(shares);
+                let both = now[l] + now[r];
+                now[l] = (now[l] + (e.page.x.0 - x) / width).clamp(0.1, both - 0.1);
+                now[r] = both - now[l];
+                shares.set(now);
             }
         })
 }
@@ -211,16 +213,31 @@ fn styles(wrap: bool) -> EditorStyles {
 /// 路径栏：当前窗格用标题栏的蓝色，改过的文件名前有星号。
 fn header(store: Store, side: Side) -> impl IntoElement {
     let pane = store.pane(side);
-    let active = move || store.active.get() == side;
+    path_bar(
+        side,
+        move || pane.title(),
+        move || pane.modified.get(),
+        move || store.active.get() == side,
+        move || store.open(Some(side)),
+    )
+}
+
+pub fn path_bar(
+    side: Side,
+    title: impl Fn() -> String + Copy + 'static,
+    modified: impl Fn() -> bool + 'static,
+    active: impl Fn() -> bool + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     button()
-        .accessibility_label(move || Some(SharedString::from(format!("{}文件：{}", side_name(side), pane.title()))))
-        .on_press(move || store.open(Some(side)))
+        .accessibility_label(move || Some(SharedString::from(format!("{}文件：{}", side_name(side), title()))))
+        .on_press(on_press)
         .h(px(20.0))
         .px_1()
         .justify_center()
         .bg(move || rgb(if active() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER }))
         .child(
-            text(move || format!("{}{}", if pane.modified.get() { "* " } else { "" }, pane.title()))
+            text(move || format!("{}{}", if modified() { "* " } else { "" }, title()))
                 .text_size(theme::UI_TEXT)
                 .number_of_lines(1)
                 .text_color(rgb(theme::TEXT)),

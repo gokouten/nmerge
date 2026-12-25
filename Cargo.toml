@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-nmerge"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 publish = false
 
@@ -13,10 +13,13 @@ nsh-base = "0.11.0"
 nmerge-core = { path = "crates/nmerge-core" }
 env_logger = "0.11"
 log = "0.4"
+# 把框选的图像放进剪贴板。
+base64 = "0.23"
 # 把修改时间换成本地时间。
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 nsh-engine = { version = "0.11.0", default-features = false }
 nsh-testing = { version = "0.11.0", default-features = false }
 
@@ -31,6 +34,8 @@ nsh-platform-windows = { version = "0.11.0", default-features = false, features 
 
 # 调试版里对比引擎也要跑得动大文件。
 [profile.dev.package.nmerge-core]
+opt-level = 3
+[profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.imara-diff]
 opt-level = 3

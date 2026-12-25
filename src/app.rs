@@ -1,6 +1,6 @@
 //! 整个应用：共用的设置，和一个个标签（每个标签是一次对比）。
 
-use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::Cell, io::Read, path::{Path, PathBuf}, rc::Rc, time::Duration};
 
 use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts};
 use nsh_base::{AlertDialogOptions, alert_dialog};
@@ -8,7 +8,11 @@ use nsh_core::{element::create_root, prelude::*};
 
 use crate::{
     dialogs,
+    binary::{Binaries, BinarySettings},
+    command::ToFile,
+    files::Content,
     folder::{Folder, FolderSettings},
+    image::{ImageSettings, Images},
     output::OutputSettings,
     settings,
     store::{Store, ViewOptions},
@@ -85,6 +89,8 @@ pub struct Shared {
     pub markers: Signal<Markers>,
     pub files: Signal<FileSettings>,
     pub table: Signal<TableSettings>,
+    pub image: Signal<ImageSettings>,
+    pub binary: Signal<BinarySettings>,
     pub output: Signal<OutputSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
@@ -94,6 +100,62 @@ pub struct Shared {
 pub enum Doc {
     Text(Store),
     Folder(Folder),
+    Image(Images),
+    Binary(Binaries),
+}
+
+/// 文件用哪种方式比较。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Text,
+    Image,
+    Binary,
+}
+
+/// 从哪个文件夹比较的哪个条目打开的；条目用左侧的相对路径表示。
+pub type Origin = (Folder, String);
+
+/// 打开的文件：每一栏的路径和是否只读，从左到右。没有路径的一栏是空的。
+type Given = Vec<(Option<PathBuf>, bool)>;
+
+impl Doc {
+    pub fn has_changes(&self) -> bool {
+        match self {
+            Doc::Text(store) => store.has_changes(),
+            Doc::Image(i) => i.files.has_changes(),
+            Doc::Binary(b) => b.files.has_changes(),
+            Doc::Folder(_) => false,
+        }
+    }
+
+    pub fn origin(&self) -> Option<Origin> {
+        match self {
+            Doc::Text(store) => store.origin.get(),
+            Doc::Image(i) => i.files.origin.get(),
+            Doc::Binary(b) => b.files.origin.get(),
+            Doc::Folder(_) => None,
+        }
+    }
+
+    /// 从左到右每一栏的路径和是否只读。
+    pub fn files(&self) -> Given {
+        fn of<T: Content>(files: crate::files::Files<T>) -> Given {
+            files.sides().iter().map(|s| (files.slot(*s).path.get(), files.slot(*s).read_only.get())).collect()
+        }
+        match self {
+            Doc::Text(store) => {
+                let one = |s: &Side| (store.pane(*s).document.with(|d| d.path.clone()), store.pane(*s).read_only.get());
+                store.sides().iter().map(one).collect()
+            }
+            Doc::Image(i) => of(i.files),
+            Doc::Binary(b) => of(b.files),
+            Doc::Folder(folder) => {
+                let names = folder.root_names();
+                let one = |s: &Side| (Some(PathBuf::from(&names[s.index()])), folder.read_only[s.index()].get());
+                folder.sides().iter().map(one).collect()
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -119,16 +181,20 @@ impl Tab {
                 if let Some(name) = store.session.get().and_then(|s| s.file_name()) {
                     names = vec![name];
                 }
-                let changed = store.has_changes();
-                // 几个文件同名时只写一次。
-                if names.iter().all(|n| *n == names[0]) {
-                    names.truncate(1);
-                }
-                let names = names.join(" - ");
-                format!("{}{names}", if changed { "* " } else { "" })
+                self.titled(names)
             }
             Doc::Folder(folder) => folder.title(),
+            Doc::Image(i) => self.titled(i.files.sides().iter().map(|s| i.files.slot(*s).name()).collect()),
+            Doc::Binary(b) => self.titled(b.files.sides().iter().map(|s| b.files.slot(*s).name()).collect()),
         }
+    }
+
+    fn titled(&self, mut names: Vec<String>) -> String {
+        // 几个文件同名时只写一次。
+        if names.iter().all(|n| *n == names[0]) {
+            names.truncate(1);
+        }
+        format!("{}{}", if self.doc.has_changes() { "* " } else { "" }, names.join(" - "))
     }
 
     async fn may_close(&self) -> bool {
@@ -138,6 +204,8 @@ impl Tab {
                 folder.stop();
                 true
             }
+            Doc::Image(i) => i.files.may_discard(i.files.sides()).await,
+            Doc::Binary(b) => b.files.may_discard(b.files.sides()).await,
         }
     }
 }
@@ -166,6 +234,8 @@ impl App {
             files: signal(FileSettings::default()),
             output: signal(OutputSettings::default()),
             table: signal(TableSettings::default()),
+            image: signal(ImageSettings::default()),
+            binary: signal(BinarySettings::default()),
             recent: signal(Vec::new()),
         };
         settings::keep(shared);
@@ -189,14 +259,143 @@ impl App {
 
     /// 开一个新标签并切过去。
     fn add<T: Copy>(&self, make: impl FnOnce() -> T, doc: impl FnOnce(T) -> Doc) -> T {
+        self.put_tab(None, make, doc)
+    }
+
+    /// 开一个标签并切过去；有 `instead` 时占那个标签的位置，原来的关掉。
+    fn put_tab<T: Copy>(&self, instead: Option<u32>, make: impl FnOnce() -> T, doc: impl FnOnce(T) -> Doc) -> T {
         let id = self.ids.get() + 1;
         self.ids.replace(id);
         let (root, made) = self.owner.run(|| create_root(make));
         batch(|| {
-            self.tabs.update(|tabs| tabs.push(Tab { id, doc: doc(made), root }));
+            let tab = Tab { id, doc: doc(made), root };
+            self.tabs.update(|tabs| match tabs.iter().position(|t| Some(t.id) == instead) {
+                Some(at) => self.release(std::mem::replace(&mut tabs[at], tab)),
+                None => tabs.push(tab),
+            });
             self.active.set(id);
         });
         made
+    }
+
+    /// 界面拆掉之后再释放，免得还在用的信号先没了。
+    fn release(&self, tab: Tab) {
+        self.owner.run(|| drop(set_timeout(Duration::ZERO, move || tab.root.dispose())));
+    }
+
+    pub fn new_image(&self, three: bool) {
+        let app = *self;
+        self.add(move || Images::new(app, three), Doc::Image);
+    }
+
+    pub fn new_binary(&self, three: bool) {
+        let app = *self;
+        self.add(move || Binaries::new(app, three), Doc::Binary);
+    }
+
+    /// 这几个文件平常用哪种方式比较：先看名字，再看里面有没有空字节。
+    fn kind_of(&self, given: &Given) -> Kind {
+        let paths: Vec<&PathBuf> = given.iter().filter_map(|g| g.0.as_ref()).collect();
+        let names = || paths.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy());
+        if paths.is_empty() {
+            Kind::Text
+        } else if self.shared.image.with_untracked(|s| names().all(|n| s.takes(&n))) {
+            Kind::Image
+        } else if self.shared.binary.with_untracked(|s| names().any(|n| s.takes(&n))) || paths.iter().any(|p| is_binary(p)) {
+            Kind::Binary
+        } else {
+            Kind::Text
+        }
+    }
+
+    /// 用 `kind` 的方式打开几个文件，占 `instead` 的位置或者新开标签。
+    fn show_files(&self, kind: Kind, given: Given, origin: Option<Origin>, instead: Option<u32>) {
+        fn fill<T: Content>(files: crate::files::Files<T>, given: Given, origin: Option<Origin>) {
+            for (side, (_, read_only)) in files.sides().iter().zip(&given) {
+                files.slot(*side).read_only.set(*read_only);
+            }
+            files.origin.set(origin);
+            files.load(files.sides().iter().copied().zip(given.into_iter().map(|g| g.0)).collect());
+        }
+        let (app, three) = (*self, given.len() > 2);
+        match kind {
+            Kind::Text => {
+                let store = self.put_tab(instead, move || Store::new(app, three), Doc::Text);
+                self.fill_text(store, given, origin);
+            }
+            Kind::Image => fill(self.put_tab(instead, move || Images::new(app, three), Doc::Image).files, given, origin),
+            Kind::Binary => fill(self.put_tab(instead, move || Binaries::new(app, three), Doc::Binary).files, given, origin),
+        }
+    }
+
+    fn fill_text(&self, store: Store, given: Given, origin: Option<Origin>) {
+        for (side, (_, read_only)) in store.sides().iter().zip(&given) {
+            store.pane(*side).lock.set(*read_only);
+        }
+        store.origin.set(origin);
+        store.load_all(store.sides().iter().copied().zip(given.into_iter().map(|g| g.0)).collect());
+    }
+
+    /// 在新标签里打开文件夹比较里的一个文件；没有它的一侧是空的。
+    pub fn open_entry(&self, given: Given, origin: Origin) {
+        self.show_files(self.kind_of(&given), given, Some(origin), None);
+    }
+
+    /// 把正在看的文件换成另一种方式比较。
+    pub fn show_as(&self, kind: Kind) {
+        let app = *self;
+        self.start(async move {
+            let Some(tab) = untracked(|| app.tab()) else { return };
+            if tab.may_close().await {
+                let (given, origin) = untracked(|| (tab.doc.files(), tab.doc.origin()));
+                app.show_files(kind, given, origin, Some(tab.id));
+            }
+        });
+    }
+
+    /// 换看同一个文件夹里的另一个文件。
+    pub fn to_file(&self, to: ToFile) {
+        let Some(tab) = untracked(|| self.tab()) else { return };
+        let Some((folder, path)) = untracked(|| tab.doc.origin()) else { return };
+        let Some(next) = folder.neighbour(&path, to) else {
+            let say = "没有别的文件了";
+            return match tab.doc {
+                Doc::Text(store) => store.say(say),
+                Doc::Image(i) => i.files.say(say),
+                Doc::Binary(b) => b.files.say(say),
+                Doc::Folder(_) => {}
+            };
+        };
+        let app = *self;
+        self.start(async move {
+            if !tab.may_close().await {
+                return;
+            }
+            folder.jump(Some(next));
+            let (given, origin) = folder.entry(next);
+            match (app.kind_of(&given), tab.doc) {
+                // 接着用同一个标签，分隔条、窗格大小都不变。
+                (Kind::Text, Doc::Text(store)) => app.fill_text(store, given, Some(origin)),
+                (kind, _) => app.show_files(kind, given, Some(origin), Some(tab.id)),
+            }
+        });
+    }
+
+    /// 按设置给要覆盖的文件留一份备份。没留成时问要不要继续。
+    pub async fn back_up(self, path: &Path) -> bool {
+        let settings = self.shared.files.get_untracked();
+        if !settings.backup_files {
+            return true;
+        }
+        let (backup, original) = (settings.backup(), path.to_owned());
+        let failed = match blocking(move || backup.make(&original)).await {
+            Ok(made) => made.err().map(|e| e.to_string()),
+            Err(e) => Some(e.to_string()),
+        };
+        match failed {
+            None => true,
+            Some(e) => self.ask("备份没有做成", format!("{}\n{e}", path.display()), "仍然保存").await,
+        }
     }
 
     pub fn new_text(&self) -> Store {
@@ -224,20 +423,14 @@ impl App {
     pub fn compare(&self, all: Vec<(PathBuf, bool)>) {
         let folders = all.iter().filter(|(p, _)| p.is_dir()).count();
         if folders == 0 {
-            self.compare_texts(self.new_store(all.len() > 2), all);
+            let given: Given = all.into_iter().map(|(p, read_only)| (Some(p), read_only)).collect();
+            self.show_files(self.kind_of(&given), given, None, None);
         } else if folders == all.len() {
             let app = *self;
             self.add(move || Folder::new(app, all), Doc::Folder);
         } else {
             self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned()));
         }
-    }
-
-    fn compare_texts(&self, store: Store, files: Vec<(PathBuf, bool)>) {
-        for (side, (_, read_only)) in store.sides().iter().zip(&files) {
-            store.pane(*side).lock.set(*read_only);
-        }
-        store.load(store.sides().iter().copied().zip(files.into_iter().map(|f| f.0)).collect());
     }
 
     /// 拖到空白处或文件夹对比上的东西：两个或三个就开始对比。只有一个文件时，
@@ -255,7 +448,8 @@ impl App {
                 if matches!(conflicted.await, Ok(true)) {
                     app.show_conflict(path).await;
                 } else {
-                    app.new_text().load(vec![(Side::Left, path)]);
+                    let given = vec![(Some(path), false), (None, false)];
+                    app.show_files(app.kind_of(&given), given, None, None);
                 }
             });
         }
@@ -308,8 +502,11 @@ impl App {
     /// 回到窗口时，别的程序改过的文件重新加载。
     pub fn returned(&self) {
         for tab in self.tabs.get_untracked() {
-            if let Doc::Text(store) = tab.doc {
-                store.reload_changed();
+            match tab.doc {
+                Doc::Text(store) => store.reload_changed(),
+                Doc::Image(i) => i.files.reload_changed(),
+                Doc::Binary(b) => b.files.reload_changed(),
+                Doc::Folder(_) => {}
             }
         }
     }
@@ -341,18 +538,13 @@ impl App {
         batch(|| {
             if self.active.get_untracked() == id {
                 // 从文件夹里打开的文件，关闭后回到那个文件夹。
-                let back = match tabs[at].doc {
-                    Doc::Text(store) => store.origin.get_untracked().and_then(|(folder, _)| self.id_of(folder)),
-                    Doc::Folder(_) => None,
-                };
+                let back = untracked(|| tabs[at].doc.origin()).and_then(|(folder, _)| self.id_of(folder));
                 let near = tabs.get(at + 1).or(at.checked_sub(1).map(|i| &tabs[i])).map_or(0, |t| t.id);
                 self.active.set(back.unwrap_or(near));
             }
             self.tabs.update(|tabs| tabs.retain(|t| t.id != id));
         });
-        // 界面拆掉之后再释放，免得还在用的信号先没了。
-        let root = tabs[at].root;
-        self.owner.run(|| drop(set_timeout(Duration::ZERO, move || root.dispose())));
+        self.release(tabs[at]);
         true
     }
 
@@ -389,7 +581,7 @@ impl App {
         self.start(async move {
             let mut free = true;
             for tab in app.tabs.get_untracked() {
-                if matches!(tab.doc, Doc::Text(s) if untracked(|| s.has_changes())) {
+                if untracked(|| tab.doc.has_changes()) {
                     app.active.set(tab.id);
                 }
                 if !tab.may_close().await {
@@ -441,6 +633,13 @@ impl App {
             }
         });
     }
+}
+
+/// 开头有没有空字节。带 BOM 的 UTF-16 也有，那是文本。
+fn is_binary(path: &Path) -> bool {
+    let mut start = Vec::new();
+    let read = std::fs::File::open(path).and_then(|f| f.take(1 << 16).read_to_end(&mut start));
+    read.is_ok() && start.contains(&0) && !start.starts_with(&[0xFF, 0xFE]) && !start.starts_with(&[0xFE, 0xFF])
 }
 
 /// 大块只读数据，按指针比较，这样放进信号里不用逐项比对。

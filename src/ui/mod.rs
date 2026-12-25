@@ -2,5 +2,6 @@
 
 pub mod form;
 pub mod icons;
+pub mod scrollbar;
 pub mod theme;
 pub mod tool_button;

@@ -43,10 +43,10 @@ const R: Side = Side::Right;
 const M: Side = Side::Middle;
 
 fn file() -> Vec<Row> {
-    let kinds = ["二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
-    let mut new = vec![Run("文本(T)", New), Run("表格(T)", NewTable(false))];
+    let kinds = ["网页(W)", "文件夹(F)"];
+    let mut new = vec![Run("文本(T)", New), Run("表格(T)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
     new.extend(todo(&kinds));
-    let mut new3 = vec![Run("文本(T)", New3), Run("表格(T)", NewTable(true))];
+    let mut new3 = vec![Run("文本(T)", New3), Run("表格(T)", NewTable(true)), Run("二进制(B)", NewBinary(true)), Run("图像(I)", NewImage(true))];
     new3.extend(todo(&kinds));
     vec![
         More("新建(N)", new),
@@ -89,8 +89,8 @@ fn file() -> Vec<Row> {
         Run("重新加载(D)", Reload),
         Run("文件编码(F)...", Encoding),
         More("重新比较为(M)", {
-            let mut kinds = vec![Run("文本(T)", AsText), Run("表格(A)", AsTable)];
-            kinds.extend(todo(&["二进制(B)", "图像(I)", "网页(W)", "压缩包(R)"]));
+            let mut kinds = vec![Run("文本(T)", AsText), Run("表格(A)", AsTable), Run("二进制(B)", AsBinary), Run("图像(I)", AsImage)];
+            kinds.extend(todo(&["网页(W)", "压缩包(R)"]));
             kinds
         }),
         Line,
@@ -280,7 +280,12 @@ pub fn bar(app: App) -> Vec<Row> {
     if let Some(Doc::Folder(folder)) = app.doc() {
         return folder::menu_bar(folder.three);
     }
-    let three = matches!(app.doc(), Some(Doc::Text(store)) if store.three);
+    let three = match app.doc() {
+        Some(Doc::Text(store)) => store.three,
+        Some(Doc::Image(i)) => i.files.three,
+        Some(Doc::Binary(b)) => b.files.three,
+        _ => false,
+    };
     vec![
         More("文件(F)", file()),
         More("编辑(E)", edit()),
@@ -529,8 +534,8 @@ pub fn column_context(store: Store, side: Side, column: u32) -> Vec<MenuItem> {
 pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
     let rows = match of {
         New => {
-            let mut rows = vec![Run("文本(T)", New), Run("表格(A)", NewTable(false))];
-            rows.extend(todo(&["二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"]));
+            let mut rows = vec![Run("文本(T)", New), Run("表格(A)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
+            rows.extend(todo(&["网页(W)", "文件夹(F)"]));
             rows
         }
         Open => vec![

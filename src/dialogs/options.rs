@@ -7,7 +7,9 @@ use nsh_core::{element::AnyElement, prelude::*};
 use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
     app::{FileSettings, Shared},
+    binary::BinarySettings,
     folder::{FolderSettings, settings::{EXPANDS, METHODS}},
+    image::ImageSettings,
     settings::{ESC, RELOAD},
     store::ViewOptions,
     table::TableSettings,
@@ -24,6 +26,8 @@ enum Page {
     Compare,
     Folder,
     Table,
+    Binary,
+    Image,
     Editor,
     Merge,
     Colors,
@@ -32,11 +36,13 @@ enum Page {
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 9] = [
+const PAGES: [(Page, &str, f32); 11] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
     (Page::Table, "表格", 14.0),
+    (Page::Binary, "二进制", 14.0),
+    (Page::Image, "图像", 14.0),
     (Page::Editor, "编辑器", 0.0),
     (Page::Merge, "比较/合并", 14.0),
     (Page::Colors, "颜色", 0.0),
@@ -57,6 +63,9 @@ struct Draft {
     quick: Signal<String>,
     binary: Signal<String>,
     table: TableDraft,
+    binary_patterns: Signal<String>,
+    image_patterns: Signal<String>,
+    image_in_folders: Signal<bool>,
 }
 
 /// “表格”一页，每个输入框一个。
@@ -124,6 +133,9 @@ pub fn options(shared: Shared) {
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
             binary: signal(shared.folder.with_untracked(|f| f.binary_limit).to_string()),
             table: TableDraft::new(shared.table.get_untracked()),
+            binary_patterns: signal(shared.binary.with_untracked(|b| b.patterns.clone())),
+            image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
+            image_in_folders: signal(shared.image.with_untracked(|i| i.in_folders)),
             tab: signal(shared.view.with_untracked(|v| v.tab_size).to_string()),
         };
         let apply = move || {
@@ -146,6 +158,11 @@ pub fn options(shared: Shared) {
             batch(|| {
                 shared.files.set(files);
                 shared.table.set(draft.table.get());
+                shared.binary.update(|b| b.patterns = draft.binary_patterns.get_untracked().trim().to_owned());
+                shared.image.update(|i| {
+                    i.patterns = draft.image_patterns.get_untracked().trim().to_owned();
+                    i.in_folders = draft.image_in_folders.get_untracked();
+                });
                 shared.palette.set(palette);
                 shared.folder.set(folder);
                 shared.options.set(draft.options.get_untracked());
@@ -182,6 +199,8 @@ pub fn options(shared: Shared) {
                     Page::Compare => compare(draft),
                     Page::Folder => folder(draft),
                     Page::Table => table(draft.table),
+                    Page::Binary => binary(draft),
+                    Page::Image => image(draft),
                     Page::Editor => editor(draft),
                     Page::Merge => merge(draft),
                     Page::Colors => colors(draft),
@@ -464,6 +483,30 @@ fn merge(d: Draft) -> Vec<AnyElement> {
             o.update(|o| o.inline = true);
         })
         .into_element(),
+    ]
+}
+
+fn binary(d: Draft) -> Vec<AnyElement> {
+    let patterns = d.binary_patterns;
+    vec![
+        label((7.0, 6.0, 309.0, 10.0), "哪些文件（里面有空字节的文件总按二进制比较）：").into_element(),
+        field((7.0, 18.0, 310.0, 14.0), "二进制文件", patterns, false, || {}).into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || patterns.set(BinarySettings::default().patterns)).into_element(),
+    ]
+}
+
+fn image(d: Draft) -> Vec<AnyElement> {
+    let (patterns, folders) = (d.image_patterns, d.image_in_folders);
+    let reset = move || {
+        let old = ImageSettings::default();
+        patterns.set(old.patterns);
+        folders.set(old.in_folders);
+    };
+    vec![
+        label((7.0, 6.0, 309.0, 10.0), "哪些文件：").into_element(),
+        field((7.0, 18.0, 310.0, 14.0), "图像文件", patterns, false, || {}).into_element(),
+        check((7.0, 34.0, 310.0, 10.0), "文件夹比较也按像素比较图像", move || folders.get(), move |on| folders.set(on)).into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, reset).into_element(),
     ]
 }
 

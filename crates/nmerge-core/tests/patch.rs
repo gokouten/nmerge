@@ -27,7 +27,8 @@ fn patches_apply_in_every_style() {
         eprintln!("没有 patch 命令，跳过");
         return;
     }
-    // macOS 自带的 patch 很旧，不认上下文格式里“文件末尾没有换行”的说明。
+    // macOS 自带的 patch 很旧，上下文格式里省掉没改的一半（GNU diff 也这样写）时会打错位置，
+    // 也不认“文件末尾没有换行”的说明，所以那里不验上下文格式。
     let version = Command::new("patch").arg("--version").output().unwrap().stdout;
     let gnu = String::from_utf8_lossy(&version).contains("GNU");
     let dir = std::env::temp_dir().join(format!("nmerge-patch-{}", std::process::id()));
@@ -36,8 +37,7 @@ fn patches_apply_in_every_style() {
         for style in [PatchStyle::Normal, PatchStyle::Context, PatchStyle::Unified] {
             for context in [0, 1, 3] {
                 // GNU patch 认不出自家 diff -C0 的某些结果，这一种不验。
-                let whole = left.ends_with('\n') && right.ends_with('\n');
-                if style == PatchStyle::Context && (context == 0 || !gnu && !whole) {
+                if style == PatchStyle::Context && (context == 0 || !gnu) {
                     continue;
                 }
                 let text = patch(&[file("a.txt", left), file("a.txt", right)], style, context, &Options::default());

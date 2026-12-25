@@ -7,15 +7,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nmerge_core::{FolderComparison, Item, Progress, Side, Status};
+use nmerge_core::{Filter, FolderComparison, Item, Progress, Side, Status};
 use nsh_base::{DataTable, data_table::DataTableApi};
 use nsh_core::prelude::*;
 
 use crate::{
-    app::{App, Shot},
+    app::{App, Origin, Shot},
     command::ToFile,
     settings as saved,
-    store::{SIDES, Store, side_name},
+    store::{SIDES, side_name},
 };
 
 mod actions;
@@ -135,7 +135,7 @@ impl Folder {
         let counted = folder;
         folder.counts = computed(move || counted.count());
         // 选项变了，已有的结果就不对了。显示方面的设置不算。
-        let options = computed(move || app.shared.folder.with(|s| s.options(app.shared.options.get())));
+        let options = computed(move || options(app));
         effect(move || {
             options.with(|_| ());
             untracked(|| folder.refresh());
@@ -173,7 +173,7 @@ impl Folder {
     // 比较
 
     fn options(&self) -> nmerge_core::FolderOptions {
-        self.app.shared.folder.with_untracked(|s| s.options(self.app.shared.options.get_untracked()))
+        untracked(|| options(self.app))
     }
 
     /// 从头比较（F5）。展开、选中和隐藏的条目都保留。
@@ -415,7 +415,7 @@ impl Folder {
     }
 
     /// 跳到符合条件的条目并选中，必要时展开它的上级。
-    fn jump(&self, item: Option<usize>) {
+    pub fn jump(&self, item: Option<usize>) {
         let Some(item) = item else { return };
         let result = self.result.get_untracked();
         self.expanded.update(|e| {
@@ -563,7 +563,8 @@ impl Folder {
         let result = self.result.get_untracked();
         let item = &result.items[index];
         if !item.is_folder {
-            self.app.new_store(self.three).show_item(*self, item);
+            let (given, origin) = self.entry(index);
+            self.app.open_entry(given, origin);
             return;
         }
         if self.app.shared.folder.with_untracked(|s| s.tree && s.include_subfolders) {
@@ -663,6 +664,14 @@ impl Folder {
         chosen
     }
 
+    /// 一个文件条目每侧的路径和是否只读，以及它从哪里来。
+    pub fn entry(&self, index: usize) -> (Vec<(Option<PathBuf>, bool)>, Origin) {
+        let result = self.result.get_untracked();
+        let item = &result.items[index];
+        let one = |s: &Side| (item.exists(*s).then(|| result.path(index, *s)), self.read_only[s.index()].get_untracked());
+        (self.sides().iter().map(one).collect(), (*self, item.paths[0].clone()))
+    }
+
     fn copy_paths(&self, sides: &[Side]) {
         let result = self.result.get_untracked();
         let mut text = String::new();
@@ -698,38 +707,14 @@ impl Folder {
     }
 }
 
+/// 比较用的全部选项。
+fn options(app: App) -> nmerge_core::FolderOptions {
+    let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get()));
+    options.images = app.shared.image.with(|i| i.in_folders.then(|| (Filter::new(&i.patterns), i.threshold as f32)));
+    options
+}
+
 /// 界面上显示的相对路径，用系统的分隔符。
 pub fn shown_path(path: &str) -> String {
     path.replace('/', MAIN_SEPARATOR_STR)
-}
-
-impl Store {
-    /// 打开文件夹对比里的一个条目；没有它的一侧是空的未命名文本。
-    pub fn show_item(&self, folder: Folder, item: &Item) {
-        let paths = folder.result.with_untracked(|r| {
-            let at = r.items.iter().position(|i| i.paths == item.paths && i.is_folder == item.is_folder);
-            folder.sides().iter().map(|&s| (s, at.filter(|_| item.exists(s)).map(|i| r.path(i, s)))).collect()
-        });
-        for &side in folder.sides() {
-            self.pane(side).lock.set(folder.read_only[side.index()].get_untracked());
-        }
-        self.origin.set(Some((folder, item.paths[0].clone())));
-        self.load_all(paths);
-    }
-
-    /// 换看同一个文件夹里的另一个文件。
-    pub fn to_file(&self, to: ToFile) {
-        let Some((folder, path)) = self.origin.get_untracked() else { return };
-        let Some(next) = folder.neighbour(&path, to) else {
-            return self.say("没有别的文件了");
-        };
-        let item = folder.result.with_untracked(|r| r.items[next].clone());
-        let this = *self;
-        self.app.start(async move {
-            if this.may_discard(this.sides()).await {
-                folder.jump(Some(next));
-                this.show_item(folder, &item);
-            }
-        });
-    }
 }

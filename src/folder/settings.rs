@@ -157,6 +157,7 @@ impl FolderSettings {
             quick_limit: self.quick_limit << 20,
             binary_limit: self.binary_limit << 20,
             filter: Filter::new(&self.filter),
+            images: None,
             content,
         }
     }

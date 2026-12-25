@@ -99,18 +99,23 @@ pub fn press(label: &'static str, content: Text, on_press: impl Fn() + 'static) 
         .child(content)
 }
 
+/// 差异计数；`current` 从 1 数起。
+pub fn summary(current: Option<usize>, total: usize, none: &str) -> String {
+    match current {
+        Some(n) => format!("第 {n} 处差异（共 {total} 处）"),
+        None if total > 0 => format!("有 {total} 处差异"),
+        None => none.to_owned(),
+    }
+}
+
 /// 窗口最下面的状态栏。
 pub fn main_status(store: Store) -> impl IntoElement {
     let count = move || {
         let current = store.current.get();
         let text = store.compared.with(|c| {
-            let total = c.comparison.significant();
-            match current.and_then(|i| c.comparison.ordinal(i)) {
-                Some(n) => format!("第 {n} 处差异（共 {total} 处）"),
-                None if total > 0 => format!("有 {total} 处差异"),
-                None if store.encodings_differ() => "文本相同，编码不同".to_owned(),
-                None => "完全相同".to_owned(),
-            }
+            let current = current.and_then(|i| c.comparison.ordinal(i));
+            let none = if store.encodings_differ() { "文本相同，编码不同" } else { "完全相同" };
+            summary(current, c.comparison.significant(), none)
         });
         SharedString::from(text)
     };

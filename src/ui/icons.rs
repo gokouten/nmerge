@@ -18,6 +18,7 @@ pub enum Icon {
     Last,
     NextConflict,
     PreviousConflict,
+    AutoMerge,
     ToRight,
     ToLeft,
     ToRightNext,
@@ -83,6 +84,8 @@ impl Icon {
             Icon::First => format!("{}{}{}", bar(0.5), bar(3.5), up(6.0)),
             Icon::Last => format!("{}{}{}", down(0.5), bar(10.5), bar(13.5)),
             Icon::Current => format!(r##"{}<path d="M1 3.5L5 8l-4 4.5z" fill="{BLUE}"/><path d="M15 3.5L11 8l4 4.5z" fill="{BLUE}"/>"##, r##"<rect x="6" y="5" width="4" height="6" fill="#d99a00"/>"##),
+            // 左右两股并到下面一处。
+            Icon::AutoMerge => format!(r##"<path d="M3 1v3l5 4M13 1v3L8 8" fill="none" stroke="{GREEN}" stroke-width="2"/><path d="M8 7v4" stroke="{BLUE}" stroke-width="2.5"/><path d="M3.5 10h9L8 15z" fill="{BLUE}"/>"##),
             Icon::ToRight => side(false, 0.0),
             Icon::ToLeft => side(true, 0.0),
             Icon::ToRightNext => format!(r##"{}<path d="M4 11h8l-4 4.5z" fill="{BLUE}"/>"##, side(false, -3.0)),

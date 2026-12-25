@@ -127,7 +127,7 @@ impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LoadError::Io(e) => e.fmt(f),
-            LoadError::Binary => f.write_str("这是二进制文件，第一版只支持文本"),
+            LoadError::Binary => f.write_str("这是二进制文件，不能当文本打开"),
         }
     }
 }

@@ -5,11 +5,14 @@ use std::path::PathBuf;
 use nsh_core::{desktop::WindowAttributes, element::desktop::{current_window, window}, prelude::*};
 
 mod app;
+mod binary;
 mod command;
 mod detail;
 mod dialogs;
+mod files;
 mod folder;
 mod history;
+mod image;
 mod location;
 mod menu;
 mod menu_bar;
@@ -106,6 +109,8 @@ fn content(app: State) -> impl IntoElement {
                 .child(match tab.doc {
                     Doc::Text(store) => text_view(store).into_element(),
                     Doc::Folder(folder) => folder::folder_view(folder).into_element(),
+                    Doc::Image(images) => image::image_view(images).into_element(),
+                    Doc::Binary(binaries) => binary::binary_view(binaries).into_element(),
                 })
         }))
         .child(when(move || app.tab().is_none(), move || tabs::empty(app)))

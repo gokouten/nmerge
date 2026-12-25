@@ -1,0 +1,46 @@
+//! 二进制比较：认出来、复制、改写、保存。
+
+mod common;
+
+use std::{fs, time::Duration};
+
+use common::{Case, start};
+
+fn open(name: &str) -> Case {
+    let left: Vec<u8> = (0..=99).collect();
+    let mut right = left.clone();
+    right[5] = 0xAA;
+    right[50] = 0xBB;
+    let mut t = start(name, &[("left.bin", left), ("right.bin", right)]);
+    t.see("有 2 处差异");
+    t
+}
+
+fn saved(t: &mut Case, side: &str, check: impl Fn(&[u8]) -> bool + 'static) {
+    let path = t.left.with_file_name(side);
+    t.keys(&["mod+s"]);
+    t.app.wait_until("已保存", Duration::from_secs(5), move |_| fs::read(&path).is_ok_and(|b| check(&b))).unwrap();
+}
+
+#[test]
+fn differences_are_copied_and_undone() {
+    let mut t = open("copy");
+    t.saying("共 100 字节");
+    t.keys(&["alt+down", "alt+right"]);
+    t.saying("1 处");
+    t.keys(&["mod+z"]);
+    t.saying("2 处");
+    t.keys(&["mod+y"]);
+    t.saying("1 处");
+    saved(&mut t, "right.bin", |b| b.len() == 100 && b[5] == 5 && b[50] == 0xBB);
+}
+
+#[test]
+fn the_keyboard_works_without_a_click_first() {
+    let mut t = open("keys");
+    t.keys(&["alt+down"]);
+    t.see("第 1 处差异（共 2 处）");
+    t.keys(&["Delete"]);
+    t.saying("共 99 字节");
+    saved(&mut t, "left.bin", |b| b.len() == 99 && b[5] == 6);
+}

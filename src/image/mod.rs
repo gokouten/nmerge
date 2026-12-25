@@ -1,0 +1,289 @@
+//! 图像比较：几张图对着看，标出不同的方块，叠着看或擦除对比，还能复制差异。
+
+mod command;
+mod settings;
+mod tools;
+mod view;
+
+use std::{path::Path, sync::Arc};
+
+use nmerge_core::{ImageComparison, ImageFile, ImageOptions, Odd, Picture, Side, Stamp, Turn};
+use nsh_core::prelude::*;
+
+pub use command::ImageCommand;
+pub use settings::{Drag, ImageSettings, Overlay};
+pub use view::image_view;
+
+use crate::{app::App, files::{Content, Files}, ui::theme::Shade};
+use settings::ZOOMS;
+
+/// 比较哪几页，怎样错开。
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Shown {
+    pub options: ImageOptions,
+    /// 按 [`Side::index`] 排。
+    pub pages: [usize; 3],
+    pub offsets: [(u32, u32); 3],
+}
+
+/// 比较的结果，带上比较的那几张图：换过文件以后，旧结果配的仍是旧图。
+#[derive(Default)]
+pub struct Matched {
+    pub comparison: ImageComparison,
+    pub pictures: Vec<Arc<Picture>>,
+    pages: [usize; 3],
+}
+
+impl Content for ImageFile {
+    type Options = Shown;
+    type Comparison = Matched;
+
+    fn load(path: &Path) -> Result<(ImageFile, Stamp), String> {
+        ImageFile::load(path).map_err(|e| e.to_string())
+    }
+
+    fn save(&self, path: &Path, same_file: bool, side: Side, shown: &Shown) -> Result<Stamp, String> {
+        let page = shown.pages[side.index()].min(self.pages.len() - 1);
+        self.save(path, same_file, page).map_err(|e| e.to_string())
+    }
+
+    fn compare(contents: &[Arc<ImageFile>], shown: &Shown) -> Matched {
+        // 页数少的停在最后一页。
+        let pages: [usize; 3] =
+            std::array::from_fn(|i| shown.pages[i].min(contents.get(i).map_or(0, |c| c.pages.len() - 1)));
+        let pictures: Vec<Arc<Picture>> = contents.iter().zip(pages).map(|(c, page)| c.pages[page].clone()).collect();
+        let all: Vec<&Picture> = pictures.iter().map(|p| &**p).collect();
+        Matched { comparison: ImageComparison::new(&all, &shown.offsets, &shown.options), pictures, pages }
+    }
+
+    fn differences(matched: &Matched) -> Vec<Odd> {
+        matched.comparison.regions.iter().map(|r| r.odd).collect()
+    }
+
+    fn copy(matched: &Matched, chosen: &[usize], from: Side, (to, target): (Side, &ImageFile)) -> ImageFile {
+        let picture = |s: Side| (s, &*matched.pictures[s.index()]);
+        target.with_page(matched.pages[to.index()], matched.comparison.copy(chosen, picture(from), picture(to)))
+    }
+}
+
+/// 画布上的一个框：左、上、右、下。
+pub type Frame = (u32, u32, u32, u32);
+
+/// 一个图像比较。
+#[derive(Clone, Copy)]
+pub struct Images {
+    pub app: App,
+    pub files: Files<ImageFile>,
+    pages: Signal<[usize; 3]>,
+    offsets: Signal<[(u32, u32); 3]>,
+    /// 滚到哪里，单位是点；几栏共用。
+    left: Signal<f32>,
+    top: Signal<f32>,
+    /// 一栏看得见多大。
+    viewport: Signal<(f32, f32)>,
+    /// 每个图像像素占多少点。
+    scale: Memo<f32>,
+    /// 画布多大，单位是像素。
+    canvas: Memo<(u32, u32)>,
+    /// 从哪里开始换成另一张：`true` 是上下分。
+    wipe: Signal<Option<(bool, u32)>>,
+    selection: Signal<Option<(Side, Frame)>>,
+    /// 鼠标指着画布上哪里。
+    pointed: Signal<Option<(u32, u32)>>,
+    /// 闪动时差异底色现在亮不亮，和另一张图现在的不透明度。
+    lit: Signal<bool>,
+    fade: Signal<f32>,
+}
+
+impl Images {
+    pub fn new(app: App, three: bool) -> Images {
+        let settings = app.shared.image;
+        let shown = move |s: &ImageSettings| Shown { options: s.compare(), ..Shown::default() };
+        let files = Files::new(app, three, settings.with_untracked(shown));
+        let (pages, offsets) = (signal([0; 3]), signal([(0, 0); 3]));
+        effect(move || {
+            let shown = Shown { options: settings.with(|s| s.compare()), pages: pages.get(), offsets: offsets.get() };
+            files.options.set(shown);
+        });
+        let images = Images {
+            app,
+            files,
+            pages,
+            offsets,
+            left: signal(0.0),
+            top: signal(0.0),
+            viewport: signal((0.0, 0.0)),
+            // 100% 时一个像素正好是屏幕上的一个像素。
+            scale: computed(move || settings.with(|s| s.zoom) as f32 / 100.0 / pixel_ratio()),
+            canvas: computed(move || files.compared.with(|c| (c.comparison.width, c.comparison.height))),
+            wipe: signal(None),
+            selection: signal(None),
+            pointed: signal(None),
+            lit: signal(true),
+            fade: signal(0.0),
+        };
+        images.animate();
+        effect(move || {
+            if files.reveal.get() > 0 {
+                untracked(|| images.show_current());
+            }
+        });
+        images
+    }
+
+    fn settings<T>(&self, read: impl FnOnce(&ImageSettings) -> T) -> T {
+        self.app.shared.image.with(read)
+    }
+
+    fn set(&self, change: impl FnOnce(&mut ImageSettings)) {
+        self.app.shared.image.update(change);
+    }
+
+    /// 这个标签正在看，而且开着闪动或渐变时，隔一会儿变一下。
+    fn animate(&self) {
+        let this = *self;
+        let settings = self.app.shared.image;
+        let showing = computed(move || matches!(this.app.doc(), Some(crate::app::Doc::Image(i)) if i.files == this.files));
+        let blink = computed(move || settings.with(|s| (s.blink && s.highlight && showing.get()).then_some(s.blink_every)));
+        effect(move || {
+            this.lit.set(true);
+            if let Some(every) = blink.get() {
+                set_interval(std::time::Duration::from_millis(every.into()), move || this.lit.update(|l| *l = !*l));
+            }
+        });
+        let fade = computed(move || settings.with(|s| (s.overlay == Overlay::Fade && showing.get()).then_some(s.fade_every)));
+        effect(move || {
+            const STEP: u32 = 50;
+            let Some(every) = fade.get() else { return };
+            let passed = stored(0_u32);
+            set_interval(std::time::Duration::from_millis(STEP.into()), move || {
+                let now = passed.get() + STEP;
+                passed.replace(now);
+                // 先变到另一张，再变回来。
+                let part = (now % (2 * every)) as f32 / every as f32;
+                this.fade.set(if part > 1.0 { 2.0 - part } else { part });
+            });
+        });
+    }
+
+    // 滚动和缩放
+
+    /// 内容的大小，单位是点。
+    fn content(&self) -> (f32, f32) {
+        let ((w, h), scale) = (self.canvas.get(), self.scale.get());
+        (w as f32 * scale, h as f32 * scale)
+    }
+
+    fn scroll_to(&self, x: f32, y: f32) {
+        let ((w, h), (vw, vh)) = untracked(|| (self.content(), self.viewport.get()));
+        batch(|| {
+            self.left.set(x.min(w - vw).max(0.0));
+            self.top.set(y.min(h - vh).max(0.0));
+        });
+    }
+
+    fn scroll_by(&self, (x, y): (f32, f32)) {
+        self.scroll_to(self.left.get_untracked() + x, self.top.get_untracked() + y);
+    }
+
+    /// 让画布上这一点到正中。
+    fn center(&self, x: f32, y: f32) {
+        let (scale, (w, h)) = untracked(|| (self.scale.get(), self.viewport.get()));
+        self.scroll_to(x * scale - w / 2.0, y * scale - h / 2.0);
+    }
+
+    fn show_current(&self) {
+        let Some(current) = self.files.current.get_untracked() else { return };
+        let Some(r) = self.files.compared.with_untracked(|c| c.comparison.regions.get(current).copied()) else { return };
+        let (scale, (w, h)) = untracked(|| (self.scale.get(), self.viewport.get()));
+        let (left, top) = (self.left.get_untracked(), self.top.get_untracked());
+        let inside = |from: u32, to: u32, at: f32, size: f32| from as f32 * scale >= at && to as f32 * scale <= at + size;
+        if !inside(r.left, r.right, left, w) || !inside(r.top, r.bottom, top, h) {
+            self.center((r.left + r.right) as f32 / 2.0, (r.top + r.bottom) as f32 / 2.0);
+        }
+    }
+
+    /// 缩放到 `zoom`，`at` 是栏里保持不动的那一点。
+    fn zoom_to(&self, zoom: u32, at: Option<(f32, f32)>) {
+        let (w, h) = self.viewport.get_untracked();
+        let (x, y) = at.unwrap_or((w / 2.0, h / 2.0));
+        let old = self.scale.get_untracked();
+        let (cx, cy) = ((self.left.get_untracked() + x) / old, (self.top.get_untracked() + y) / old);
+        self.set(|s| s.zoom = zoom);
+        let new = self.scale.get_untracked();
+        self.scroll_to(cx * new - x, cy * new - y);
+    }
+
+    /// 放大或缩小一档。
+    fn zoom_step(&self, closer: bool, at: Option<(f32, f32)>) {
+        let now = untracked(|| self.settings(|s| s.zoom));
+        let next = if closer { ZOOMS.iter().find(|z| **z > now) } else { ZOOMS.iter().rev().find(|z| **z < now) };
+        if let Some(next) = next {
+            self.zoom_to(*next, at);
+        }
+    }
+
+    // 页
+
+    fn page_count(&self, side: Side) -> usize {
+        self.files.slot(side).content.with(|c| c.pages.len())
+    }
+
+    fn most_pages(&self) -> usize {
+        self.files.sides().iter().map(|s| self.page_count(*s)).max().unwrap_or(1)
+    }
+
+    /// 各栏一起翻到第几页；页数不够的停在自己的最后一页。
+    fn page_to(&self, page: usize) {
+        self.pages.set([page.min(untracked(|| self.most_pages()) - 1); 3]);
+        self.selection.set(None);
+    }
+
+    fn page_of(&self, side: Side) -> usize {
+        self.pages.with(|p| p[side.index()]).min(self.page_count(side) - 1)
+    }
+
+    fn turn(&self, turn: Turn) {
+        let side = self.files.active.get_untracked();
+        let page = untracked(|| self.page_of(side));
+        let file = self.files.slot(side).content.get_untracked();
+        self.selection.set(None);
+        self.files.change(side, file.with_page(page, file.pages[page].turned(turn)));
+    }
+
+    // 画面
+
+    /// 差异底色：平常的和选中的。
+    fn colors(&self) -> [[u8; 3]; 2] {
+        self.app.shared.palette.with(|p| [Shade::Difference, Shade::Selected].map(|s| channels(p[s].back)))
+    }
+
+    /// 框选的那一块。
+    fn cut(&self) -> Option<Picture> {
+        let (side, (left, top, right, bottom)) = self.selection.get_untracked()?;
+        self.files.compared.with_untracked(|c| {
+            let corner = |x: u32, y: u32| c.comparison.source(side, x, y);
+            let (l, t) = corner(left, top)?;
+            let (r, b) = corner(right.checked_sub(1)?, bottom.checked_sub(1)?)?;
+            Some(c.pictures.get(side.index())?.cut(l, t, r + 1, b + 1))
+        })
+    }
+
+    fn copy_selection(&self) {
+        use base64::Engine as _;
+        if let Some(png) = self.cut().and_then(|p| p.png()) {
+            let encoded = base64::engine::general_purpose::STANDARD.encode(png);
+            set_clipboard_image(format!("data:image/png;base64,{encoded}"));
+            self.files.say("已复制框选的图像");
+        }
+    }
+
+    fn select_all(&self) {
+        let (w, h) = self.canvas.get_untracked();
+        self.selection.set((w > 0 && h > 0).then_some((self.files.active.get_untracked(), (0, 0, w, h))));
+    }
+}
+
+fn channels(color: u32) -> [u8; 3] {
+    [(color >> 16) as u8, (color >> 8) as u8, color as u8]
+}

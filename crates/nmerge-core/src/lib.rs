@@ -4,12 +4,14 @@
 //! 单元计数，与编辑器控件一致。
 
 mod align;
+mod bytes;
 mod comments;
 mod compare;
 mod file;
 mod files;
 mod filter;
 mod folder;
+mod image;
 mod inline;
 mod mark;
 mod merge;
@@ -19,12 +21,14 @@ mod result;
 mod table;
 mod three;
 
+pub use bytes::{ByteComparison, Bytes};
 pub use comments::CommentStyle;
 pub use compare::{Comparison, Context, DiffAlgorithm, Ghost, Hunk, InlineSpan, Odd, Options, Side, Skip, Whitespace, lines_of, usable_sync};
 pub use file::{ENCODINGS, Eol, Eols, LoadError, SaveError, Stamp, TextFile};
 pub use files::{Backup, copy, move_to, remove, rename};
 pub use filter::Filter;
 pub use folder::{Details, FolderComparison, FolderOptions, Info, Item, Method, Progress, Status, name_of};
+pub use image::{Detection, ImageComparison, ImageError, ImageFile, ImageOptions, Picture, Region, Turn, distance};
 pub use inline::inline_diff;
 pub use mark::{Marker, definition, word_at};
 pub use merge::{Edit, apply_edits, auto_merge, copy_all, copy_hunks};

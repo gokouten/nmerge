@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use nsh_core::prelude::*;
 
 use crate::{
-    app::{App, Doc},
+    app::App,
     ui::form::{check, close, field, group, label, open_dialog, push},
 };
 
@@ -39,20 +39,9 @@ fn verdict(paths: &[String; 3]) -> Result<&'static str, &'static str> {
 pub fn open(app: App) {
     open_dialog("open", "选择要比较的内容", (466.0, 242.0), move || {
         // 先填上正在比较的几个。
-        let mut now: Vec<(String, bool)> = untracked(|| match app.doc() {
-            Some(Doc::Text(store)) => {
-                let one = |s: &nmerge_core::Side| {
-                    let path = store.pane(*s).document.with(|d| d.path.clone());
-                    (path.map_or(String::new(), |p| p.display().to_string()), store.pane(*s).read_only.get())
-                };
-                store.sides().iter().map(one).collect()
-            }
-            Some(Doc::Folder(folder)) => {
-                let names = folder.root_names();
-                folder.sides().iter().map(|s| (names[s.index()].clone(), folder.read_only[s.index()].get())).collect()
-            }
-            None => Vec::new(),
-        });
+        let now = untracked(|| app.doc().map_or_else(Vec::new, |d| d.files()));
+        let shown = |(path, read_only): (Option<PathBuf>, bool)| (path.map_or_else(String::new, |p| p.display().to_string()), read_only);
+        let mut now: Vec<(String, bool)> = now.into_iter().map(shown).collect();
         now.resize(3, Default::default());
         let read_only: [Signal<bool>; 3] = std::array::from_fn(|i| signal(now[i].1));
         let paths: [Signal<String>; 3] = std::array::from_fn(|i| signal(now[i].0.clone()));
