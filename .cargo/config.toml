@@ -1,0 +1,3 @@
+# 把 VC++ 运行库编进程序里，用的人不用另外安装。
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

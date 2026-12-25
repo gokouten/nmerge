@@ -26,6 +26,9 @@ jobs:
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release
+      - name: 不依赖另装的 VC++ 运行库
+        shell: bash
+        run: "! grep -aiq vcruntime140 target/release/nsh-app-nmerge.exe"
       - name: 启动并截图
         shell: pwsh
         run: ./ci/shots.ps1
@@ -50,13 +53,16 @@ jobs:
             ~/.cargo/registry
             target
           key: macos-${{ hashFiles('Cargo.lock') }}
-      - run: cargo build --release
+      - name: 编译并打成 nmerge.app
+        run: bash ci/bundle.sh
       - name: 启动并截图
-        run: bash ci/shots.sh
+        run: bash ci/shots.sh nmerge.app/Contents/MacOS/nmerge
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: macos
-          path: shots
+          path: |
+            shots
+            nmerge-macOS.zip

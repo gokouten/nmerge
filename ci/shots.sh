@@ -1,6 +1,6 @@
 #!/bin/bash
 # 用几组参数启动程序，各截一张图。程序自己退出就算失败。
-exe=target/release/nsh-app-nmerge
+exe=${1:-target/release/nsh-app-nmerge}
 s=ci/samples
 mkdir -p shots
 failed=0

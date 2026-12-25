@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-nmerge"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 publish = false
 
@@ -17,6 +17,10 @@ log = "0.4"
 base64 = "0.23"
 # 把修改时间换成本地时间。
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[build-dependencies]
+# Windows 程序的图标和版本信息。
+winresource = "0.1"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
