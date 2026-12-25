@@ -7,10 +7,12 @@ use nsh_base::{AlertDialogOptions, alert_dialog};
 use nsh_core::{element::create_root, prelude::*};
 
 use crate::{
+    dialogs,
     folder::{Folder, FolderSettings},
     output::OutputSettings,
     settings,
     store::{Store, ViewOptions},
+    table::TableSettings,
     ui::theme::{self, Palette},
 };
 
@@ -82,6 +84,7 @@ pub struct Shared {
     pub palette: Signal<Palette>,
     pub markers: Signal<Markers>,
     pub files: Signal<FileSettings>,
+    pub table: Signal<TableSettings>,
     pub output: Signal<OutputSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
@@ -162,6 +165,7 @@ impl App {
             markers: signal(Markers::default()),
             files: signal(FileSettings::default()),
             output: signal(OutputSettings::default()),
+            table: signal(TableSettings::default()),
             recent: signal(Vec::new()),
         };
         settings::keep(shared);
@@ -202,6 +206,12 @@ impl App {
     /// 新开一个三栏的文本对比。
     pub fn new_three(&self) -> Store {
         self.new_store(true)
+    }
+
+    /// 问过哪种表格以后，新开一个空的表格比较。
+    pub fn new_table(&self, three: bool) {
+        let app = *self;
+        dialogs::table(self.shared, move |table| app.new_store(three).show_as(Some(table)));
     }
 
     pub fn new_store(&self, three: bool) -> Store {

@@ -43,10 +43,10 @@ const R: Side = Side::Right;
 const M: Side = Side::Middle;
 
 fn file() -> Vec<Row> {
-    let kinds = ["表格(T)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
-    let mut new = vec![Run("文本(T)", New)];
+    let kinds = ["二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
+    let mut new = vec![Run("文本(T)", New), Run("表格(T)", NewTable(false))];
     new.extend(todo(&kinds));
-    let mut new3 = vec![Run("文本(T)", New3)];
+    let mut new3 = vec![Run("文本(T)", New3), Run("表格(T)", NewTable(true))];
     new3.extend(todo(&kinds));
     vec![
         More("新建(N)", new),
@@ -88,7 +88,11 @@ fn file() -> Vec<Row> {
         Line,
         Run("重新加载(D)", Reload),
         Run("文件编码(F)...", Encoding),
-        More("重新比较为(M)", todo(&["文本(T)", "表格(A)", "二进制(B)", "图像(I)", "网页(W)", "压缩包(R)"])),
+        More("重新比较为(M)", {
+            let mut kinds = vec![Run("文本(T)", AsText), Run("表格(A)", AsTable)];
+            kinds.extend(todo(&["二进制(B)", "图像(I)", "网页(W)", "压缩包(R)"]));
+            kinds
+        }),
         Line,
         More("最近比较过的(I)", vec![Recent]),
         Line,
@@ -502,12 +506,31 @@ pub fn result_eols(store: Store) -> Vec<MenuItem> {
     items(rows, store.app)
 }
 
+/// 表格列标题的右键菜单。
+pub fn column_context(store: Store, side: Side, column: u32) -> Vec<MenuItem> {
+    let rows = vec![
+        Run("第一行当作标题", TableHeaders),
+        Run("各列恢复自动宽度", FitColumns),
+        Line,
+        More("不比较这一列", vec![
+            Run("各栏都不比较", IgnoreColumn { side, column, only: false }),
+            Run("只有这一栏不比较（别的文件没有这一列）", IgnoreColumn { side, column, only: true }),
+            Line,
+            Run("全部恢复", IgnoreNoColumns),
+        ]),
+        More("对齐时不看这一列", todo(&["各栏都不看", "只有这一栏不看（别的文件没有这一列）", "全部恢复"])),
+        Line,
+        More("按这一列筛选", todo(&["文字...", "数字...", "日期/时间..."])),
+    ];
+    items(rows, store.app)
+}
+
 /// 工具栏按钮的下拉菜单。
 pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
     let rows = match of {
         New => {
-            let mut rows = vec![Run("文本(T)", New)];
-            rows.extend(todo(&["表格(A)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"]));
+            let mut rows = vec![Run("文本(T)", New), Run("表格(A)", NewTable(false))];
+            rows.extend(todo(&["二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"]));
             rows
         }
         Open => vec![

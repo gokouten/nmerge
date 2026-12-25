@@ -8,7 +8,7 @@ use std::{
 };
 
 use nmerge_core::{
-    CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Side, Skip, Stamp, TextFile, auto_merge, copy_hunks, lines_of,
+    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Side, Skip, Stamp, TextFile, auto_merge, copy_hunks, lines_of,
     Conflicts,
 };
 use nsh_base::{
@@ -24,6 +24,7 @@ use crate::{
     history::{EolStep, History},
     merge_result::Session,
     search::Find,
+    table::{Grid, Layout},
     settings,
     ui::{theme::{self, Palette}, tool_button::ToolSize},
 };
@@ -155,12 +156,14 @@ pub struct Source {
     comments: Option<CommentStyle>,
     /// 同步点，按 [`Side::index`] 排。
     sync: Vec<[u32; 3]>,
+    /// 按表格比较时，怎么分列、不看哪些列。
+    columns: Option<Columns>,
 }
 
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         let same_files = self.files.iter().zip(&other.files).all(|(a, b)| Arc::ptr_eq(a, b));
-        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.sync == other.sync && self.texts == other.texts
+        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.sync == other.sync && self.columns == other.columns && self.texts == other.texts
     }
 }
 
@@ -317,6 +320,13 @@ pub struct Store {
     pub viewport: Signal<Viewport>,
     /// 同步点：各栏从这一行切开，按 [`Side::index`] 排，两路时中间是 0。
     pub sync: Signal<Vec<[u32; 3]>>,
+    /// 按表格显示时才有，见 `table`。
+    pub grid: Signal<Option<Grid>>,
+    /// `grid` 里影响比较的部分；拖列宽时不变，不用重新比较。
+    columns: Memo<Option<Columns>>,
+    pub layout: Layout,
+    /// 按表格还是文本是用户选的，不再按文件名猜。
+    pub(crate) kind_chosen: Stored<bool>,
     /// 正在合并时才有，见 `merge_result`。
     pub session: Signal<Option<Session>>,
     /// 合并结果窗格的高度。
@@ -352,11 +362,17 @@ const INSTANT: usize = 256 * 1024;
 
 impl Store {
     pub fn new(app: App, three: bool) -> Store {
+        let panes = [Pane::new(), Pane::new(), Pane::new()];
+        let grid = signal(None::<Grid>);
         let store = Store {
             app,
+            grid,
+            columns: computed(move || grid.with(|g| g.as_ref().map(|g| g.columns.clone()))),
+            layout: Layout::new(grid, panes.map(|p| p.text)),
+            kind_chosen: stored(false),
             origin: signal(None),
             three,
-            panes: [Pane::new(), Pane::new(), Pane::new()],
+            panes,
             active: signal(Side::Left),
             options: app.shared.options,
             view: app.shared.view,
@@ -457,6 +473,7 @@ impl Store {
             files: documents.map(|d| d.file.clone()),
             options: self.options.get(),
             sync: self.sync.get(),
+            columns: self.columns.get(),
         }
     }
 
@@ -813,6 +830,7 @@ impl Store {
                     Err(e) => failed.push(format!("{}\n{e}", path.display())),
                 }
             }
+            this.guess_table();
             this.focus();
             if failed.is_empty() {
                 this.say("就绪");
@@ -1245,7 +1263,7 @@ pub fn conflict(h: &Hunk) -> bool {
 fn compare(source: Source) -> Compared {
     let eols = (!source.options.ignore_eol).then(|| source.eols());
     let [left, right, middle] = &source.texts;
-    let context = Context { comments: source.comments, ..Context::default() };
+    let context = Context { comments: source.comments, columns: source.columns.clone(), ..Context::default() };
     let comparison = if source.three {
         let eols = eols.map(|[l, r, m]| [l, m, r]);
         Comparison::three_way([left, middle, right], &source.options, eols, &source.sync.iter().map(|&[l, r, m]| [l, m, r]).collect::<Vec<_>>(), &context)

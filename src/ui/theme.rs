@@ -20,6 +20,9 @@ pub const TEXT: u32 = 0x000000;
 pub const EDITOR: u32 = 0xffffff;
 pub const MARGIN: u32 = 0xf0f0f0;
 pub const LINE_NUMBER: u32 = 0x606060;
+/// 表格的竖线，和不参加比较的列的文字。
+pub const GRID: u32 = 0xa6a6a6;
+pub const IGNORED_COLUMN: u32 = 0x9a9a9a;
 /// 换行符标记。
 pub const EOL_MARK: u32 = 0x909090;
 pub const SELECTION: u32 = 0x0078d7;

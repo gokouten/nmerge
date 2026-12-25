@@ -22,6 +22,7 @@ mod search;
 mod settings;
 mod status;
 mod store;
+mod table;
 mod tabs;
 mod toolbar;
 mod ui;

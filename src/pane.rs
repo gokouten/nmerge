@@ -12,6 +12,7 @@ use nsh_core::{access::file_url_path, element::{Style, StyleRefinement, desktop:
 use crate::{
     menu,
     ruler::ruler,
+    table,
     store::{Compared, Store, side_name},
     ui::theme::{self, Palette, Shade, Swatch},
 };
@@ -71,7 +72,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
     let nearby = signal(0..0);
     effect(move || {
         const MARGIN: f32 = 100.0;
-        if !store.view.with(|v| v.eol_marks) {
+        if !store.view.with(|v| v.eol_marks) && !store.is_table() {
             return;
         }
         let (top, bottom) = store.visible_rows();
@@ -95,7 +96,8 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
             store.dropped(side, e.uris.iter().filter_map(|u| file_url_path(u)).collect());
         })
         .child(header(store, side))
-        .child(when(move || store.view.with(|v| v.ruler), move || ruler(store, side)))
+        .child(when(move || store.is_table(), move || table::header(store, side)))
+        .child(when(move || store.view.with(|v| v.ruler) && !store.is_table(), move || ruler(store, side)))
         .child(
             editor()
                 .component_ref(&pane.editor)
@@ -134,7 +136,8 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                     d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned().into())
                 })))
                 .highlighting(move || store.view.with(|v| v.highlight))
-                .tab_size(move || Some(store.view.with(|v| v.tab_size)))
+                // 表格里的制表符是分隔符，只占一个字。
+                .tab_size(move || Some(if store.is_table() { 1 } else { store.view.with(|v| v.tab_size) }))
                 .hard_tabs(move || Some(!store.view.with(|v| v.tab_spaces)))
                 .gutter_decorations_width(move || {
                     // 有书签时即使没开边距也要看得见。
@@ -152,7 +155,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                 .folding(move || store.view.with(|v| v.context.is_some()))
                 .fold_ranges(Some(Vec::new()))
                 .on_fold_change(move |folds: &Vec<EditorFoldRange>| store.folds_changed(side, folds))
-                .soft_wrap(move || store.view.with(|v| v.wrap))
+                .soft_wrap(move || store.view.with(|v| v.wrap) && !store.is_table())
                 .auto_close(false)
                 .indent_guides(false)
                 .active_line(false)
@@ -163,7 +166,9 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
                     let eols = store.view.with(|v| v.eol_marks).then(|| {
                         store.compared.with(|c| store.skips.with(|s| eol_marks(c, side, nearby.get(), s)))
                     });
-                    let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, eols.unwrap_or_default()));
+                    let mut fixed = eols.unwrap_or_default();
+                    fixed.extend(table::padding(store, side, nearby.get()));
+                    let mut all = store.compared.with(|c| decorations(&c.comparison, side, &look, fixed));
                     all.extend(marked.get());
                     all.extend(pane.bookmarks.with(|b| b.iter().map(|line| bookmark(*line)).collect::<Vec<_>>()));
                     all.extend(store.sync.with(|s| s.iter().map(|p| sync_point(p[side.index()])).collect::<Vec<_>>()));
@@ -340,12 +345,8 @@ const EOL_MARKS: usize = 512;
 fn eol_marks(compared: &Compared, side: Side, lines: Range<u32>, skips: &[Skip]) -> Vec<EditorDecoration> {
     let text = &compared.source.texts[side.index()];
     let eols: Eols = compared.source.eols()[side.index()].clone();
-    let hidden = |line: u32| {
-        let next = skips.partition_point(|s| s.range(side).end <= line);
-        skips.get(next).is_some_and(|s| s.range(side).contains(&line))
-    };
     let style = || StyleRefinement::default().text_size(px(9.0)).text_color(rgb(theme::EOL_MARK));
-    let mark = |(i, line): (u32, &str)| {
+    let mark = |i: u32, line: &str| {
         let mut d = EditorDecoration::default();
         let end = line.encode_utf16().count() as u32;
         d.range = range((i, end), (i, end));
@@ -357,12 +358,36 @@ fn eol_marks(compared: &Compared, side: Side, lines: Range<u32>, skips: &[Skip])
         d.label_style = Some(style().into());
         d
     };
-    let ended = text.split_inclusive('\n').skip(lines.start as usize).filter_map(|line| line.strip_suffix('\n'));
     let mut all = vec![EditorDecoration::default(); EOL_MARKS];
-    for (i, line) in lines.zip(ended).filter(|(i, _)| !hidden(*i)).take(EOL_MARKS) {
-        all[i as usize % EOL_MARKS] = mark((i, line));
+    for (slot, i, line) in shown_lines(text, side, lines, skips, EOL_MARKS) {
+        if let Some(line) = line.strip_suffix('\n') {
+            all[slot] = mark(i, line);
+        }
     }
     all
+}
+
+/// `lines` 里没有藏起来的行，最多 `most` 行：序号（同一行总是同一个，不超过 `most`）、
+/// 行号、连着换行的文字。
+pub fn shown_lines<'a>(
+    text: &'a str,
+    side: Side,
+    lines: Range<u32>,
+    skips: &[Skip],
+    most: usize,
+) -> impl Iterator<Item = (usize, u32, &'a str)> {
+    let mut skips = skips.iter().map(move |s| s.range(side)).peekable();
+    let mut hidden = 0;
+    let all = (0..lines.end).zip(text.split_inclusive('\n'));
+    let seen = all.filter_map(move |(i, line)| {
+        while skips.next_if(|s| s.end <= i).is_some() {}
+        if skips.peek().is_some_and(|s| s.contains(&i)) {
+            hidden += 1;
+            return None;
+        }
+        (i >= lines.start).then_some((((i - hidden) as usize) % most, i, line))
+    });
+    seen.take(most)
 }
 
 /// 为对齐而补的空行。
@@ -391,4 +416,18 @@ fn ghost(store: Store, block: &EditorBlock) -> impl IntoElement + use<> {
         }
         rgb(store.palette.get().line(store.current.get() == hunk, ignored).ghost)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_lines_take_no_slots() {
+        let skip = |r: Range<u32>| Skip { left: r.clone(), right: r.clone(), middle: 0..0, rows: r };
+        let skips = [skip(1..3), skip(5..6)];
+        let shown = |lines| shown_lines("a\nb\nc\nd\ne\nf\ng", Side::Left, lines, &skips, 3).collect::<Vec<_>>();
+        assert_eq!(shown(0..7), [(0, 0, "a\n"), (1, 3, "d\n"), (2, 4, "e\n")]);
+        assert_eq!(shown(4..7), [(2, 4, "e\n"), (0, 6, "g")]);
+    }
 }

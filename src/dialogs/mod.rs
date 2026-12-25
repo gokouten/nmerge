@@ -11,6 +11,7 @@ mod open;
 mod markers;
 mod options;
 mod output;
+mod table;
 
 pub use about::about;
 pub use encoding::encoding;
@@ -21,4 +22,5 @@ pub use go_to::go_to;
 pub use markers::markers;
 pub use open::open;
 pub use output::{patch, report};
+pub use table::table;
 pub use options::{algorithm, algorithm_name, options};

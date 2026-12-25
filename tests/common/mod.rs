@@ -30,7 +30,7 @@ pub fn open_one(name: &str, file: &str, text: &str) -> Case {
     start(name, &[(file, text)])
 }
 
-fn start(name: &str, files: &[(&str, &str)]) -> Case {
+pub fn start(name: &str, files: &[(&str, &str)]) -> Case {
     let dir = std::env::temp_dir().join(format!("nmerge-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {

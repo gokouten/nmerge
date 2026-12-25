@@ -125,7 +125,8 @@ fn describe(shared: Shared) -> String {
     // 每个标记一行，读回时依次加上。
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
-    entries.iter().chain(&folder).map(|(name, value)| format!("{name}={value}\n")).collect()
+    let table = shared.table.with(|t| t.describe());
+    entries.iter().chain(&folder).chain(&table).map(|(name, value)| format!("{name}={value}\n")).collect()
 }
 
 /// 一张“值、保存用的名字、界面上的名字”的表里，`value` 的保存名。
@@ -239,6 +240,7 @@ fn restore(shared: Shared, name: &str, value: &str) {
         shared.palette.set(Palette::parse(value));
     }
     shared.folder.update(|f| f.restore(name, value));
+    shared.table.update(|t| t.restore(name, value));
     if name == "font" && !value.is_empty() {
         shared.font.set(SharedString::from(value.to_owned()));
     }

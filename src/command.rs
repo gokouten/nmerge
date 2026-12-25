@@ -108,6 +108,15 @@ pub enum Command {
     ClearBookmarks,
     ToggleSync,
     ClearSync,
+    /// 按普通文本或按表格重新比较。
+    AsText,
+    AsTable,
+    /// 新的空表格；`true` 是三栏。
+    NewTable(bool),
+    TableHeaders,
+    FitColumns,
+    IgnoreColumn { side: Side, column: u32, only: bool },
+    IgnoreNoColumns,
     CopyWithLineNumbers,
     CopyDifferenceText(Side),
     Options,
@@ -322,6 +331,7 @@ impl Command {
             New3 => {
                 app.new_three();
             }
+            NewTable(three) => app.new_table(three),
             OpenConflict => app.open_conflict(),
             Open => dialogs::open(app),
             OpenClipboard => app.open_clipboard(),
@@ -357,9 +367,12 @@ impl Command {
             EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) | Undo | Redo if merging => true,
             EndMerge | Choose(_) | ChooseAll(_) | ResultPane | SaveResult | SaveResultAs | ResultEol(_) => false,
             // 合并时几份原文不能动。
-            SaveSide(_) | ReadOnly(_) | SwapPanes(..) | ConvertEol(_) | Encoding | ToggleSync | ClearSync if merging => false,
+            SaveSide(_) | ReadOnly(_) | SwapPanes(..) | ConvertEol(_) | Encoding | ToggleSync | ClearSync | AsText | AsTable | IgnoreColumn { .. } | IgnoreNoColumns if merging => false,
             Save if merging => true,
             ClearSync => store.sync.with(|s| !s.is_empty()),
+            AsText => store.is_table(),
+            AsTable => !store.is_table(),
+            IgnoreNoColumns => store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.ignored.iter().any(|i| !i.is_empty()))),
             AutoMerge if merging => store.three,
             Cut | Paste if merging && store.session.with(|s| s.is_some_and(|s| s.focused.get())) => true,
             // 两路对比没有中间一栏，但 Ctrl+2 在两路时指右侧。
@@ -407,6 +420,10 @@ impl Command {
             Wrap => view(|v| v.wrap),
             ViewLineDifferences => Some(options.inline),
             DiffPane => view(|v| v.diff_pane),
+            TableHeaders => Some(store.grid.with(|g| g.as_ref().is_some_and(|g| g.headers))),
+            IgnoreColumn { side, column, only: false } => {
+                Some(store.grid.with(|g| g.as_ref().is_some_and(|g| g.columns.ignored[side.index()].contains(&column))))
+            }
             ResultPane => Some(store.session.get().is_some() && store.view.with(|v| v.result_pane)),
             ResultEol(eol) => store.session.get().map(|s| s.eol.get() == eol),
             LocationPane => view(|v| v.location_pane),
@@ -550,6 +567,12 @@ impl Command {
             PreviousBookmark => store.next_bookmark(false),
             ClearBookmarks => store.clear_bookmarks(),
             ToggleSync => store.toggle_sync(),
+            AsText => store.show_as(None),
+            AsTable => store.show_as_table(),
+            TableHeaders => store.toggle_headers(),
+            FitColumns => store.fit_columns(),
+            IgnoreColumn { side, column, only } => store.ignore_column(side, column, only),
+            IgnoreNoColumns => store.ignore_no_columns(),
             ClearSync => store.clear_sync(),
             CopyWithLineNumbers => store.copy_with_line_numbers(),
             CopyDifferenceText(s) => store.copy_difference_text(if s == Side::Middle && !store.three { Side::Right } else { s }),

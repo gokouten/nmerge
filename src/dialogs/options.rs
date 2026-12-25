@@ -4,12 +4,13 @@ use nmerge_core::{DiffAlgorithm, Options, Whitespace};
 use nsh_base::button;
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::folder::reset_compare_page;
+use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
     app::{FileSettings, Shared},
     folder::{FolderSettings, settings::{EXPANDS, METHODS}},
     settings::{ESC, RELOAD},
     store::ViewOptions,
+    table::TableSettings,
     ui::{
         form::{check, choice, close, field, group, label, list, open_dialog, push},
         theme::{self, Palette, Shade},
@@ -22,6 +23,7 @@ enum Page {
     General,
     Compare,
     Folder,
+    Table,
     Editor,
     Merge,
     Colors,
@@ -30,10 +32,11 @@ enum Page {
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 8] = [
+const PAGES: [(Page, &str, f32); 9] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
+    (Page::Table, "表格", 14.0),
     (Page::Editor, "编辑器", 0.0),
     (Page::Merge, "比较/合并", 14.0),
     (Page::Colors, "颜色", 0.0),
@@ -53,6 +56,58 @@ struct Draft {
     tab: Signal<String>,
     quick: Signal<String>,
     binary: Signal<String>,
+    table: TableDraft,
+}
+
+/// “表格”一页，每个输入框一个。
+#[derive(Clone, Copy)]
+struct TableDraft {
+    csv: Signal<String>,
+    csv_delimiter: Signal<String>,
+    tsv: Signal<String>,
+    other: Signal<String>,
+    other_delimiter: Signal<String>,
+    quote: Signal<String>,
+    newlines: Signal<bool>,
+}
+
+impl TableDraft {
+    fn new(t: TableSettings) -> TableDraft {
+        TableDraft {
+            csv: signal(t.csv),
+            csv_delimiter: signal(shown(Some(t.csv_delimiter))),
+            tsv: signal(t.tsv),
+            other: signal(t.other),
+            other_delimiter: signal(shown(Some(t.other_delimiter))),
+            quote: signal(shown(t.quote)),
+            newlines: signal(t.newlines),
+        }
+    }
+
+    fn set(&self, t: TableSettings) {
+        batch(|| {
+            self.csv.set(t.csv);
+            self.csv_delimiter.set(shown(Some(t.csv_delimiter)));
+            self.tsv.set(t.tsv);
+            self.other.set(t.other);
+            self.other_delimiter.set(shown(Some(t.other_delimiter)));
+            self.quote.set(shown(t.quote));
+            self.newlines.set(t.newlines);
+        });
+    }
+
+    fn get(&self) -> TableSettings {
+        let old = TableSettings::default();
+        TableSettings {
+            csv: self.csv.get_untracked().trim().to_owned(),
+            csv_delimiter: character(&self.csv_delimiter.get_untracked()).unwrap_or(old.csv_delimiter),
+            tsv: self.tsv.get_untracked().trim().to_owned(),
+            other: self.other.get_untracked().trim().to_owned(),
+            other_delimiter: character(&self.other_delimiter.get_untracked()).unwrap_or(old.other_delimiter),
+            quote: character(&self.quote.get_untracked()),
+            newlines: self.newlines.get_untracked(),
+        }
+    }
 }
 
 pub fn options(shared: Shared) {
@@ -68,6 +123,7 @@ pub fn options(shared: Shared) {
             editor: signal(shared.files.with_untracked(|f| f.editor.clone())),
             quick: signal(shared.folder.with_untracked(|f| f.quick_limit).to_string()),
             binary: signal(shared.folder.with_untracked(|f| f.binary_limit).to_string()),
+            table: TableDraft::new(shared.table.get_untracked()),
             tab: signal(shared.view.with_untracked(|v| v.tab_size).to_string()),
         };
         let apply = move || {
@@ -89,6 +145,7 @@ pub fn options(shared: Shared) {
             }
             batch(|| {
                 shared.files.set(files);
+                shared.table.set(draft.table.get());
                 shared.palette.set(palette);
                 shared.folder.set(folder);
                 shared.options.set(draft.options.get_untracked());
@@ -124,6 +181,7 @@ pub fn options(shared: Shared) {
                     Page::General => general(draft),
                     Page::Compare => compare(draft),
                     Page::Folder => folder(draft),
+                    Page::Table => table(draft.table),
                     Page::Editor => editor(draft),
                     Page::Merge => merge(draft),
                     Page::Colors => colors(draft),
@@ -406,6 +464,29 @@ fn merge(d: Draft) -> Vec<AnyElement> {
             o.update(|o| o.inline = true);
         })
         .into_element(),
+    ]
+}
+
+fn table(t: TableDraft) -> Vec<AnyElement> {
+    let text = |place, name, value| field(place, name, value, false, || {}).into_element();
+    vec![
+        group((6.0, 6.0, 310.0, 72.0), "CSV").into_element(),
+        label((12.0, 16.0, 288.0, 10.0), "哪些文件：").into_element(),
+        text((12.0, 28.0, 298.0, 14.0), "CSV 文件", t.csv),
+        label((12.0, 46.0, 298.0, 10.0), "分隔符：").into_element(),
+        text((12.0, 58.0, 30.0, 14.0), "CSV 的分隔符", t.csv_delimiter),
+        group((6.0, 80.0, 310.0, 42.0), "TSV").into_element(),
+        label((12.0, 90.0, 298.0, 10.0), "哪些文件：").into_element(),
+        text((12.0, 102.0, 298.0, 14.0), "TSV 文件", t.tsv),
+        group((6.0, 124.0, 310.0, 72.0), "自己指定分隔符").into_element(),
+        label((12.0, 136.0, 298.0, 10.0), "哪些文件：").into_element(),
+        text((12.0, 148.0, 298.0, 14.0), "其他表格文件", t.other),
+        label((12.0, 166.0, 298.0, 10.0), "分隔符：").into_element(),
+        text((12.0, 178.0, 30.0, 14.0), "指定的分隔符", t.other_delimiter),
+        check((6.0, 202.0, 310.0, 10.0), "引号里可以换行", move || t.newlines.get(), move |on| t.newlines.set(on)).into_element(),
+        label((6.0, 214.0, 310.0, 10.0), "引号：").into_element(),
+        text((6.0, 226.0, 30.0, 14.0), "引号", t.quote),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || t.set(TableSettings::default())).into_element(),
     ]
 }
 
