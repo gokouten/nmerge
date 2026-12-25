@@ -23,7 +23,7 @@ use crate::{
     launch::Launch,
     frames::Frames,
     folder::{Folder, FolderSettings},
-    image::{ImageSettings, Images},
+    image::{ImageSettings, Images, clipboard_picture},
     output::OutputSettings,
     rules::RuleSettings,
     settings,
@@ -333,9 +333,9 @@ impl App {
         self.owner.run(|| drop(set_timeout(Duration::ZERO, move || tab.root.dispose())));
     }
 
-    pub fn new_image(&self, three: bool) {
+    pub fn new_image(&self, three: bool) -> Images {
         let app = *self;
-        self.add(move || Images::new(app, three), Doc::Image);
+        self.add(move || Images::new(app, three), Doc::Image)
     }
 
     pub fn new_binary(&self, three: bool) {
@@ -622,8 +622,10 @@ impl App {
                 return app.dropped(files.into_iter().map(PathBuf::from).collect());
             }
             let text = clipboard_text().await;
-            if text.is_empty() {
-                app.tell("打开剪贴板", "剪贴板里没有文字或文件。".to_owned()).await;
+            if text.is_empty() && let Some(picture) = clipboard_picture().await {
+                app.new_image(false).fill(Side::Left, picture);
+            } else if text.is_empty() {
+                app.tell("打开剪贴板", "剪贴板里没有文字、图像或文件。".to_owned()).await;
             } else {
                 app.new_text().fill(Side::Left, &text);
             }

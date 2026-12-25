@@ -277,7 +277,7 @@ impl App {
         match count {
             0 if launch.new => match kind {
                 Some(Kind::Binary) => self.new_binary(false),
-                Some(Kind::Image) => self.new_image(false),
+                Some(Kind::Image) => drop(self.new_image(false)),
                 _ => drop(self.new_text()),
             },
             0 | 1 => self.dropped(paths),
@@ -336,14 +336,13 @@ impl App {
             (settings.overwrite, settings.report_clipboard, settings.report_open) = (true, false, false);
             let to = to.display().to_string();
             match doc {
-                Doc::Text(store) => {
-                    store.write_report(to, settings).await;
-                }
                 Doc::Folder(folder) => {
                     let result = folder.result.get_untracked();
                     self.write_folder_report(result.0.clone(), folder.listed(), to, settings).await;
                 }
-                _ => self.log("图像和二进制对比还不能从命令行生成报告"),
+                _ => {
+                    self.write_report(doc, to, settings).await;
+                }
             }
         }
         let code = i32::from(!same);

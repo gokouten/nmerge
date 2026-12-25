@@ -419,7 +419,7 @@ impl Command {
                 app.new_three();
             }
             NewTable(three) => app.new_table(three),
-            NewImage(three) => app.new_image(three),
+            NewImage(three) => drop(app.new_image(three)),
             NewBinary(three) => app.new_binary(three),
             AsText | AsImage | AsBinary if self.kind() != untracked(|| app.doc()).map(|d| kind(&d)) => {
                 if let Some(kind) = self.kind() {

@@ -176,7 +176,7 @@ fn reach(group: &[Change], context: u32, counts: [u32; 2]) -> Change {
     (first.0.start - above..last.0.end + below, first.1.start - above..last.1.end + below)
 }
 
-fn escape(text: &str) -> String {
+pub fn html_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -206,7 +206,7 @@ pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_c
     let _ = writeln!(out, "<colgroup>{}</colgroup>", "<col style=\"width:4em\"><col>".repeat(panes.len()));
     out.push_str("<tr>");
     for (_, name, _) in panes {
-        let _ = write!(out, "<th colspan=\"2\">{}</th>", escape(name));
+        let _ = write!(out, "<th colspan=\"2\">{}</th>", html_escape(name));
     }
     out.push_str("</tr>\n");
     let cell = |out: &mut String, (side, lines): &(Side, Vec<&str>), line: Option<u32>, class: &str| {
@@ -222,10 +222,10 @@ pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_c
         let from = spans.partition_point(|s| s.line < line);
         for span in spans[from..].iter().take_while(|s| s.line == line) {
             let (start, end) = (byte_at(text, span.columns.start), byte_at(text, span.columns.end));
-            let _ = write!(out, "{}<span class=\"w\">{}</span>", escape(&text[done..start]), escape(&text[start..end]));
+            let _ = write!(out, "{}<span class=\"w\">{}</span>", html_escape(&text[done..start]), html_escape(&text[start..end]));
             done = end;
         }
-        out.push_str(&escape(&text[done..]));
+        out.push_str(&html_escape(&text[done..]));
         out.push_str("</td>");
     };
     // 两处差异之间相同的行；太长时只留靠近差异的几行。

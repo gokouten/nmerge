@@ -5,9 +5,9 @@ mod dialogs;
 mod edit;
 mod view;
 
-use std::{path::Path, sync::Arc};
+use std::{ops::Range, path::Path, sync::Arc};
 
-use nmerge_core::{ByteComparison, Bytes, Filter, Odd, Side, Stamp};
+use nmerge_core::{ByteComparison, Bytes, Filter, Odd, Side, Stamp, html_escape};
 use nsh_core::prelude::*;
 
 pub use command::HexCommand;
@@ -351,11 +351,67 @@ impl Binaries {
         both
     }
 
+    /// 网页报告：有差异的几行和它们前后各三行。
+    pub async fn report(self) -> String {
+        const AROUND: usize = 3;
+        /// 差异到处都是时只写前面这么多行，免得网页大得打不开。
+        const MOST: usize = 20_000;
+        let per_row = untracked(|| self.row());
+        let (ranges, contents) = self.files.compared.with_untracked(|c| (c.comparison.ranges.clone(), c.contents.clone()));
+        let names: Vec<String> = untracked(|| self.files.sides().iter().map(|s| self.files.slot(*s).title()).collect());
+        let sides = self.files.sides();
+        let made = blocking(move || {
+            let mut rows: Vec<Range<usize>> = Vec::new();
+            for r in &ranges {
+                let (from, to) = ((r.start / per_row).saturating_sub(AROUND), r.end.div_ceil(per_row) + AROUND);
+                match rows.last_mut().filter(|last| from <= last.end) {
+                    Some(last) => last.end = last.end.max(to),
+                    None => rows.push(from..to),
+                }
+            }
+            let longest = sides.iter().filter_map(|s| contents.get(s.index())).map(|b| b.len()).max().unwrap_or(0);
+            let mut out = String::new();
+            let mut written = 0;
+            'all: for part in &rows {
+                if part.start > 0 {
+                    out.push_str(&format!("<tr class=\"gap\"><td colspan=\"{}\">……</td></tr>\n", sides.len()));
+                }
+                for row in part.start..part.end.min(longest.div_ceil(per_row)) {
+                    out.push_str("<tr>");
+                    for side in sides {
+                        let line = contents.get(side.index()).map(|b| b.slice(row * per_row..(row + 1) * per_row));
+                        out.push_str(&edit::row_html(row * per_row, line.as_deref().unwrap_or_default(), per_row, &ranges));
+                    }
+                    out.push_str("</tr>\n");
+                    written += 1;
+                    if written == MOST {
+                        out.push_str(&format!("<tr class=\"gap\"><td colspan=\"{}\">…… 后面的省略 ……</td></tr>\n", sides.len()));
+                        break 'all;
+                    }
+                }
+            }
+            (ranges.len(), out)
+        });
+        let (count, rows) = made.await.unwrap_or_default();
+        let heads: String = names.iter().map(|n| format!("<th>{}</th>", html_escape(n))).collect();
+        format!(
+            "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 二进制比较报告</title>\n<style>\n\
+             body{{font:13px sans-serif;margin:12px}}table{{border-collapse:collapse}}\n\
+             th{{background:#99b4d1;text-align:left;padding:3px 6px;font-weight:normal;word-break:break-all}}\n\
+             td{{padding:0 8px;font:12px 'Courier New',Menlo,monospace;white-space:pre}}\n\
+             .w{{background:#efcb05}}.gap td{{background:#e8e8e8;text-align:center;color:#606060}}\n\
+             *{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}\n</style></head><body>\n\
+             <p>{}</p>\n<table>\n<tr>{heads}</tr>\n{rows}</table>\n</body></html>\n",
+            if count == 0 { "完全相同".to_owned() } else { format!("有 {count} 处差异") },
+        )
+    }
+
     // 命令
 
     pub fn enabled(&self, command: Command) -> bool {
         let writable = || !self.files.slot(self.files.active.get()).read_only.get();
         match command {
+            GenerateReport => true,
             Copy => !self.chosen().is_empty(),
             Cut => !self.chosen().is_empty() && writable(),
             Paste | Replace => writable(),
@@ -399,6 +455,7 @@ impl Binaries {
             LockPanes => view(&|v| v.lock_panes = !v.lock_panes),
             FindAgain(forward) if !self.query.with_untracked(|q| q.is_empty()) => drop(self.find(forward)),
             Find | FindAgain(_) => dialogs::find(*self),
+            GenerateReport => crate::dialogs::report(self.app),
             GoTo => dialogs::go_to(*self),
             NextPane => {
                 self.files.run(command);

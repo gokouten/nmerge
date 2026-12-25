@@ -159,3 +159,12 @@ proptest! {
         prop_assert_eq!(c.copy(&all, (Side::Right, &r), (Side::Left, &l)), r);
     }
 }
+
+#[test]
+fn a_pasted_picture_replaces_pixels_and_grows_the_page() {
+    let page = Picture { width: 2, height: 1, pixels: vec![1, 1, 1, 255, 2, 2, 2, 255] };
+    let top = Picture { width: 2, height: 1, pixels: vec![3, 3, 3, 255, 4, 4, 4, 255] };
+    let out = page.pasted(&top, 1, 0);
+    assert_eq!((out.width, out.height), (3, 1));
+    assert_eq!([0, 1, 2].map(|x| out.pixel(x, 0)[0]), [1, 3, 4]);
+}

@@ -5,6 +5,7 @@ use nsh_core::{element::desktop::MenuItem, prelude::*};
 
 use super::{Images, settings::{Drag, Overlay}};
 use crate::{
+    dialogs,
     command::Command::{self, *},
     menu::{Row::{self, Line, More, Run, Todo}, items},
 };
@@ -48,6 +49,8 @@ impl Images {
             }
             Image(_) | ZoomIn | ZoomOut | ZoomNormal | LocationPane | SelectAll | LockPanes => true,
             Copy => self.selection.with(|s| s.is_some()),
+            Paste => !files.slot(files.active.get()).read_only.get(),
+            GenerateReport => true,
             _ => files.enabled(command),
         }
     }
@@ -104,6 +107,8 @@ impl Images {
             LocationPane => self.app.shared.view.update(|v| v.location_pane = !v.location_pane),
             LockPanes => self.app.shared.view.update(|v| v.lock_panes = !v.lock_panes),
             Copy => self.copy_selection(),
+            Paste => self.paste(),
+            GenerateReport => dialogs::report(self.app),
             SelectAll => self.select_all(),
             SwapPanes(a, b) => {
                 self.pages.update(|p| p.swap(a.index(), b.index()));

@@ -44,7 +44,7 @@ pub use mark::{Marker, definition, word_at};
 pub use merge::{Edit, apply_edits, auto_merge, copy_all, copy_hunks};
 pub use moved::Move;
 pub use partial::{Part, Selected, Unit, copy_part};
-pub use patch::{PatchFile, PatchStyle, html_report, patch};
+pub use patch::{PatchFile, PatchStyle, html_escape, html_report, patch};
 pub use project::{Project, is_project, load_project, save_project};
 pub use renames::{RenameKey, Renames};
 pub use regex::escape;

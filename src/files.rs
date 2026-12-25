@@ -90,7 +90,7 @@ impl<T: Content> Slot<T> {
         self.content.get() != self.saved.get()
     }
 
-    fn title(&self) -> String {
+    pub fn title(&self) -> String {
         self.path.with(|p| p.as_ref().map_or_else(|| "未命名".to_owned(), |p| p.display().to_string()))
     }
 

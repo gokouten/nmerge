@@ -7,7 +7,8 @@ mod view;
 
 use std::{path::Path, sync::Arc};
 
-use nmerge_core::{ImageComparison, ImageFile, ImageOptions, Odd, Picture, Side, Stamp, Turn};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nmerge_core::{ImageComparison, ImageFile, ImageOptions, Odd, Picture, Side, Stamp, Turn, html_escape};
 use nsh_core::prelude::*;
 
 pub use command::ImageCommand;
@@ -276,18 +277,86 @@ impl Images {
     }
 
     fn copy_selection(&self) {
-        use base64::Engine as _;
         if let Some(png) = self.cut().and_then(|p| p.png()) {
-            let encoded = base64::engine::general_purpose::STANDARD.encode(png);
-            set_clipboard_image(format!("data:image/png;base64,{encoded}"));
+            set_clipboard_image(png_uri(&png));
             self.files.say("已复制框选的图像");
         }
+    }
+
+    /// 剪贴板里的图贴到活动窗格：框选过就从框的左上角开始，否则从图的左上角。
+    fn paste(&self) {
+        let this = *self;
+        self.app.start(async move {
+            let Some(copied) = clipboard_picture().await else { return this.files.say("剪贴板里没有图像") };
+            let side = this.files.active.get_untracked();
+            let page = untracked(|| this.page_of(side));
+            let file = this.files.slot(side).content.get_untracked();
+            let corner = this.selection.get_untracked().filter(|s| s.0 == side).and_then(|(_, (left, top, ..))| {
+                this.files.compared.with_untracked(|c| c.comparison.source(side, left, top))
+            });
+            let (x, y) = corner.unwrap_or_default();
+            this.selection.set(None);
+            this.files.change(side, file.with_page(page, file.pages[page].pasted(&copied, x, y)));
+        });
+    }
+
+    /// 新开的比较里直接放一张图。
+    pub fn fill(&self, side: Side, picture: Picture) {
+        let file = self.files.slot(side).content.get_untracked();
+        self.files.change(side, file.with_page(0, picture));
+    }
+
+    /// 网页报告：几张图并排，标着差异。图就写在网页里。
+    pub async fn report(self) -> String {
+        let (c, pictures) = self.files.compared.with_untracked(|c| (c.comparison.clone(), c.pictures.clone()));
+        let count = c.regions.len();
+        let names: Vec<String> = untracked(|| self.files.sides().iter().map(|s| self.files.slot(*s).title()).collect());
+        let sides = self.files.sides();
+        let colors = untracked(|| self.colors());
+        let (back, alpha) = untracked(|| self.settings(|s| (if s.back { s.back_color } else { 0xff_ffff }, s.alpha)));
+        let made = blocking(move || {
+            let marks = c.highlight(None, colors[0], colors[1], alpha as f32 / 100.0);
+            let picture = |s: &Side| {
+                let picture = pictures.get(s.index())?;
+                let shown = c.flat(*s, picture, channels(back), [0xc0; 3]).covered(&marks);
+                Some((shown.png()?, picture.width, picture.height))
+            };
+            sides.iter().map(picture).collect::<Vec<_>>()
+        });
+        let pictures = made.await.unwrap_or_default();
+        let cells = pictures.iter().map(|p| match p {
+            Some((png, w, h)) => format!("<td><img src=\"{}\" alt=\"\"><br>{w}×{h} 像素</td>", png_uri(png)),
+            None => "<td></td>".to_owned(),
+        });
+        let heads = names.iter().map(|n| format!("<th>{}</th>", html_escape(n)));
+        format!(
+            "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 图像比较报告</title>\n<style>\n\
+             body{{font:13px sans-serif;margin:12px}}table{{border-collapse:collapse;width:100%;table-layout:fixed}}\n\
+             th{{background:#99b4d1;text-align:left;padding:3px 6px;font-weight:normal;word-break:break-all}}\n\
+             td{{vertical-align:top;padding:4px}}img{{max-width:100%;border:1px solid #808080}}\n\
+             *{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}\n</style></head><body>\n\
+             <p>{}</p>\n<table>\n<tr>{}</tr>\n<tr>{}</tr>\n</table>\n</body></html>\n",
+            if count == 0 { "完全相同".to_owned() } else { format!("有 {count} 处差异") },
+            heads.collect::<String>(),
+            cells.collect::<String>(),
+        )
     }
 
     fn select_all(&self) {
         let (w, h) = self.canvas.get_untracked();
         self.selection.set((w > 0 && h > 0).then_some((self.files.active.get_untracked(), (0, 0, w, h))));
     }
+}
+
+fn png_uri(png: &[u8]) -> String {
+    format!("data:image/png;base64,{}", STANDARD.encode(png))
+}
+
+/// 剪贴板里的图。NSH 给的总是一个 `data:` 地址。
+pub async fn clipboard_picture() -> Option<Picture> {
+    let url = clipboard_image().await?.url;
+    let bytes = STANDARD.decode(url.split_once(";base64,")?.1).ok()?;
+    blocking(move || Picture::decode(&bytes).ok()).await.ok()?
 }
 
 fn channels(color: u32) -> [u8; 3] {

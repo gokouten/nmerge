@@ -7,12 +7,12 @@ use std::{
 };
 
 use chrono::{DateTime, Local};
-use nmerge_core::{Comparison, Context, FolderComparison, Options, PatchFile, PatchStyle, Side, TextFile, definition, html_report, patch, word_at};
+use nmerge_core::{Comparison, Context, FolderComparison, Options, PatchFile, PatchStyle, Side, TextFile, definition, html_escape, html_report, patch, word_at};
 use nsh_base::editor::{EditorPosition, EditorSelection};
 use nsh_core::prelude::*;
 
 use crate::{
-    app::App,
+    app::{App, Doc},
     folder::columns,
     store::Store,
 };
@@ -172,6 +172,37 @@ fn put(path: &Path, text: &str, append: bool) -> io::Result<()> {
 }
 
 impl App {
+    /// 文件比较报告。文件夹的另有 [`Self::write_folder_report`]。
+    pub async fn write_report(self, doc: Doc, to: String, settings: OutputSettings) -> bool {
+        let app = self;
+        let path = PathBuf::from(to.trim());
+        if to.trim().is_empty() && !settings.report_clipboard {
+            app.tell("文件比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
+            return false;
+        }
+        if path.is_file() && !settings.overwrite && !app.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+            return false;
+        }
+        let text = match doc {
+            Doc::Text(store) => store.report_text(),
+            Doc::Image(images) => images.report().await,
+            Doc::Binary(binaries) => binaries.report().await,
+            Doc::Folder(_) => return false,
+        };
+        let has_file = !path.as_os_str().is_empty();
+        if has_file && let Err(e) = put(&path, &text, false) {
+            app.tell("报告没有写成", format!("{}\n{e}", path.display())).await;
+            return false;
+        }
+        if settings.report_clipboard {
+            let _ = set_clipboard_text(text);
+        }
+        if !settings.overwrite {
+            app.finish_report(&path, settings.report_open && has_file).await;
+        }
+        true
+    }
+
     /// 生成补丁。返回是否做成，没做成时对话框不关。
     pub async fn write_patch(self, pairs: Vec<[Option<PathBuf>; 2]>, to: String, settings: OutputSettings) -> bool {
         let path = PathBuf::from(to.trim());
@@ -279,10 +310,6 @@ impl App {
     }
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
 /// 文件夹对比的结果写成一份报告，列和窗口里显示的相同。`links` 是各条目自己的报告。
 fn folder_report(
     result: &FolderComparison,
@@ -312,13 +339,13 @@ fn folder_report(
             format!("{title}\n{made}\n{}{body}", line(titles))
         }
         ReportStyle::Html => {
-            let head: String = titles.iter().map(|t| format!("<th>{}</th>", escape(t))).collect();
+            let head: String = titles.iter().map(|t| format!("<th>{}</th>", html_escape(t))).collect();
             let body: String = cells
                 .map(|(i, cells)| {
                     let class = if result.items[i].is_difference() { "d" } else { "" };
                     let cells = cells.iter().enumerate().map(|(n, c)| match links.get(&i).filter(|_| n == 0) {
-                        Some(link) => format!("<td><a href=\"{}\">{}</a></td>", escape(link), escape(c)),
-                        None => format!("<td>{}</td>", escape(c)),
+                        Some(link) => format!("<td><a href=\"{}\">{}</a></td>", html_escape(link), html_escape(c)),
+                        None => format!("<td>{}</td>", html_escape(c)),
                     });
                     format!("<tr class=\"{class}\">{}</tr>\n", cells.collect::<String>())
                 })
@@ -328,13 +355,13 @@ fn folder_report(
                  body{{font:13px sans-serif}}table{{border-collapse:collapse}}td,th{{border:1px solid #b0b0b0;padding:2px 6px;text-align:left}}\
                  th{{background:#99b4d1}}.d{{background:#fbf2bf}}</style></head><body>\n<h2>{title}</h2>\n<p>{made}</p>\n\
                  <table><tr>{head}</tr>\n{body}</table></body></html>\n",
-                title = escape(&title)
+                title = html_escape(&title)
             )
         }
         ReportStyle::Xml => {
             let body: String = cells
                 .map(|(_, cells)| {
-                    let cells = titles.iter().zip(&cells).map(|(t, c)| format!("<column name=\"{}\">{}</column>", escape(t), escape(c)));
+                    let cells = titles.iter().zip(&cells).map(|(t, c)| format!("<column name=\"{}\">{}</column>", html_escape(t), html_escape(c)));
                     format!("  <item>{}</item>\n", cells.collect::<String>())
                 })
                 .collect();
@@ -344,7 +371,7 @@ fn folder_report(
                     Side::Middle => "middle",
                     Side::Right => "right",
                 };
-                format!(" {name}=\"{}\"", escape(&roots[side.index()]))
+                format!(" {name}=\"{}\"", html_escape(&roots[side.index()]))
             };
             let folders: String = result.sides().iter().map(side).collect();
             format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<comparison{folders} time=\"{made}\">\n{body}</comparison>\n")
@@ -362,32 +389,6 @@ impl Store {
         let panes: Vec<_> =
             sides.iter().zip(&names).map(|(s, name)| (*s, name.as_str(), compared.source.texts[s.index()].as_ref())).collect();
         html_report(&panes, &compared.comparison, context)
-    }
-
-    /// 文件比较报告。
-    pub async fn write_report(self, to: String, settings: OutputSettings) -> bool {
-        let app = self.app;
-        let path = PathBuf::from(to.trim());
-        if to.trim().is_empty() && !settings.report_clipboard {
-            app.tell("文件比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
-            return false;
-        }
-        if path.is_file() && !settings.overwrite && !app.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
-            return false;
-        }
-        let text = self.report_text();
-        let has_file = !path.as_os_str().is_empty();
-        if has_file && let Err(e) = put(&path, &text, false) {
-            app.tell("报告没有写成", format!("{}\n{e}", path.display())).await;
-            return false;
-        }
-        if settings.report_clipboard {
-            let _ = set_clipboard_text(text);
-        }
-        if !settings.overwrite {
-            app.finish_report(&path, settings.report_open && has_file).await;
-        }
-        true
     }
 
     /// 打印。NSH 不能打印，所以在浏览器里打开同样内容的网页；`now` 时网页一打开就弹出打印框。

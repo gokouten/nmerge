@@ -59,3 +59,12 @@ fn bytes_are_replaced_and_the_row_length_changes() {
     t.saying("共 99 字节");
     saved(&mut t, "left.bin", |b| b.len() == 99 && b[0] == 0xFF && b[1] == 2);
 }
+
+#[test]
+fn a_report_shows_the_rows_that_differ() {
+    let mut t = open("report");
+    let report = common::report(&mut t);
+    assert!(report.contains("有 2 处差异"));
+    assert!(report.contains("<span class=\"w\">AA</span>"));
+    assert!(!report.contains("<span class=\"w\">06</span>"));
+}

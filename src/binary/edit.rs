@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use nmerge_core::html_escape;
+
 /// 填充时新旧字节怎么合。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mix {
@@ -77,6 +79,24 @@ pub fn dump(bytes: &[u8], start: usize, row: usize) -> String {
         format!("{:08X}  {hex:<width$} {text}\n", start + i * row, width = row * 3)
     };
     bytes.chunks(row).enumerate().map(line).collect()
+}
+
+/// 报告里的一格：从 `start` 起的一行，落在 `marked` 里的字节标出来。
+pub fn row_html(start: usize, bytes: &[u8], row: usize, marked: &[Range<usize>]) -> String {
+    let first = marked.partition_point(|r| r.end <= start);
+    let near = &marked[first..];
+    let is_marked = |i: usize| near.iter().take_while(|r| r.start <= start + i).any(|r| r.contains(&(start + i)));
+    let one = |i: usize, text: &str| if is_marked(i) { format!("<span class=\"w\">{text}</span>") } else { text.to_owned() };
+    let mut out = format!("<td>{start:08X}  ");
+    for i in 0..row {
+        out.push_str(&bytes.get(i).map_or("   ".to_owned(), |b| one(i, &format!("{b:02X}")) + " "));
+    }
+    out.push(' ');
+    for (i, b) in bytes.iter().enumerate() {
+        let text = if (0x20..0x7F).contains(b) { char::from(*b) } else { '.' };
+        out.push_str(&one(i, &html_escape(text.encode_utf8(&mut [0; 4]))));
+    }
+    out + "</td>"
 }
 
 /// 很大和很小的数用科学记数法，免得一长串零。

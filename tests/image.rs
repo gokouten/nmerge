@@ -53,3 +53,11 @@ fn an_image_can_be_compared_as_bytes_and_back() {
     t.choose(&["文件(F)", "重新比较为(M)", "图像(I)"]);
     t.see("有 2 处差异");
 }
+
+#[test]
+fn the_report_holds_both_images() {
+    let mut t = open("report");
+    let report = common::report(&mut t);
+    assert!(report.contains("有 2 处差异"));
+    assert_eq!(report.matches("data:image/png;base64,").count(), 2);
+}

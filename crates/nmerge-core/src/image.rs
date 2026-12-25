@@ -70,6 +70,34 @@ impl Picture {
         Picture { width: right - left, height: bottom - top, pixels: rows.copied().collect() }
     }
 
+    /// 剪贴板等给的一张图。
+    pub fn decode(bytes: &[u8]) -> Result<Picture, ImageError> {
+        Ok(Picture::new(image::load_from_memory(bytes)?.into_rgba8()))
+    }
+
+    /// 把 `top` 从左上角 `(x, y)` 起贴上来，原来的像素换掉。放不下就加大，空出来的地方透明。
+    pub fn pasted(&self, top: &Picture, x: u32, y: u32) -> Picture {
+        let mut out = Picture::blank(self.width.max(x + top.width), self.height.max(y + top.height));
+        for (from, left, down) in [(self, 0, 0), (top, x, y)] {
+            let row = from.width as usize * 4;
+            for line in 0..from.height {
+                let (source, target) = (line as usize * row, out.at(left, down + line));
+                out.pixels[target..target + row].copy_from_slice(&from.pixels[source..source + row]);
+            }
+        }
+        out
+    }
+
+    /// 盖上同样大小、半透明的一层；自己是不透明的。
+    pub fn covered(&self, layer: &Picture) -> Picture {
+        let mix = |(under, top): (&[u8], &[u8])| {
+            let c = over([top[0], top[1], top[2], top[3]], [under[0], under[1], under[2]]);
+            [c[0], c[1], c[2], 255]
+        };
+        let pixels = self.pixels.chunks_exact(4).zip(layer.pixels.chunks_exact(4)).flat_map(mix).collect();
+        Picture { width: self.width, height: self.height, pixels }
+    }
+
     /// 编码成 PNG。
     pub fn png(&self) -> Option<Vec<u8>> {
         let mut out = io::Cursor::new(Vec::new());

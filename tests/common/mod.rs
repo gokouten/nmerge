@@ -101,3 +101,15 @@ impl Case {
         }
     }
 }
+
+/// 从“生成报告”对话框写一份报告，返回内容。
+#[allow(dead_code)]
+pub fn report(t: &mut Case) -> String {
+    let out = t.left.with_file_name("report.html");
+    t.choose(&["工具(T)", "生成报告(R)..."]);
+    t.app.type_text("报告文件", &out.display().to_string()).unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    let written = out.clone();
+    t.app.wait_until("报告写好", Duration::from_secs(5), move |_| std::fs::read_to_string(&written).is_ok_and(|s| s.ends_with("</html>\n"))).unwrap();
+    std::fs::read_to_string(&out).unwrap()
+}

@@ -10,7 +10,7 @@ use crate::{
     app::{App, Doc},
     folder::Folder,
     output::{FORMATS, OutputSettings, REPORTS, ReportStyle},
-    store::{SIDES, Store},
+    store::SIDES,
     ui::{
         form::{X, Y, check, close, field, group, label, list, open_dialog, push, words},
         theme,
@@ -205,15 +205,14 @@ pub fn patch(app: App) {
 
 pub fn report(app: App) {
     match untracked(|| app.doc()) {
-        Some(Doc::Text(store)) => file_report(store),
         Some(Doc::Folder(folder)) => folder_report(folder),
-        Some(Doc::Image(_) | Doc::Binary(_)) | None => {}
+        Some(doc) => file_report(app, doc),
+        None => {}
     }
 }
 
-fn file_report(store: Store) {
+fn file_report(app: App, doc: Doc) {
     open_dialog("report", "文件比较报告", (268.0, 216.0), move || {
-        let app = store.app;
         let output = app.shared.output;
         let file = signal(String::new());
         let draft = signal(output.get_untracked());
@@ -223,12 +222,12 @@ fn file_report(store: Store) {
             output.set(settings.clone());
             let (to, window) = (file.get_untracked(), window.clone());
             app.start(async move {
-                if store.write_report(to, settings).await {
+                if app.write_report(doc, to, settings).await {
                     window.close();
                 }
             });
         };
-        let names: Vec<String> = untracked(|| store.sides().iter().map(|s| store.pane(*s).title()).collect());
+        let names: Vec<String> = untracked(|| doc.files()).into_iter().map(|(path, _)| path.map_or_else(|| "未命名".to_owned(), |p| p.display().to_string())).collect();
         view().flex_1().children([
             label((7.0, 7.0, 254.0, 10.0), "包含以下比较：").into_element(),
             listing((7.0, 18.0, 254.0, 90.0), vec![names.join("  ↔  ")], || None, |_| {}).into_element(),
