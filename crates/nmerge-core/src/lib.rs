@@ -15,6 +15,7 @@ mod mark;
 mod merge;
 mod moved;
 mod patch;
+mod result;
 mod three;
 
 pub use comments::CommentStyle;
@@ -28,4 +29,5 @@ pub use mark::{Marker, definition, word_at};
 pub use merge::{Edit, apply_edits, auto_merge, copy_all, copy_hunks};
 pub use moved::Move;
 pub use patch::{PatchFile, PatchStyle, html_report, patch};
+pub use result::{Labels, Line, MergeResult, Origin, Output, Protected};
 pub use three::{Conflicts, conflicts};

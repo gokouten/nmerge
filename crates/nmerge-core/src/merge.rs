@@ -2,7 +2,10 @@
 
 use std::ops::Range;
 
-use crate::compare::{Comparison, Hunk, Odd, Side};
+use crate::{
+    compare::{Comparison, Side},
+    result::changed,
+};
 
 /// 用 `text` 替换目标中 `start..end` 的内容。位置是（行，UTF-16 列）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,13 +78,8 @@ pub fn copy_all(comparison: &Comparison, texts: &[&[&str]], from: Side, to: Side
 /// 自动合并到中间：只有一侧改过的取那一侧，两侧改得一样的取左侧，冲突留着不动。
 /// 返回哪几处取自哪一侧，和对中间那一栏的编辑。
 pub fn auto_merge(comparison: &Comparison, texts: &[&[&str]]) -> (Vec<(usize, Side)>, Vec<Edit>) {
-    let source = |h: &Hunk| match h.odd {
-        Odd::One(Side::Right) => Some(Side::Right),
-        Odd::One(_) => Some(Side::Left),
-        Odd::All => None,
-    };
     let hunks = comparison.hunks.iter().enumerate().filter(|(_, h)| !h.ignored);
-    let taken: Vec<_> = hunks.filter_map(|(i, h)| Some((i, source(h)?))).collect();
+    let taken: Vec<_> = hunks.filter_map(|(i, h)| Some((i, changed(h.odd)?))).collect();
     let edits = edits(comparison, texts, &taken, Side::Middle);
     (taken, edits)
 }
