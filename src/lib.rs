@@ -12,6 +12,7 @@ mod files;
 mod filter_bar;
 mod filter_files;
 mod folder;
+mod frames;
 mod history;
 mod image;
 mod launch;
@@ -106,19 +107,11 @@ fn content(app: State) -> impl IntoElement {
         .child(when(move || app.shared.view.with(|v| v.menu_bar), move || menu_bar::menu_bar(app)))
         .child(toolbar::toolbar(app))
         .child(when(move || app.shared.view.with(|v| v.tab_bar) && app.tab().is_some(), move || tabs::tab_bar(app)))
-        // 所有标签都留在界面上，只显示一个，这样切回来时滚动位置和撤销都还在。
-        .child(each(app.tabs, |tab| tab.id, move |tab, _| {
-            let tab = tab.get_untracked();
-            view()
-                .flex_1()
-                .min_h(px(0.0))
-                .style_when(move || app.active.get() != tab.id, |s| s.hidden())
-                .child(match tab.doc {
-                    Doc::Text(store) => text_view(store).into_element(),
-                    Doc::Folder(folder) => folder::folder_view(folder).into_element(),
-                    Doc::Image(images) => image::image_view(images).into_element(),
-                    Doc::Binary(binaries) => binary::binary_view(binaries).into_element(),
-                })
+        .child(frames::frames(app, |tab| match tab.doc {
+            Doc::Text(store) => text_view(store).into_element(),
+            Doc::Folder(folder) => folder::folder_view(folder).into_element(),
+            Doc::Image(images) => image::image_view(images).into_element(),
+            Doc::Binary(binaries) => binary::binary_view(binaries).into_element(),
         }))
         .child(when(move || app.tab().is_none(), move || tabs::empty(app)))
         .child(when(move || app.shared.view.with(|v| v.output_pane), move || log::log_pane(app)))

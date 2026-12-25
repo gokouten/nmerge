@@ -67,3 +67,14 @@ fn different_lines_can_be_hidden_instead() {
     t.app.wait_until("不同的行藏起来", Duration::from_secs(5), |s| !s.texts().iter().any(|x| *x == "old" || *x == "new")).unwrap();
     t.see("end");
 }
+
+#[test]
+fn comparisons_can_be_tiled_and_enlarged_again() {
+    let mut t = open("tiled", "a\n", "b\n");
+    t.see("有 1 处差异");
+    t.choose(&["窗口(W)", "垂直平铺(V)"]);
+    t.app.wait_for("role:button[放大]").unwrap();
+    t.app.press("role:button[放大]").unwrap();
+    t.app.wait_until("边框没了", Duration::from_secs(5), |s| !s.texts().iter().any(|t| *t == "□")).unwrap();
+    t.see("有 1 处差异");
+}

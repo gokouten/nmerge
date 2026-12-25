@@ -10,6 +10,7 @@ use nsh_core::{
 };
 
 use crate::{
+    frames::Arrange,
     app::{App, Doc, Kind},
     dialogs,
     folder::FolderCommand,
@@ -178,6 +179,8 @@ pub enum Command {
     ToFile(ToFile),
     CloseTab,
     CloseAllTabs,
+    /// 平铺或层叠。
+    Arrange(Arrange),
     /// 后一个标签，或前一个。
     SwitchTab(bool),
     TabBar,
@@ -348,7 +351,7 @@ impl Command {
             New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
-            CloseTab | CloseAllTabs => app.doc().is_some(),
+            CloseTab | CloseAllTabs | Arrange(_) => app.doc().is_some(),
             SplitVertically => app.doc().is_some_and(|d| !matches!(d, Doc::Folder(_))),
             SaveProject => app.doc().is_some_and(|d| d.files().iter().all(|(path, _)| path.is_some())),
             SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
@@ -435,6 +438,7 @@ impl Command {
             SplitVertically => view(&|v| v.stacked = !v.stacked),
             CloseTab => app.close(app.active.get_untracked()),
             CloseAllTabs => app.close_all(),
+            Arrange(how) => app.arrange(how),
             SwitchTab(forward) => app.cycle(forward),
             _ => match untracked(|| app.doc()) {
                 Some(Doc::Text(store)) => self.run_in_text(store),

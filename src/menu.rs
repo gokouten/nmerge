@@ -11,6 +11,7 @@ use nsh_core::{
 };
 
 use crate::{
+    frames::Arrange as How,
     app::{App, Doc},
     command::{ColumnKind, Command::{self, *}},
     folder,
@@ -281,9 +282,9 @@ pub fn window() -> Vec<Row> {
         Line,
         Todo("拆分(L)"),
         Line,
-        Todo("水平平铺(H)"),
-        Todo("垂直平铺(V)"),
-        Todo("层叠(C)"),
+        Run("水平平铺(H)", Arrange(How::Horizontal)),
+        Run("垂直平铺(V)", Arrange(How::Vertical)),
+        Run("层叠(C)", Arrange(How::Cascade)),
     ]
 }
 

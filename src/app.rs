@@ -20,6 +20,7 @@ use crate::{
     command::ToFile,
     files::Content,
     launch::Launch,
+    frames::Frames,
     folder::{Folder, FolderSettings},
     image::{ImageSettings, Images},
     output::OutputSettings,
@@ -240,6 +241,8 @@ pub struct App {
     pub tabs: Signal<Vec<Tab>>,
     /// 正在看的标签的 id。
     pub active: Signal<u32>,
+    /// 平铺和层叠时每个标签摆在哪里。
+    pub frames: Signal<Frames>,
     /// 有几个消息框等着回答。这时快捷键都让给消息框。
     pub asking: Signal<u32>,
     /// 输出窗格里的文字。
@@ -283,7 +286,7 @@ impl App {
                 ColorMode::System => Appearance::System,
             });
         });
-        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
+        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。
