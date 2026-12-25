@@ -36,7 +36,10 @@ pub const COPY_UNITS: [(Option<Unit>, &str, &str); 4] = [
 ];
 
 /// 启动时读回设置，之后一有变化就保存。
-pub fn keep(shared: Shared) {
+pub fn keep(shared: Shared, fresh: bool) {
+    if fresh {
+        return;
+    }
     if let Some(saved) = Storage::get_item(SETTINGS) {
         for (name, value) in saved.lines().filter_map(|l| l.split_once('=')) {
             restore(shared, name, value);
@@ -182,7 +185,7 @@ fn parse_marker(value: &str) -> Option<Marker> {
 }
 
 /// 认不出的名字和值跳过，保留默认。
-fn restore(shared: Shared, name: &str, value: &str) {
+pub fn restore(shared: Shared, name: &str, value: &str) {
     let on = value == "true";
     shared.options.update(|o| match name {
         "whitespace" => {

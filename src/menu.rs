@@ -412,6 +412,11 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("YAML", "yaml"),
 ];
 
+/// 扩展名对应的语言。
+pub fn language_of(extension: &str) -> Option<&'static str> {
+    LANGUAGES.iter().find(|l| l.1.eq_ignore_ascii_case(extension)).map(|l| l.1)
+}
+
 /// 选择一栏的语言。
 pub fn languages(store: Store, side: Side) -> Vec<MenuItem> {
     items(language_rows(side), store.app)

@@ -20,12 +20,11 @@ use nsh_base::{
 use nsh_core::prelude::*;
 
 use crate::{
-    app::{App, ChosenEncoding, Origin},
+    app::{App, ChosenEncoding, Doc, Origin},
     history::{EolStep, History},
     merge_result::Session,
     search::Find,
     table::{Grid, Layout},
-    settings,
     ui::{theme::{self, Palette}, tool_button::ToolSize},
 };
 
@@ -83,6 +82,8 @@ pub struct Pane {
     pub read_only: Signal<bool>,
     /// 打开时就要求只读。
     pub lock: Signal<bool>,
+    /// 代替路径显示的说明。
+    pub caption: Signal<Option<SharedString>>,
     /// 光标：行、UTF-16 列。
     pub caret: Signal<(u32, u32)>,
     pub selection: Signal<EditorSelection>,
@@ -109,6 +110,7 @@ impl Pane {
             modified,
             read_only: signal(false),
             lock: signal(false),
+            caption: signal(None),
             caret: signal((0, 0)),
             selection: signal(EditorSelection::default()),
             bookmarks: signal(Vec::new()),
@@ -124,6 +126,9 @@ impl Pane {
 
     /// 路径；未命名时为“未命名”。
     pub fn title(&self) -> String {
+        if let Some(caption) = self.caption.get() {
+            return caption.to_string();
+        }
         self.document.with(|d| match &d.path {
             Some(p) => p.display().to_string(),
             None => d.label.clone().unwrap_or_else(|| "未命名".to_owned()),
@@ -925,6 +930,8 @@ impl Store {
             if failed.is_empty() {
                 this.say("就绪");
                 this.opened().await;
+                let same = this.fresh().comparison.significant() == 0;
+                this.app.finished(same, Doc::Text(this)).await;
             } else {
                 this.fail("无法打开文件", failed.join("\n")).await;
             }
@@ -943,7 +950,7 @@ impl Store {
         let documents: Vec<_> = self.sides().iter().map(|s| self.pane(*s).document.get_untracked()).collect();
         let paths: Option<Vec<String>> = documents.iter().map(|d| Some(d.path.as_ref()?.display().to_string())).collect();
         let Some(paths) = paths else { return };
-        settings::remember(self.app.shared, paths);
+        self.app.remember(paths);
         let whole = documents.iter().all(|d| !d.file.is_mixed_eol() && d.file.text.contains('\n'));
         let same = documents.windows(2).all(|d| d[0].file.eol() == d[1].file.eol());
         if !whole || same || self.options.with_untracked(|o| o.ignore_eol) {

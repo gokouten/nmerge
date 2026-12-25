@@ -40,7 +40,10 @@ pub fn folder_view(folder: Folder) -> impl IntoElement {
 
 /// 一侧的根文件夹路径。
 fn root_path(folder: Folder, side: Side) -> impl IntoElement {
-    let name = move || SharedString::from(folder.root_names()[side.index()].clone());
+    let name = move || {
+        let caption = folder.captions.with(|c| c[side.index()].clone());
+        caption.unwrap_or_else(|| folder.root_names()[side.index()].clone().into())
+    };
     view()
         .flex_1()
         .min_w(px(0.0))

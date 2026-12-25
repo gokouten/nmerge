@@ -230,3 +230,24 @@ fn chosen_lines_and_changes_are_not_differences() {
     t.app.press("role:button[确定]").unwrap();
     t.see("完全相同");
 }
+
+#[test]
+fn the_command_line_sets_up_the_comparison() {
+    let mut t = common::start_args("args", &["/ignorecase", "-dl", "旧的", "-wr", "-l", "2", "-c", "2"], &[("left.txt", "a\nbcd\n"), ("right.txt", "A\nbxd\n")]);
+    t.see("有 1 处差异");
+    t.see("旧的");
+    t.see("行：2  列：2/4");
+    // 右边只读，复制不过去。
+    t.keys(&["alt+right"]);
+    t.see("有 1 处差异");
+}
+
+#[test]
+fn the_command_line_writes_a_report() {
+    let to = std::env::temp_dir().join(format!("nmerge-report-{}.html", std::process::id()));
+    fs::write(&to, "").unwrap();
+    let mut t = common::start_args("args-report", &["-or", &to.display().to_string()], &[("left.txt", "a\n"), ("right.txt", "b\n")]);
+    let written = to.clone();
+    t.app.wait_until("报告", Duration::from_secs(5), move |_| fs::read_to_string(&written).is_ok_and(|s| s.contains("</html>"))).unwrap();
+    fs::remove_file(to).unwrap();
+}

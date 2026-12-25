@@ -44,6 +44,8 @@ pub struct OutputSettings {
     pub report_open: bool,
     pub report_style: ReportStyle,
     pub report_files: bool,
+    /// 直接覆盖同名的报告，写好了也不说。命令行用，不保存。
+    pub overwrite: bool,
     pub paper: Paper,
     /// 横着印。
     pub landscape: bool,
@@ -87,6 +89,7 @@ impl Default for OutputSettings {
             report_open: false,
             report_style: ReportStyle::Commas,
             report_files: false,
+            overwrite: false,
             paper: Paper("A4"),
             landscape: false,
             page_margins: [15; 4],
@@ -226,7 +229,7 @@ impl App {
             self.tell("文件夹比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
             return false;
         }
-        if path.is_file() && !self.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+        if path.is_file() && !settings.overwrite && !self.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
             return false;
         }
         let has_file = !path.as_os_str().is_empty();
@@ -261,7 +264,9 @@ impl App {
         if settings.report_clipboard {
             let _ = set_clipboard_text(text);
         }
-        self.finish_report(&path, settings.report_open && has_file).await;
+        if !settings.overwrite {
+            self.finish_report(&path, settings.report_open && has_file).await;
+        }
         true
     }
 
@@ -367,7 +372,7 @@ impl Store {
             app.tell("文件比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
             return false;
         }
-        if path.is_file() && !app.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+        if path.is_file() && !settings.overwrite && !app.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
             return false;
         }
         let text = self.report_text();
@@ -379,7 +384,9 @@ impl Store {
         if settings.report_clipboard {
             let _ = set_clipboard_text(text);
         }
-        app.finish_report(&path, settings.report_open && has_file).await;
+        if !settings.overwrite {
+            app.finish_report(&path, settings.report_open && has_file).await;
+        }
         true
     }
 

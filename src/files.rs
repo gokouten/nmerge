@@ -12,7 +12,6 @@ use crate::{
     app::{App, Origin, Shot},
     command::Command::{self, *},
     pane::{length, path_bar, splitter},
-    settings,
     status::{cell, divider, press, row, summary},
     store::{Reload, side_name, swap},
 };
@@ -402,7 +401,11 @@ impl<T: Content> Files<T> {
             let paths: Option<Vec<String>> =
                 this.sides().iter().map(|s| Some(this.slot(*s).path.get_untracked()?.display().to_string())).collect();
             if let Some(paths) = paths {
-                settings::remember(this.app.shared, paths);
+                this.app.remember(paths);
+            }
+            this.settle();
+            if let Some(doc) = untracked(|| this.app.doc()) {
+                this.app.finished(this.odds.with_untracked(|o| o.is_empty()), doc).await;
             }
         });
     }

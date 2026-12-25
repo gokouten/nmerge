@@ -238,6 +238,15 @@ impl Store {
         self.reveal_rows(compared.comparison.row_of(side, line), 1);
     }
 
+    /// 光标放到一行里的一列，都从 0 数。
+    pub fn go_to_position(&self, side: Side, line: u32, column: u32) {
+        self.go_to_line(side, line);
+        if let Some(api) = self.pane(side).api() {
+            let line = api.selections().last().map_or(line, |s| s.head.line);
+            api.set_selections(vec![EditorSelection::caret(EditorPosition::new(line, column))]);
+        }
+    }
+
     /// 选中计数里的第 `n` 处差异（从 0 数）。
     pub fn go_to_ordinal(&self, n: usize) {
         let compared = self.fresh();

@@ -422,6 +422,17 @@ impl Store {
         self.grid.set(table.map(Grid::new));
     }
 
+    /// 换成表格，不问；没有指定分隔符时按文件名，再不行就是逗号。
+    pub fn show_as_delimited(&self, delimiter: Option<char>) {
+        let table = self.app.shared.table.with_untracked(|t| {
+            let known = self.sides().iter().find_map(|s| t.of(&untracked(|| self.pane(*s).name())));
+            let mut table = known.unwrap_or(Table { delimiter: ',', quote: t.quote, newlines: t.newlines });
+            table.delimiter = delimiter.unwrap_or(table.delimiter);
+            table
+        });
+        self.show_as(Some(table));
+    }
+
     /// 换成表格；文件名看不出分隔符时先问。
     pub fn show_as_table(&self) {
         let shared = self.app.shared;

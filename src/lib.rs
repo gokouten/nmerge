@@ -1,8 +1,7 @@
 //! nmerge：对标 WinMerge 的文件和文件夹对比工具。界面用 NSH，对比引擎在 `nmerge-core`。
 
-use std::path::PathBuf;
 
-use nsh_core::{desktop::WindowAttributes, element::desktop::{current_window, window}, prelude::*};
+use nsh_core::{desktop::{WindowAttributes, WindowMode}, element::desktop::{current_window, window}, prelude::*};
 
 mod app;
 mod binary;
@@ -15,6 +14,7 @@ mod filter_files;
 mod folder;
 mod history;
 mod image;
+mod launch;
 mod line_filter;
 mod location;
 mod log;
@@ -45,14 +45,9 @@ fn native(registry: &mut Registry) {
     registry.register::<App>();
 }
 
-/// 命令行 `nmerge 左文件 [中间文件] 右文件` 给出的文件。
+/// 命令行里的参数和文件，见 [`launch`]。
 fn launch_files() -> Vec<String> {
-    std::env::args_os()
-        .skip(1)
-        .filter_map(|a| a.into_string().ok())
-        .filter(|a| !a.starts_with('-'))
-        .take(3)
-        .collect()
+    std::env::args_os().skip(1).filter_map(|a| a.into_string().ok()).collect()
 }
 
 #[component]
@@ -62,21 +57,23 @@ pub fn App() -> impl IntoElement {
 
 #[derive(Clone, PartialEq, Props)]
 pub struct WorkspaceProps {
-    /// 启动时打开的文件，从左到右。
+    /// 命令行：参数，和启动时打开的文件，从左到右。
     pub files: Prop<Vec<String>>,
 }
 
 /// 主窗口。
 #[component]
 pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
-    let app = State::new();
-    let files = props.files.get_untracked().into_iter().map(PathBuf::from).collect();
-    app.dropped(files);
+    let launch = launch::Launch::parse(props.files.get_untracked());
+    let (minimized, mode) = (launch.minimized, if launch.maximized { WindowMode::Maximized } else { WindowMode::Normal });
+    let app = State::new(launch.fresh);
+    app.launch(launch);
     command::ask_before_quitting(app);
     menu::install(app);
     window()
         .id("main")
         .default_size(size(px(1100.0), px(720.0)))
+        .default_mode(mode)
         .attributes(move || {
             let mut attributes = WindowAttributes::default();
             attributes.title = Some(match app.tab() {
@@ -89,6 +86,9 @@ pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
         })
         .on_close_press(move |_| command::close_window(app))
         .content(move || {
+            if minimized {
+                current_window().minimize();
+            }
             current_window().on_focus_change(move |focused| {
                 if focused {
                     app.returned();

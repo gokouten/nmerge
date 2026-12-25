@@ -801,6 +801,9 @@ fn escape(app: App) {
         Some(Doc::Text(store)) if store.typing.get_untracked() => return store.close_filter_bar(),
         _ => {}
     }
+    if app.launch.with(|l| l.esc_quits) {
+        return close_window(app);
+    }
     let tabs = app.tabs.with_untracked(|t| t.len());
     match app.shared.view.with_untracked(|v| v.esc) {
         Esc::TabThenWindow if tabs == 0 => close_window(app),

@@ -10,12 +10,17 @@ fn place(name: &str) -> PathBuf {
     dir.join(name)
 }
 
+/// 项目里存的是完整路径，各系统的写法不同。
+fn at(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(name)
+}
+
 #[test]
 fn what_is_saved_comes_back() {
     let file = place("a.WinMerge");
     assert!(is_project(&file));
-    let two = Project { paths: vec![("/a & b/<左>".into(), false), ("/右 ".trim().into(), true)], filter: Some("*.rs;!a&b".into()), subfolders: Some(false) };
-    let three = Project { paths: vec![("/1".into(), true), ("/2".into(), false), ("/3".into(), false)], filter: None, subfolders: None };
+    let two = Project { paths: vec![(at("a & b/<左>"), false), (at("右"), true)], filter: Some("*.rs;!a&b".into()), subfolders: Some(false) };
+    let three = Project { paths: vec![(at("1"), true), (at("2"), false), (at("3"), false)], filter: None, subfolders: None };
     save_project(&file, &[two.clone(), three.clone()]).unwrap();
     assert_eq!(load_project(&file).unwrap(), [two, three]);
 }

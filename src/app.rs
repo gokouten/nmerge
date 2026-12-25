@@ -19,6 +19,7 @@ use crate::{
     binary::{Binaries, BinarySettings},
     command::ToFile,
     files::Content,
+    launch::Launch,
     folder::{Folder, FolderSettings},
     image::{ImageSettings, Images},
     output::OutputSettings,
@@ -243,12 +244,18 @@ pub struct App {
     pub log: Signal<SharedString>,
     /// 在文件夹对比里给文件指定的编码，打开时照着读。
     pub encodings: Stored<BTreeMap<PathBuf, ChosenEncoding>>,
+    /// 命令行要求的事，第一次比较完时办剩下的。
+    pub launch: Stored<Launch>,
+    pub launched: Stored<bool>,
+    /// 正常退出时的返回值。
+    pub exit_code: Stored<i32>,
     owner: Owner,
     ids: Stored<u32>,
 }
 
 impl App {
-    pub fn new() -> App {
+    /// `fresh` 时用默认设置，也不保存。
+    pub fn new(fresh: bool) -> App {
         let shared = Shared {
             options: signal(Options::default()),
             view: signal(ViewOptions::default()),
@@ -264,8 +271,8 @@ impl App {
             binary: signal(BinarySettings::default()),
             recent: signal(Vec::new()),
         };
-        settings::keep(shared);
-        App { encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
+        settings::keep(shared, fresh);
+        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。
@@ -698,8 +705,11 @@ impl App {
             }
             ASKING.set(false);
             if free {
-                let _ = std::fs::remove_dir_all(unpacked_root());
-                finish();
+                clean_up();
+                match app.exit_code.get() {
+                    0 => finish(),
+                    code => app.exit(code),
+                }
             }
         });
     }
@@ -715,6 +725,10 @@ impl App {
                 }
             }
         }
+        // 没有人回答，按取消算。
+        if self.launch.with(|l| l.quiet) {
+            return None;
+        }
         self.asking.update(|n| *n += 1);
         let _asking = Asking(self);
         dialog.show().await.ok()?.action.map(|a| a.to_string())
@@ -724,6 +738,10 @@ impl App {
     pub async fn tell(self, title: impl Into<SharedString>, body: String) {
         let title = title.into();
         self.log(format!("{title}\n{body}"));
+        if self.launch.with(|l| l.quiet) {
+            eprintln!("{title}\n{body}");
+            self.exit(2);
+        }
         self.answer(alert_dialog().title(title).description(body).cancel("ok", "确定")).await;
     }
 
@@ -731,6 +749,14 @@ impl App {
     pub async fn ask(self, title: &'static str, body: String, go: &'static str) -> bool {
         let dialog = alert_dialog().title(title).description(body).action("go", go).cancel("cancel", "取消");
         self.answer(dialog).await.as_deref() == Some("go")
+    }
+
+    /// 记到最近比较过的里。
+    pub fn remember(&self, paths: Vec<String>) {
+        let skip = self.launch.with(|l| l.forget) && !self.launched.get();
+        if !skip {
+            settings::remember(self.shared, paths);
+        }
     }
 
     /// 切到后一个或前一个标签，到头后绕回来。
@@ -746,6 +772,11 @@ impl App {
 }
 
 /// 压缩包解到这里，退出时删掉。
+/// 退出前删掉临时文件。
+pub fn clean_up() {
+    let _ = std::fs::remove_dir_all(unpacked_root());
+}
+
 fn unpacked_root() -> &'static Path {
     static ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
         let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_nanos());

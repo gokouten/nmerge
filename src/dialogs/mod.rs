@@ -27,5 +27,5 @@ pub use markers::markers;
 pub use open::open;
 pub use output::{patch, report};
 pub use page::page;
-pub use table::table;
+pub use table::{character, table};
 pub use options::{algorithm, algorithm_name, options};

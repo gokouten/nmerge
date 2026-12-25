@@ -13,9 +13,8 @@ use nsh_core::prelude::*;
 
 use crate::{
     filter_files,
-    app::{App, Kind, Origin, Shot},
+    app::{App, Doc, Kind, Origin, Shot},
     command::ToFile,
-    settings as saved,
     store::{SIDES, side_name},
 };
 
@@ -62,6 +61,8 @@ pub struct Folder {
     /// 按 [`Side::index`] 排，`read_only` 也是。
     pub roots: Signal<Vec<PathBuf>>,
     pub read_only: [Signal<bool>; 3],
+    /// 代替路径显示的说明。
+    pub captions: Signal<[Option<SharedString>; 3]>,
     pub result: Signal<Shot<FolderComparison>>,
     /// 列表里从上到下是哪些条目。
     pub rows: Memo<Shot<Vec<usize>>>,
@@ -148,6 +149,7 @@ impl Folder {
             busy: signal(false),
             message: signal("就绪".into()),
             table: component_ref::<DataTable>(),
+            captions: signal(Default::default()),
             owner: Owner::current(),
             progress: stored(Arc::default()),
             generation: stored(0),
@@ -203,7 +205,7 @@ impl Folder {
     }
 
     /// 列表里全部展开时从上到下有哪些条目。
-    fn listed(&self) -> Vec<usize> {
+    pub fn listed(&self) -> Vec<usize> {
         let result = self.result.get_untracked();
         let all: BTreeSet<String> = result.items.iter().filter(|i| i.is_folder).map(|i| i.paths[0].clone()).collect();
         let unwanted = self.unwanted.get_untracked();
@@ -255,7 +257,9 @@ impl Folder {
                 this.message.set(format!("用时 {} 毫秒", started.elapsed().as_millis()).into());
             });
             this.app.log(format!("比较已完成，用时 {} 毫秒", started.elapsed().as_millis()));
-            saved::remember(this.app.shared, names);
+            this.app.remember(names);
+            let same = this.result.with_untracked(|r| !r.items.iter().any(|i| i.is_difference()));
+            this.app.finished(same, Doc::Folder(this)).await;
         });
     }
 
