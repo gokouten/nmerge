@@ -1,0 +1,28 @@
+# 用几组参数启动程序，各截一张图。程序自己退出就算失败。
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$exe = "target/release/nsh-app-nmerge.exe"
+$s = "ci/samples"
+$cases = [ordered]@{
+    empty  = @()
+    two    = @("$s/左/a.rs", "$s/右/a.rs")
+    three  = @("$s/左/a.rs", "$s/base.rs", "$s/右/a.rs")
+    folder = @("$s/左", "$s/右")
+}
+New-Item -ItemType Directory -Force shots | Out-Null
+$failed = $false
+foreach ($name in $cases.Keys) {
+    $start = @{ FilePath = $exe; PassThru = $true; RedirectStandardError = "shots/$name.log" }
+    if ($cases[$name].Count) { $start.ArgumentList = $cases[$name] }
+    $env:RUST_BACKTRACE = "1"
+    $app = Start-Process @start
+    Start-Sleep 8
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $image.Save("$PWD/shots/$name.png")
+    $app.Refresh()
+    Write-Output "== $name：退出=$($app.HasExited) 窗口=$($app.MainWindowTitle) 有响应=$($app.Responding)"
+    if ($app.HasExited) { Write-Output "退出码 $($app.ExitCode)"; $failed = $true } else { Stop-Process $app }
+    Get-Content "shots/$name.log" -Tail 40
+}
+if ($failed) { exit 1 }

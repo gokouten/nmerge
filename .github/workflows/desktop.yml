@@ -1,0 +1,62 @@
+# 在 Windows 和 macOS 上编译、跑测试，再真的启动一次并截图。只用免费的标准机器，不发布任何东西。
+name: 桌面检查
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release
+      - name: 启动并截图
+        shell: pwsh
+        run: ./ci/shots.ps1
+      - run: cargo test --workspace --no-fail-fast
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: windows
+          path: |
+            shots
+            target/release/nsh-app-nmerge.exe
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release
+      - name: 启动并截图
+        run: bash ci/shots.sh
+      - run: cargo test --workspace --no-fail-fast
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: macos
+          path: shots

@@ -1,0 +1,28 @@
+#!/bin/bash
+# 用几组参数启动程序，各截一张图。程序自己退出就算失败。
+exe=target/release/nsh-app-nmerge
+s=ci/samples
+mkdir -p shots
+failed=0
+shot() {
+    name=$1
+    shift
+    RUST_BACKTRACE=1 "$exe" "$@" 2> "shots/$name.log" &
+    app=$!
+    sleep 8
+    screencapture -x "shots/$name.png" || echo "截图失败"
+    if kill -0 $app 2> /dev/null; then
+        echo "== $name：还在运行"
+        kill $app
+    else
+        wait $app
+        echo "== $name：自己退出了，退出码 $?"
+        failed=1
+    fi
+    tail -40 "shots/$name.log"
+}
+shot empty
+shot two $s/左/a.rs $s/右/a.rs
+shot three $s/左/a.rs $s/base.rs $s/右/a.rs
+shot folder $s/左 $s/右
+exit $failed
