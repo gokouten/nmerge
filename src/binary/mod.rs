@@ -1,6 +1,8 @@
 //! 二进制比较：十六进制和字符并排，同一个位置的字节对着比，可以直接改。
 
+mod command;
 mod dialogs;
+mod edit;
 mod view;
 
 use std::{path::Path, sync::Arc};
@@ -8,6 +10,7 @@ use std::{path::Path, sync::Arc};
 use nmerge_core::{ByteComparison, Bytes, Filter, Odd, Side, Stamp};
 use nsh_core::prelude::*;
 
+pub use command::HexCommand;
 pub use view::binary_view;
 
 use crate::{
@@ -17,19 +20,20 @@ use crate::{
     ui::theme::{FONT_SIZE, LINE_HEIGHT},
 };
 
-/// 每行多少个字节。
-pub const ROW: usize = 16;
-
 /// 二进制比较的设置，会保存。
 #[derive(Clone, PartialEq, Debug)]
 pub struct BinarySettings {
     /// 哪些文件总按二进制比较。里面有空字节的文件不管叫什么都是。
     pub patterns: String,
+    /// 每行多少个字节。
+    pub row: usize,
+    /// 几个字节的数，高位在前。
+    pub big_endian: bool,
 }
 
 impl Default for BinarySettings {
     fn default() -> BinarySettings {
-        BinarySettings { patterns: "*.bin;*.frx".to_owned() }
+        BinarySettings { patterns: "*.bin;*.frx".to_owned(), row: 16, big_endian: false }
     }
 }
 
@@ -91,6 +95,7 @@ pub struct Binaries {
     /// 输入时插入，而不是盖掉原来的。
     inserting: Signal<bool>,
     query: Signal<String>,
+    replacement: Signal<String>,
     focus: [ElementRef; 3],
 }
 
@@ -109,6 +114,7 @@ impl Binaries {
             half: signal(false),
             inserting: signal(false),
             query: signal(String::new()),
+            replacement: signal(String::new()),
             focus: std::array::from_fn(|_| element_ref()),
         };
         effect(move || {
@@ -134,7 +140,16 @@ impl Binaries {
 
     /// 行数。末尾多留一格，好在那里接着写。
     fn rows(&self) -> usize {
-        self.longest() / ROW + 1
+        self.longest() / self.row() + 1
+    }
+
+    /// 每行多少个字节。
+    fn row(&self) -> usize {
+        self.app.shared.binary.with(|s| s.row)
+    }
+
+    fn big_endian(&self) -> bool {
+        self.app.shared.binary.with_untracked(|s| s.big_endian)
     }
 
     fn font_size(&self) -> f32 {
@@ -155,12 +170,13 @@ impl Binaries {
     /// 光标移到 `at`；`select` 时把选区带过去。
     fn move_to(&self, at: usize, select: bool) {
         let at = at.min(untracked(|| self.longest()));
+        let row_size = untracked(|| self.row());
         batch(|| {
             let anchor = self.anchor.get_untracked().or(select.then(|| self.caret.get_untracked()));
             self.anchor.set(anchor.filter(|_| select));
             self.caret.set(at);
             self.half.set(false);
-            let (row, top, seen) = ((at / ROW) as f32, self.top.get_untracked(), self.viewport.get_untracked().0.floor());
+            let (row, top, seen) = ((at / row_size) as f32, self.top.get_untracked(), self.viewport.get_untracked().0.floor());
             if row < top {
                 self.scroll_to(row);
             } else if row > top + seen - 1.0 {
@@ -185,7 +201,8 @@ impl Binaries {
 
     fn key(&self, e: &KeyEvent) {
         let (caret, m) = (self.caret.get_untracked(), e.modifiers);
-        let page = self.viewport.get_untracked().0.floor().max(1.0) as usize * ROW;
+        let row = untracked(|| self.row());
+        let page = self.viewport.get_untracked().0.floor().max(1.0) as usize * row;
         let whole = m.ctrl || m.cmd;
         if m.alt {
             return;
@@ -196,12 +213,12 @@ impl Binaries {
             "ArrowUp" if whole => return self.scroll_to(self.top.get_untracked() - 1.0),
             "ArrowDown" if whole => return self.scroll_to(self.top.get_untracked() + 1.0),
             // 第一行再往上不动，免得列跑掉。
-            "ArrowUp" => if caret >= ROW { caret - ROW } else { caret },
-            "ArrowDown" => caret + ROW,
-            "PageUp" => if caret >= page { caret - page } else { caret % ROW },
+            "ArrowUp" => if caret >= row { caret - row } else { caret },
+            "ArrowDown" => caret + row,
+            "PageUp" => if caret >= page { caret - page } else { caret % row },
             "PageDown" => caret + page,
-            "Home" => if whole { 0 } else { caret - caret % ROW },
-            "End" => if whole { usize::MAX } else { caret - caret % ROW + ROW - 1 },
+            "Home" => if whole { 0 } else { caret - caret % row },
+            "End" => if whole { usize::MAX } else { caret - caret % row + row - 1 },
             "Insert" => return self.inserting.update(|i| *i = !*i),
             "Backspace" => {
                 let range = untracked(|| self.selection()).unwrap_or(caret.saturating_sub(1)..caret);
@@ -279,9 +296,7 @@ impl Binaries {
     /// 找下一处或上一处。查的是十六进制数，写在引号里的是文字。
     fn find(&self, forward: bool) -> bool {
         let query = self.query.get_untracked();
-        let quoted = query.trim().strip_prefix('"').map(|q| q.strip_suffix('"').unwrap_or(q));
-        let what = quoted.map(|q| q.as_bytes().to_vec()).or_else(|| parse_hex(&query));
-        let Some(what) = what.filter(|w| !w.is_empty()) else {
+        let Some(what) = bytes_of(&query).filter(|w| !w.is_empty()) else {
             self.files.say("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\"");
             return false;
         };
@@ -303,6 +318,39 @@ impl Binaries {
         found.is_some()
     }
 
+    /// 替换选中的那一处，再找下一处。
+    fn replace_one(&self) {
+        let Some((what, new)) = self.exchange() else { return };
+        let range = untracked(|| self.chosen());
+        if untracked(|| self.bytes(self.files.active.get())).slice(range.clone()) == what {
+            self.replace(range, &new);
+        }
+        self.find(true);
+    }
+
+    /// 光标后面（或前面）的全部替换。
+    fn replace_all(&self, after: bool) {
+        let Some((what, new)) = self.exchange() else { return };
+        let bytes = untracked(|| self.bytes(self.files.active.get()));
+        let at = untracked(|| self.chosen()).start;
+        let range = if after { at..bytes.len() } else { 0..at };
+        let (count, done) = edit::replaced(&bytes.slice(range.clone()), &what, &new);
+        if count > 0 {
+            self.replace(range, &done);
+        }
+        self.files.say(format!("替换了 {count} 处"));
+    }
+
+    /// 找什么、换成什么；换成空的就是删掉。
+    fn exchange(&self) -> Option<(Vec<u8>, Vec<u8>)> {
+        let what = bytes_of(&self.query.get_untracked()).filter(|w| !w.is_empty());
+        let both = what.zip(bytes_of(&self.replacement.get_untracked()));
+        if both.is_none() {
+            self.files.say("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\"");
+        }
+        both
+    }
+
     // 命令
 
     pub fn enabled(&self, command: Command) -> bool {
@@ -310,7 +358,8 @@ impl Binaries {
         match command {
             Copy => !self.chosen().is_empty(),
             Cut => !self.chosen().is_empty() && writable(),
-            Paste => writable(),
+            Paste | Replace => writable(),
+            Hex(command) => self.hex_enabled(command),
             SelectAll | ZoomIn | ZoomOut | ZoomNormal | Find | FindAgain(_) | GoTo | LockPanes | SelectFont | DefaultFont => true,
             _ => self.files.enabled(command),
         }
@@ -318,6 +367,7 @@ impl Binaries {
 
     pub fn checked(&self, command: Command) -> Option<bool> {
         match command {
+            Hex(HexCommand::InsertMode) => Some(self.inserting.get()),
             LockPanes => Some(self.app.shared.view.with(|v| v.lock_panes)),
             _ => self.files.checked(command),
         }
@@ -332,6 +382,8 @@ impl Binaries {
                 self.replace(untracked(|| self.chosen()), &[]);
             }
             Paste => self.paste(),
+            Replace => dialogs::replace(*self),
+            Hex(command) => self.run_hex(command),
             SelectAll => {
                 let len = untracked(|| self.bytes(self.files.active.get()).len());
                 if len > 0 {
@@ -359,6 +411,12 @@ impl Binaries {
     fn take_focus(&self) {
         self.focus[self.files.active.get_untracked().index()].focus();
     }
+}
+
+/// 十六进制数，或引号里的文字。
+fn bytes_of(text: &str) -> Option<Vec<u8>> {
+    let quoted = text.trim().strip_prefix('"').map(|q| q.strip_suffix('"').unwrap_or(q));
+    quoted.map(|q| q.as_bytes().to_vec()).or_else(|| parse_hex(text))
 }
 
 /// `0A 1B`、`0a1b`、`0x0A, 0x1B` 都认。

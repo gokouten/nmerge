@@ -193,7 +193,11 @@ fn describe(shared: Shared) -> String {
     let folder = shared.folder.with(|f| f.describe());
     let table = shared.table.with(|t| t.describe());
     let image = shared.image.with(|i| i.describe());
-    entries.push(("binary_patterns", shared.binary.with(|b| b.patterns.clone())));
+    shared.binary.with(|b| {
+        entries.push(("binary_patterns", b.patterns.clone()));
+        entries.push(("binary_row", b.row.to_string()));
+        entries.push(("binary_big_endian", b.big_endian.to_string()));
+    });
     entries.iter().chain(&folder).chain(&table).chain(&image).map(|(name, value)| format!("{name}={value}\n")).collect()
 }
 
@@ -335,9 +339,12 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
     shared.image.update(|i| i.restore(name, value));
-    if name == "binary_patterns" {
-        shared.binary.update(|b| b.patterns = value.to_owned());
-    }
+    shared.binary.update(|b| match name {
+        "binary_patterns" => b.patterns = value.to_owned(),
+        "binary_row" => b.row = value.parse().ok().filter(|n| (1..=64).contains(n)).unwrap_or(b.row),
+        "binary_big_endian" => b.big_endian = on,
+        _ => {}
+    });
     if name == "font" && !value.is_empty() {
         shared.font.set(SharedString::from(value.to_owned()));
     }

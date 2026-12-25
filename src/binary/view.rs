@@ -3,11 +3,11 @@
 use nmerge_core::{Bytes, Side};
 use nsh_core::{canvas::CanvasTextBaseline, element::desktop::popup_menu, prelude::*};
 
-use super::{Binaries, ROW};
+use super::{Binaries, command};
 use crate::{
     command::Command::*,
     files::{columns, main_status},
-    menu::{Row::{Line, Run}, items},
+    menu::{Row::{Line, More, Run}, items},
     status::cell,
     ui::{scrollbar::{THICK, scrollbar, wheel}, theme::{self, Shade}},
 };
@@ -19,12 +19,20 @@ const LINES: f32 = 3.0;
 
 /// 位置那一列、十六进制、字符各从第几个字开始。
 const HEX: usize = 10;
-const TEXT: usize = HEX + ROW * 3 + 2;
-const WIDTH: usize = TEXT + ROW + 1;
+
+/// 每行 `row` 个字节时，字符从第几个字开始。
+fn text_at(row: usize) -> usize {
+    HEX + row * 3 + 2
+}
+
+/// 每行 `row` 个字节时一共多宽。
+fn width(row: usize) -> usize {
+    text_at(row) + row + 1
+}
 
 /// 第 `i` 个字节的十六进制从第几个字开始。中间多空一格。
-fn hex_at(i: usize) -> usize {
-    HEX + i * 3 + usize::from(i >= ROW / 2)
+fn hex_at(i: usize, row: usize) -> usize {
+    HEX + i * 3 + usize::from(i >= row / 2)
 }
 
 pub fn binary_view(b: Binaries) -> impl IntoElement {
@@ -52,15 +60,16 @@ pub fn binary_view(b: Binaries) -> impl IntoElement {
 fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
     // 点在哪个字节上，是不是字符那一边。拖动时留在开始的那一边。
     let hit = move |p: Point<Points>, held: Option<bool>| {
+        let per_row = untracked(|| b.row());
         let column = (p.x.0 + b.left.get_untracked()) / advance.get_untracked().max(1.0);
         let row = (b.top.get_untracked() + p.y.0 / untracked(|| b.line_height())).max(0.0) as usize;
-        let in_text = held.unwrap_or(column >= TEXT as f32 - 1.0);
+        let in_text = held.unwrap_or(column >= text_at(per_row) as f32 - 1.0);
         let at = if in_text {
-            (column - TEXT as f32).max(0.0) as usize
+            (column - text_at(per_row) as f32).max(0.0) as usize
         } else {
-            (0..ROW).rev().find(|i| column >= hex_at(*i) as f32 - 0.5).unwrap_or(0)
+            (0..per_row).rev().find(|i| column >= hex_at(*i, per_row) as f32 - 0.5).unwrap_or(0)
         };
-        (row * ROW + at.min(ROW - 1), in_text)
+        (row * per_row + at.min(per_row - 1), in_text)
     };
     let corner = stored((0.0_f32, 0.0_f32));
     let shown = stored(false);
@@ -88,7 +97,7 @@ fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
             let height = untracked(|| b.line_height());
             let (x, y) = wheel(e, LINES * height);
             b.scroll_to(b.top.get_untracked() + y / height);
-            let most = WIDTH as f32 * advance.get_untracked() - b.viewport.get_untracked().1;
+            let most = width(untracked(|| b.row())) as f32 * advance.get_untracked() - b.viewport.get_untracked().1;
             b.left.update(|l| *l = (*l + x).min(most).max(0.0));
         })
         .on_context_menu(move |_: &ContextMenuEvent| {
@@ -128,7 +137,7 @@ fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
         .child(
             view()
                 .flex_row()
-                .child(view().flex_1().child(scrollbar(false, b.left, move || WIDTH as f32 * advance.get(), move || b.viewport.get().1)))
+                .child(view().flex_1().child(scrollbar(false, b.left, move || width(b.row()) as f32 * advance.get(), move || b.viewport.get().1)))
                 .child(view().w(px(THICK)).bg(theme::CHROME)),
         )
 }
@@ -140,7 +149,7 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
     if advance <= 0.0 {
         return p;
     }
-    let bytes = b.bytes(side);
+    let (bytes, per_row) = (b.bytes(side), b.row());
     let (top, left) = (b.top.get(), b.left.get());
     let first = top as usize;
     let last = (first + b.viewport.get().0 as usize + 2).min(b.rows());
@@ -152,18 +161,18 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
     // 底色：连着的一段画成一整条。`hex` 和 `chars` 是两边各自的范围。
     let mark = |mut p: Painter, range: std::ops::Range<usize>, color: Hsla| {
         p = p.fill_color(color);
-        for row in range.start.max(first * ROW) / ROW..range.end.min(last * ROW).div_ceil(ROW) {
-            let (from, to) = (range.start.max(row * ROW) - row * ROW, range.end.min((row + 1) * ROW) - row * ROW);
+        for row in range.start.max(first * per_row) / per_row..range.end.min(last * per_row).div_ceil(per_row) {
+            let (from, to) = (range.start.max(row * per_row) - row * per_row, range.end.min((row + 1) * per_row) - row * per_row);
             if from < to {
-                p = p.fill_rect(x(hex_at(from)), y(row), (hex_at(to - 1) + 2 - hex_at(from)) as f32 * advance, height);
-                p = p.fill_rect(x(TEXT + from), y(row), (to - from) as f32 * advance, height);
+                p = p.fill_rect(x(hex_at(from, per_row)), y(row), (hex_at(to - 1, per_row) + 2 - hex_at(from, per_row)) as f32 * advance, height);
+                p = p.fill_rect(x(text_at(per_row) + from), y(row), (to - from) as f32 * advance, height);
             }
         }
         p
     };
     p = b.files.compared.with(|c| {
         let mut p = std::mem::take(&mut p);
-        for i in c.comparison.within(first * ROW..last * ROW) {
+        for i in c.comparison.within(first * per_row..last * per_row) {
             let range = c.comparison.ranges[i].clone();
             let swatch = palette[if current == Some(i) { Shade::Selected } else { Shade::Difference }];
             // 这一栏已经结束的部分用空行的颜色。
@@ -177,23 +186,23 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
         p = mark(p, selected.start..selected.end.min(bytes.len()), color(theme::MATCH));
     }
     for row in first..last {
-        let line = bytes.slice(row * ROW..(row + 1) * ROW);
+        let line = bytes.slice(row * per_row..(row + 1) * per_row);
         let middle = y(row) + height / 2.0;
-        p = p.fill_color(color(theme::LINE_NUMBER)).fill_text(&format!("{:08X}", row * ROW), x(0) + 2.0, middle).fill_color(color(theme::TEXT));
+        p = p.fill_color(color(theme::LINE_NUMBER)).fill_text(&format!("{:08X}", row * per_row), x(0) + 2.0, middle).fill_color(color(theme::TEXT));
         for (i, byte) in line.iter().enumerate() {
-            p = p.fill_text(&format!("{byte:02X}"), x(hex_at(i)), middle);
+            p = p.fill_text(&format!("{byte:02X}"), x(hex_at(i, per_row)), middle);
         }
         let shown = |b: &u8| if (0x20..0x7F).contains(b) { char::from(*b) } else { '.' };
         for (i, byte) in line.iter().enumerate() {
-            p = p.fill_text(shown(byte).encode_utf8(&mut [0; 4]), x(TEXT + i), middle);
+            p = p.fill_text(shown(byte).encode_utf8(&mut [0; 4]), x(text_at(per_row) + i), middle);
         }
     }
     // 光标：正在输入的一边画竖线，另一边画框。
-    let (row, at) = (caret / ROW, caret % ROW);
+    let (row, at) = (caret / per_row, caret % per_row);
     if active && (first..last).contains(&row) {
         let in_text = b.in_text.get();
-        let hex = hex_at(at) + usize::from(b.half.get());
-        let (own, other, wide) = if in_text { (TEXT + at, hex_at(at), 2.0) } else { (hex, TEXT + at, 1.0) };
+        let hex = hex_at(at, per_row) + usize::from(b.half.get());
+        let (own, other, wide) = if in_text { (text_at(per_row) + at, hex_at(at, per_row), 2.0) } else { (hex, text_at(per_row) + at, 1.0) };
         p = p
             .fill_color(color(theme::TEXT))
             .fill_rect(x(own), y(row), 2.0, height)
@@ -230,7 +239,10 @@ fn context(b: Binaries, side: Side) -> Vec<nsh_core::element::desktop::MenuItem>
         Run("粘贴(P)", Paste),
         Run("全选(A)", SelectAll),
         Line,
+        More("编辑字节(E)", command::rows()),
+        Line,
         Run("查找(I)...", Find),
+        Run("替换(E)...", Replace),
         Run("转到(G)...", GoTo),
     ]);
     items(rows, b.app)

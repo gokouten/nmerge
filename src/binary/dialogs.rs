@@ -24,6 +24,30 @@ pub fn find(b: Binaries) {
     });
 }
 
+pub fn replace(b: Binaries) {
+    open_dialog("replace", "替换", (278.0, 118.0), move || {
+        view().flex_1().children([
+            label((7.0, 7.0, 264.0, 9.0), "查找内容（十六进制数，或引号里的文字）：").into_element(),
+            field((7.0, 17.0, 264.0, 14.0), "查找内容", b.query, true, move || {
+                let _ = b.find(true);
+            }).into_element(),
+            push((7.0, 35.0, 70.0, 14.0), "查找下一个", true, move || {
+                let _ = b.find(true);
+            }).into_element(),
+            push((82.0, 35.0, 70.0, 14.0), "查找上一个", false, move || {
+                let _ = b.find(false);
+            }).into_element(),
+            label((7.0, 53.0, 264.0, 9.0), "替换为（空着就是删掉）：").into_element(),
+            field((7.0, 63.0, 264.0, 14.0), "替换为", b.replacement, false, move || b.replace_one()).into_element(),
+            push((7.0, 82.0, 70.0, 14.0), "后面的全部换", false, move || b.replace_all(true)).into_element(),
+            push((82.0, 82.0, 70.0, 14.0), "前面的全部换", false, move || b.replace_all(false)).into_element(),
+            push((216.0, 82.0, 55.0, 14.0), "替换", false, move || b.replace_one()).into_element(),
+            label((7.0, 101.0, 200.0, 10.0), b.files.message).into_element(),
+            push((216.0, 98.0, 55.0, 14.0), "取消", false, close).into_element(),
+        ])
+    });
+}
+
 pub fn go_to(b: Binaries) {
     open_dialog("goto", "转到", (218.0, 48.0), move || {
         let value = signal(format!("0x{:X}", b.caret.get_untracked()));

@@ -44,3 +44,16 @@ fn the_keyboard_works_without_a_click_first() {
     t.saying("共 99 字节");
     saved(&mut t, "left.bin", |b| b.len() == 99 && b[5] == 6);
 }
+
+#[test]
+fn bytes_are_replaced_and_the_row_length_changes() {
+    let mut t = open("replace");
+    t.keys(&["mod+h"]);
+    t.app.type_text("查找内容", "00 01").unwrap();
+    t.app.type_text("替换为", "FF").unwrap();
+    t.app.press("role:button[后面的全部换]").unwrap();
+    t.see("替换了 1 处");
+    t.app.press("role:button[取消]").unwrap();
+    t.saying("共 99 字节");
+    saved(&mut t, "left.bin", |b| b.len() == 99 && b[0] == 0xFF && b[1] == 2);
+}

@@ -10,6 +10,7 @@ use nsh_core::{
 };
 
 use crate::{
+    binary::HexCommand,
     frames::Arrange,
     app::{App, Doc, Kind},
     dialogs,
@@ -190,6 +191,8 @@ pub enum Command {
     OutputPane,
     /// 只有图像比较才有的命令。
     Image(ImageCommand),
+    /// 二进制比较里成段修改字节。
+    Hex(HexCommand),
     /// 只有文件夹对比才有的命令。
     Folder(FolderCommand),
 }
@@ -366,7 +369,7 @@ impl Command {
             }),
             GenerateArchive => app.doc().is_some_and(|d| d.files().iter().any(|(path, _)| path.is_some())),
             _ => match app.doc() {
-                Some(Doc::Text(store)) => !matches!(self, Folder(_) | Image(_) | AsImage | AsBinary) && self.enabled_in_text(&store),
+                Some(Doc::Text(store)) => !matches!(self, Folder(_) | Image(_) | Hex(_) | AsImage | AsBinary) && self.enabled_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.enabled(self),
                 Some(Doc::Image(images)) => images.enabled(self),
                 Some(Doc::Binary(binaries)) => binaries.enabled(self),
