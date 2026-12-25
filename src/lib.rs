@@ -12,6 +12,7 @@ mod folder;
 mod history;
 mod location;
 mod menu;
+mod menu_bar;
 mod merge_result;
 mod output;
 mod pane;
@@ -91,7 +92,7 @@ fn content(app: State) -> impl IntoElement {
     view()
         .flex_1()
         .bg(rgb(ui::theme::CHROME))
-        .child(menu::linux_menu_bar())
+        .child(menu_bar::menu_bar(app))
         .child(toolbar::toolbar(app))
         .child(when(move || app.shared.view.with(|v| v.tab_bar) && app.tab().is_some(), move || tabs::tab_bar(app)))
         // 所有标签都留在界面上，只显示一个，这样切回来时滚动位置和撤销都还在。

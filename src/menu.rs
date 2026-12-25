@@ -3,10 +3,10 @@
 //! 还没实现的命令也列出来，但不可选，这样位置不会随版本变动。
 
 use nmerge_core::{Eol, Side, Whitespace};
-use nsh_base::menu_bar;
 use nsh_core::{
-    element::desktop::{MenuItem, set_application_menu},
     desktop::MenuRole,
+    element::{desktop::{MenuItem, set_application_menu}, os},
+    platform::Os,
     prelude::*,
 };
 
@@ -272,7 +272,7 @@ pub fn window() -> Vec<Row> {
     ]
 }
 
-fn bar(app: App) -> Vec<Row> {
+pub fn bar(app: App) -> Vec<Row> {
     if let Some(Doc::Folder(folder)) = app.doc() {
         return folder::menu_bar(folder.three);
     }
@@ -294,50 +294,72 @@ fn bar(app: App) -> Vec<Row> {
     ]
 }
 
-pub fn items(rows: Vec<Row>, app: App) -> Vec<MenuItem> {
+/// 展开以后的一行：运行时才知道的几种都已换成具体的项目。
+pub enum Entry {
+    /// 没有命令的不可选。
+    Item(String, Option<Command>),
+    Line,
+    More(&'static str, Vec<Entry>),
+}
+
+pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
     rows.into_iter()
         .flat_map(|row| match row {
-            Line => vec![MenuItem::separator()],
-            Todo(label) => vec![MenuItem::new(label).disabled(true)],
-            More(label, rows) => vec![MenuItem::submenu(label, items(rows, app))],
+            Line => vec![Entry::Line],
+            Todo(label) => vec![Entry::Item(label.to_owned(), None)],
+            More(label, rows) => vec![Entry::More(label, entries(rows, app))],
+            Run(label, command) => vec![Entry::Item(label.to_owned(), Some(command))],
             Recent => recent(app),
             Languages => match app.doc() {
-                Some(Doc::Text(store)) => languages(store, store.active.get()),
+                Some(Doc::Text(store)) => entries(language_rows(store.active.get()), app),
                 _ => Vec::new(),
             },
-            Run(label, command) => {
-                // 带上标准角色，NSH 才不会另外插系统的“编辑”菜单和 Quit。
-                let item = match command {
-                    Copy => MenuItem::role(MenuRole::Copy).label(label),
-                    SelectAll => MenuItem::role(MenuRole::SelectAll).label(label),
-                    Exit => MenuItem::role(MenuRole::Quit).label(label),
-                    _ => MenuItem::new(label),
-                };
-                let mut item = item
-                    .disabled(!command.enabled(app))
-                    .on_select(move || command.run(app));
-                // macOS 的菜单快捷键在对话框里也管用，单独的回车和删除键会抢走对话框的。
-                let bare = |k: &&str| cfg!(target_os = "macos") && matches!(*k, "enter" | "delete");
-                if let Some(keys) = command.shortcut(app).filter(|k| !bare(k)) {
-                    item = item.shortcut(keys);
-                }
-                match command.checked(app) {
-                    Some(on) => vec![item.checked(on)],
-                    None => vec![item],
-                }
-            }
         })
         .collect()
 }
 
-fn recent(app: App) -> Vec<MenuItem> {
+fn recent(app: App) -> Vec<Entry> {
     let pairs = app.shared.recent.get();
     if pairs.is_empty() {
-        return vec![MenuItem::new("（还没有）").disabled(true)];
+        return vec![Entry::Item("（还没有）".to_owned(), None)];
     }
-    let label = |i: usize, paths: &Vec<String>| format!("{} {}", i + 1, paths.join(" - "));
-    let item = |(i, pair)| MenuItem::new(label(i, pair)).on_select(move || Command::Recent(i).run(app));
+    let item = |(i, paths): (usize, &Vec<String>)| {
+        Entry::Item(format!("{} {}", i + 1, paths.join(" - ")), Some(Command::Recent(i)))
+    };
     pairs.iter().enumerate().map(item).collect()
+}
+
+/// 系统画的菜单：macOS 的菜单栏，和各处的右键、下拉菜单。
+pub fn items(rows: Vec<Row>, app: App) -> Vec<MenuItem> {
+    native(entries(rows, app), app)
+}
+
+fn native(entries: Vec<Entry>, app: App) -> Vec<MenuItem> {
+    let item = |entry| match entry {
+        Entry::Line => MenuItem::separator(),
+        Entry::More(label, rows) => MenuItem::submenu(label, native(rows, app)),
+        Entry::Item(label, None) => MenuItem::new(label).disabled(true),
+        Entry::Item(label, Some(command)) => {
+            // 带上标准角色，NSH 才不会另外插系统的“编辑”菜单和 Quit。
+            let item = match command {
+                Copy => MenuItem::role(MenuRole::Copy).label(label),
+                SelectAll => MenuItem::role(MenuRole::SelectAll).label(label),
+                Exit => MenuItem::role(MenuRole::Quit).label(label),
+                _ => MenuItem::new(label),
+            };
+            let mut item = item.disabled(!command.enabled(app)).on_select(move || command.run(app));
+            // macOS 的菜单快捷键在对话框里也管用，单独的回车和删除键会抢走对话框的。
+            let bare = |k: &&str| cfg!(target_os = "macos") && matches!(*k, "enter" | "delete");
+            if let Some(keys) = command.shortcut(app).filter(|k| !bare(k)) {
+                item = item.shortcut(keys);
+            }
+            match command.checked(app) {
+                Some(on) => item.checked(on),
+                None => item,
+            }
+        }
+    };
+    entries.into_iter().map(item).collect()
 }
 
 /// 名字和 NSH 编辑器认得的语言。
@@ -372,9 +394,13 @@ const LANGUAGES: &[(&str, &str)] = &[
 
 /// 选择一栏的语言。
 pub fn languages(store: Store, side: Side) -> Vec<MenuItem> {
+    items(language_rows(side), store.app)
+}
+
+fn language_rows(side: Side) -> Vec<Row> {
     let automatic = [("按文件名判断", None)];
     let all = automatic.into_iter().chain(LANGUAGES.iter().map(|(label, name)| (*label, Some(*name))));
-    items(all.map(|(label, name)| Run(label, Language(side, name))).collect(), store.app)
+    all.map(|(label, name)| Run(label, Language(side, name))).collect()
 }
 
 pub fn line_endings(store: Store) -> Vec<MenuItem> {
@@ -436,21 +462,11 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     items(rows, store.app)
 }
 
-/// 设置应用菜单。Windows 和 macOS 由系统画菜单栏。
+/// macOS 的菜单栏由系统画。
 pub fn install(app: App) {
-    effect(move || set_application_menu(items(bar(app), app)));
-}
-
-/// NSH 的 GTK 后端还不显示应用菜单，Linux 上自己画一条。
-pub fn linux_menu_bar() -> impl IntoElement {
-    menu_bar()
-        .h(px(22.0))
-        .title_class("px-2 h-[22px] justify-center text-xs text-black hover:bg-[#d8e6f2] aria-expanded:bg-[#c0dcf3]")
-        .popup_class("min-w-56 bg-[#f9f9f9] border border-[#cccccc] py-0.5 shadow-md")
-        .item_class("px-2 h-[22px] flex-row items-center text-xs text-black hover:bg-[#d8e6f2] focus:bg-[#d8e6f2] disabled:opacity-40")
-        .shortcut_class("text-xs text-black pl-6")
-        .check_class("text-xs text-black w-4")
-        .separator_class("my-0.5 h-px bg-[#d7d7d7]")
+    if os() == Os::MacOs {
+        effect(move || set_application_menu(items(bar(app), app)));
+    }
 }
 
 /// 合并结果的右键菜单。
