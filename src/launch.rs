@@ -45,8 +45,10 @@ pub struct Launch {
     pub quiet: bool,
     /// 退出时用返回值说明比较结果。
     exit_code: bool,
-    /// 三路比较完了就自动合并到中间。
-    merge: bool,
+    /// 三路比较完了就自动合并到这一栏。
+    merge: Option<Side>,
+    /// 设置存在这个文件里，不用平常的那份。
+    pub settings: Option<PathBuf>,
     /// 不读也不存设置。
     pub fresh: bool,
     new: bool,
@@ -125,6 +127,9 @@ impl Launch {
             "unpacker" => self.choices.unpack = Choice::Use(value),
             "prediffer" => self.choices.prediff = Choice::Use(value),
             "o" => self.output = Some(value.into()),
+            "inifile" => self.settings = Some(value.into()),
+            // 启动界面以前就看过了，见 `general::group_now`。
+            "g" => {}
             "or" => self.report = Some(value.into()),
             "l" => self.line = value.parse().ok(),
             "c" => self.column = value.parse().ok(),
@@ -165,7 +170,9 @@ impl Launch {
             "fl" => self.focus = Some(0),
             "fm" => self.focus = Some(1),
             "fr" => self.focus = Some(2),
-            "am" => self.merge = true,
+            "al" => self.merge = Some(Side::Left),
+            "am" => self.merge = Some(Side::Middle),
+            "ar" => self.merge = Some(Side::Right),
             "new" => self.new = true,
             "self-compare" => self.twin = true,
             "clipboard-compare" => self.clipboard = true,
@@ -311,8 +318,8 @@ impl App {
                 let side = store.sides()[launch.focus.map_or(0, |f| if store.three { f } else { f.min(1) })];
                 store.go_to_position(side, launch.line.unwrap_or(1).max(1) - 1, launch.column.unwrap_or(1).max(1) - 1);
             }
-            if launch.merge && store.three {
-                store.auto_merge();
+            if let Some(to) = launch.merge.filter(|_| store.three) {
+                store.auto_merge(to);
             }
             if let Some(output) = launch.output.clone() {
                 store.begin_merge(Some(output));
@@ -375,9 +382,10 @@ mod tests {
     #[test]
     fn what_is_not_understood_is_reported() {
         // 不认得的 `/名字` 在这里是路径。
-        let l = parse(&["/etc", "-nope", "/al", "-cfg", "Settings/DiffContextV2=-1", "-cfg", "x", "-cp", "1251", "-or"]);
+        let l = parse(&["/etc", "-nope", "/al", "-g", "one", "-inifile", "a.ini", "-cfg", "Settings/DiffContextV2=-1", "-cfg", "x", "-cp", "1251", "-or"]);
         assert_eq!(l.paths, [PathBuf::from("/etc")]);
-        assert_eq!(l.unused, ["-nope", "/al", "-cfg x", "-or"]);
+        assert_eq!(l.unused, ["-nope", "-cfg x", "-or"]);
+        assert_eq!((l.merge, l.settings), (Some(Side::Left), Some("a.ini".into())));
         assert_eq!(l.changes, [("context".into(), "all".into())]);
         assert_eq!(l.encoding.as_deref(), Some("windows-1251"));
     }

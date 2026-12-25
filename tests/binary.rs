@@ -16,6 +16,11 @@ fn open(name: &str) -> Case {
     t
 }
 
+fn menu(t: &mut Case, item: &str) {
+    t.app.right_click("十六进制 >> nth=0").unwrap();
+    t.app.choose_menu_item(item).unwrap();
+}
+
 fn saved(t: &mut Case, side: &str, check: impl Fn(&[u8]) -> bool + 'static) {
     let path = t.left.with_file_name(side);
     t.keys(&["mod+s"]);
@@ -67,4 +72,55 @@ fn a_report_shows_the_rows_that_differ() {
     assert!(report.contains("有 2 处差异"));
     assert!(report.contains("<span class=\"w\">AA</span>"));
     assert!(!report.contains("<span class=\"w\">06</span>"));
+}
+
+#[test]
+fn bookmarks_are_named_jumped_to_and_removed() {
+    let mut t = open("bookmarks");
+    t.app.idle(Duration::from_millis(200)).unwrap();
+    menu(&mut t, "书签(B) > 添加(A)...");
+    t.app.clear("位置").unwrap();
+    t.app.type_text("位置", "0x20").unwrap();
+    t.app.type_text("名字", "文件头").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.keys(&["mod+f2", "f2"]);
+    t.saying("位置 20 (32)  值 20 (32)  书签 文件头");
+    t.keys(&["f2"]);
+    t.saying("位置 0 (0)  值 00 (0)  书签");
+    menu(&mut t, "书签(B) > 全部书签(R)...");
+    t.app.press("role:button[删除]").unwrap();
+    t.app.press("role:button[转到]").unwrap();
+    t.saying("位置 20 (32)");
+}
+
+#[test]
+fn bytes_are_encoded_and_a_dump_reads_back() {
+    let mut t = open("codec");
+    t.app.idle(Duration::from_millis(200)).unwrap();
+    t.keys(&["mod+a"]);
+    menu(&mut t, "编辑字节(E) > 编码和解码(C)...");
+    t.app.press("role:button[确定]").unwrap();
+    t.saying("共 136 字节");
+    menu(&mut t, "编辑字节(E) > 编码和解码(C)...");
+    t.app.press("role:radio[解码]").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    t.see("有 2 处差异");
+
+    let dump = t.left.with_file_name("dump.txt");
+    fs::write(&dump, "00000000  01 02 03  ...\n").unwrap();
+    t.app.on_open_dialog(vec![dump]).unwrap();
+    menu(&mut t, "编辑字节(E) > 读回导出的文字(U)...");
+    t.saying("共 3 字节");
+}
+
+#[test]
+fn a_template_shows_what_the_bytes_mean() {
+    let mut t = open("template");
+    t.app.idle(Duration::from_millis(200)).unwrap();
+    let template = t.left.with_file_name("head.tpl");
+    fs::write(&template, "WORD first; char letters[2]; // 头\n").unwrap();
+    t.app.on_open_dialog(vec![template]).unwrap();
+    menu(&mut t, "编辑字节(E) > 套用模板(L)...");
+    t.see("00000000  first = 256 (0x0100)");
+    t.see("00000002  letters = \"\\x02\\x03\"");
 }

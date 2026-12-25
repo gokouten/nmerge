@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    compare::{Comparison, Side},
+    compare::{Comparison, Odd, Side},
     result::changed,
 };
 
@@ -75,13 +75,19 @@ pub fn copy_all(comparison: &Comparison, texts: &[&[&str]], from: Side, to: Side
     copy_hunks(comparison, texts, all, from, to)
 }
 
-/// 自动合并到中间：只有一侧改过的取那一侧，两侧改得一样的取左侧，冲突留着不动。
-/// 返回哪几处取自哪一侧，和对中间那一栏的编辑。
-pub fn auto_merge(comparison: &Comparison, texts: &[&[&str]]) -> (Vec<(usize, Side)>, Vec<Edit>) {
+/// 自动合并到 `to`，冲突留着不动。返回哪几处取自哪一侧，和对 `to` 的编辑。
+///
+/// 合并到中间时，中间是共同祖先：只有一侧改过的取那一侧，两侧改得一样的取左侧。
+/// 合并到旁边时，`to` 是自己改的，中间是别人改的，另一边是共同祖先：只有别人改过的取过来。
+pub fn auto_merge(comparison: &Comparison, texts: &[&[&str]], to: Side) -> (Vec<(usize, Side)>, Vec<Edit>) {
     let hunks = comparison.hunks.iter().enumerate().filter(|(_, h)| !h.ignored);
-    let taken: Vec<_> = hunks.filter_map(|(i, h)| Some((i, changed(h.odd)?))).collect();
-    let edits = edits(comparison, texts, &taken, Side::Middle);
+    let taken: Vec<_> = hunks.filter_map(|(i, h)| Some((i, source(h.odd, to)?))).collect();
+    let edits = edits(comparison, texts, &taken, to);
     (taken, edits)
+}
+
+fn source(odd: Odd, to: Side) -> Option<Side> {
+    if to == Side::Middle { changed(odd) } else { (odd == Odd::One(Side::Middle)).then_some(Side::Middle) }
 }
 
 /// 在纯文本上执行编辑，供测试和没有编辑器的平台使用。编辑须按位置排序、互不重叠。

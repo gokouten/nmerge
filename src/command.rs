@@ -651,7 +651,7 @@ impl Command {
             PreviousBetween(a, b) => store.previous(between(a, b)),
             NextConflict => store.next_conflict(true),
             PreviousConflict => store.next_conflict(false),
-            AutoMerge => store.auto_merge(),
+            AutoMerge => store.auto_merge(Side::Middle),
             StartMerge => {
                 if store.begin_merge(None).is_some() {
                     store.first();

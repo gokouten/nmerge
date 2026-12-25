@@ -280,3 +280,13 @@ fn the_caret_follows_a_moved_line() {
     t.keys(&["mod+shift+g"]);
     t.see("行：4  列：1/3");
 }
+
+#[test]
+fn the_command_line_merges_into_a_side() {
+    let files = [("mine.txt", "A\nb\nc\nd\n"), ("theirs.txt", "a\nb\nC\nd\n"), ("base.txt", "a\nb\nc\nd\n")];
+    let mut t = common::start_args("args-merge", &["-al"], &files);
+    t.see("自动合并了 1 处，还有 0 处冲突");
+    let path = t.left.with_file_name("mine.txt");
+    t.keys(&["mod+s"]);
+    t.app.wait_until("已保存", Duration::from_secs(5), move |_| fs::read(&path).is_ok_and(|b| b == b"A\nb\nC\nd\n")).unwrap();
+}

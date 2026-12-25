@@ -778,23 +778,24 @@ impl Store {
         true
     }
 
-    /// 自动合并到合并结果里，或直接合并到中间一栏，然后停在第一处冲突上。
-    pub fn auto_merge(&self) {
-        if self.session_now().is_some() || self.view.with_untracked(|v| v.merge_apart) {
+    /// 自动合并到合并结果里，或直接合并到 `to` 那一栏（见 [`nmerge_core::auto_merge`]），然后停在第一处冲突上。
+    pub fn auto_merge(&self, to: Side) {
+        if to == Side::Middle && (self.session_now().is_some() || self.view.with_untracked(|v| v.merge_apart)) {
             return self.merge_into_result();
         }
         // 分清是谁改的，靠中间还是共同祖先；改过以后就分不清了，再合并会把合并好的又换回去。
-        if self.pane(Side::Middle).modified.get_untracked() {
-            return self.say("中间已经改过，要重新自动合并请先撤销或重新加载");
+        if self.pane(to).modified.get_untracked() {
+            let place = if to == Side::Middle { "中间" } else { "这一栏" };
+            return self.say(format!("{place}已经改过，要重新自动合并请先撤销或重新加载"));
         }
         let compared = self.fresh();
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
-        let (taken, edits) = auto_merge(&compared.comparison, &texts.each_ref().map(|t| &t[..]));
+        let (taken, edits) = auto_merge(&compared.comparison, &texts.each_ref().map(|t| &t[..]), to);
         if !taken.is_empty() {
-            if !self.apply(Side::Middle, edits) {
+            if !self.apply(to, edits) {
                 return;
             }
-            self.copy_eols(&compared, &taken, Side::Middle);
+            self.copy_eols(&compared, &taken, to);
             self.current.set(None);
         }
         // 合并过的地方仍是差异（中间和没改的那一侧不同），冲突另外数。

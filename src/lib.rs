@@ -72,7 +72,7 @@ pub struct WorkspaceProps {
 pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
     let launch = launch::Launch::parse(props.files.get_untracked());
     let (minimized, mode) = (launch.minimized, if launch.maximized { WindowMode::Maximized } else { WindowMode::Normal });
-    let app = State::new(launch.fresh);
+    let app = State::new(launch.fresh, launch.settings.clone());
     app.launch(launch);
     general::listen(app);
     command::ask_before_quitting(app);

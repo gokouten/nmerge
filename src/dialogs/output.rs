@@ -3,51 +3,17 @@
 use std::path::PathBuf;
 
 use nmerge_core::Side;
-use nsh_base::button;
-use nsh_core::{element::{AnyElement, desktop::current_window}, prelude::*};
+use nsh_core::{element::desktop::current_window, prelude::*};
 
 use crate::{
     app::{App, Doc},
     folder::Folder,
     output::{FORMATS, OutputSettings, REPORTS, ReportStyle},
     store::SIDES,
-    ui::{
-        form::{X, Y, check, close, field, group, label, list, open_dialog, push, words},
-        theme,
-    },
+    ui::form::{check, close, field, group, label, list, listing, open_dialog, push},
 };
 
 type Pair = [Option<PathBuf>; 2];
-
-/// 带白底细框的清单。`chosen` 是标出来的一项，点一项就调用 `pick`。
-fn listing(
-    (x, y, w, h): (f32, f32, f32, f32),
-    lines: Vec<String>,
-    chosen: impl Fn() -> Option<usize> + Copy + 'static,
-    pick: impl Fn(usize) + Copy + 'static,
-) -> impl IntoElement {
-    let line = move |(i, line): (usize, String)| {
-        button()
-            .px(px(3.0))
-            .h(px(18.0))
-            .justify_center()
-            .bg(move || if chosen() == Some(i) { theme::CHROME_PRESSED } else { theme::EDITOR })
-            .on_press(move || pick(i))
-            .child(words(line).number_of_lines(1))
-            .into_element()
-    };
-    let lines = lines.into_iter().enumerate().map(line).collect::<Vec<AnyElement>>();
-    view()
-        .absolute()
-        .left(px(x * X))
-        .top(px(y * Y))
-        .w(px(w * X))
-        .h(px(h * Y))
-        .bg(theme::EDITOR)
-        .border_1()
-        .border_color(theme::BOX)
-        .child(scroll().flex_1().child(view().children(lines)))
-}
 
 fn describe([left, right]: &Pair) -> String {
     let name = |p: &Option<PathBuf>| p.as_ref().map_or_else(|| "（没有）".to_owned(), |p| p.display().to_string());

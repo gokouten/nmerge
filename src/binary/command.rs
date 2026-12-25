@@ -5,7 +5,7 @@ use std::ops::Range;
 use nmerge_core::Bytes;
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::{Binaries, bytes_of, edit::{self, Mix}, parse_offset};
+use super::{Binaries, bytes_of, edit::{self, Mix}, parse_offset, tools};
 use crate::{
     command::Command::Hex,
     menu::Row::{self, Line, Run},
@@ -29,6 +29,14 @@ pub enum HexCommand {
     View,
     Mode,
     InsertMode,
+    ToggleBookmark,
+    AddBookmark,
+    Bookmarks,
+    NextBookmark(bool),
+    ClearBookmarks,
+    Codec,
+    Template,
+    ReadDump,
 }
 
 use HexCommand::*;
@@ -47,6 +55,10 @@ pub fn rows() -> Vec<Row> {
         Run("插入文件(I)...", Hex(InsertFile)),
         Run("把选区另存为(S)...", Hex(SaveSelection)),
         Run("导出成文字(E)...", Hex(Dump)),
+        Run("读回导出的文字(U)...", Hex(ReadDump)),
+        Line,
+        Run("编码和解码(C)...", Hex(Codec)),
+        Run("套用模板(L)...", Hex(Template)),
         Line,
         Run("选一段(K)...", Hex(SelectBlock)),
         Run("在十六进制和字符之间切换(H)", Hex(Mode)),
@@ -57,6 +69,19 @@ pub fn rows() -> Vec<Row> {
     ]
 }
 
+/// 右键菜单里“书签”下面的。带名字的在“全部书签”里挑。
+pub fn bookmark_rows() -> Vec<Row> {
+    vec![
+        Run("在光标处加上或去掉(T)", Hex(ToggleBookmark)),
+        Run("添加(A)...", Hex(AddBookmark)),
+        Run("全部书签(R)...", Hex(Bookmarks)),
+        Run("去掉全部书签(C)", Hex(ClearBookmarks)),
+        Line,
+        Run("下一个书签(N)", Hex(NextBookmark(true))),
+        Run("上一个书签(P)", Hex(NextBookmark(false))),
+    ]
+}
+
 impl Binaries {
     pub(super) fn hex_enabled(&self, command: HexCommand) -> bool {
         let side = self.files.active.get();
@@ -64,10 +89,12 @@ impl Binaries {
         let writable = !self.files.slot(side).read_only.get();
         match command {
             Fill | Bits | Reverse | Move => some && writable,
-            Decimal | Append | PasteWith | InsertFile => writable,
-            SaveSelection | Dump | Values => some,
+            Decimal | Append | PasteWith | InsertFile | ReadDump => writable,
+            Codec => writable && !self.bytes(side).is_empty(),
+            SaveSelection | Dump | Values | Template => some,
             SelectBlock => !self.bytes(side).is_empty(),
-            View | Mode | InsertMode => true,
+            View | Mode | InsertMode | ToggleBookmark | AddBookmark => true,
+            Bookmarks | NextBookmark(_) | ClearBookmarks => self.bookmarks.with(|b| !b.is_empty()),
         }
     }
 
@@ -89,23 +116,31 @@ impl Binaries {
             View => shown(b),
             Mode => b.in_text.update(|t| *t = !*t),
             InsertMode => b.inserting.update(|i| *i = !*i),
+            ToggleBookmark => b.toggle_bookmark(),
+            AddBookmark => tools::add_bookmark(b),
+            Bookmarks => tools::bookmarks(b),
+            NextBookmark(forward) => b.next_bookmark(forward),
+            ClearBookmarks => b.bookmarks.set(Vec::new()),
+            Codec => tools::codec(b),
+            Template => tools::template(b),
+            ReadDump => tools::read_dump(b),
         }
     }
 
     /// 选中的（没有选区时是光标处的）字节，和它们从哪里开始。
-    fn taken(&self) -> (Range<usize>, Vec<u8>) {
+    pub(super) fn taken(&self) -> (Range<usize>, Vec<u8>) {
         untracked(|| {
             let range = self.chosen();
             (range.clone(), self.bytes(self.files.active.get()).slice(range))
         })
     }
 
-    fn all(&self) -> Vec<u8> {
+    pub(super) fn all(&self) -> Vec<u8> {
         let bytes = untracked(|| self.bytes(self.files.active.get()));
         bytes.slice(0..bytes.len())
     }
 
-    fn select(&self, range: Range<usize>) {
+    pub(super) fn select(&self, range: Range<usize>) {
         if !range.is_empty() {
             self.move_to(range.start, false);
             self.move_to(range.end - 1, true);
@@ -140,11 +175,11 @@ impl Binaries {
     }
 }
 
-fn hex(at: usize) -> String {
+pub(super) fn hex(at: usize) -> String {
     format!("0x{at:X}")
 }
 
-fn number(value: Signal<String>) -> Option<usize> {
+pub(super) fn number(value: Signal<String>) -> Option<usize> {
     parse_offset(&value.get_untracked())
 }
 
@@ -156,7 +191,7 @@ fn span(b: Binaries, from: Signal<String>, to: Signal<String>) -> Option<Range<u
 }
 
 /// 标题、大小、内容和最下面的一行提示。`go` 返回做不成的原因。
-fn form(
+pub(super) fn form(
     id: &'static str,
     title: &'static str,
     (width, height): (f32, f32),

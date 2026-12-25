@@ -279,6 +279,31 @@ pub fn list(
     )
 }
 
+/// 带白底细框的清单。`chosen` 是标出来的一项，点一项就调用 `pick`。
+pub fn listing(
+    place: Place,
+    lines: Vec<String>,
+    chosen: impl Fn() -> Option<usize> + Copy + 'static,
+    pick: impl Fn(usize) + Copy + 'static,
+) -> impl IntoElement {
+    let line = move |(i, line): (usize, String)| {
+        button()
+            .px(px(3.0))
+            .h(px(18.0))
+            .justify_center()
+            .bg(move || if chosen() == Some(i) { theme::CHROME_PRESSED } else { theme::EDITOR })
+            .on_press(move || pick(i))
+            .child(words(line).number_of_lines(1))
+            .into_element()
+    };
+    let lines = lines.into_iter().enumerate().map(line).collect::<Vec<AnyElement>>();
+    at(place)
+        .bg(theme::EDITOR)
+        .border_1()
+        .border_color(theme::BOX)
+        .child(scroll().flex_1().child(view().children(lines)))
+}
+
 /// 滑块。
 pub fn slide(
     place: Place,

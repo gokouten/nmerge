@@ -15,14 +15,15 @@ fn main() -> impl std::process::Termination {
     env_logger::init();
     let folder = settings::folder();
     settings::bring_old(&folder);
-    let single = general::single_now(&folder, std::env::args_os().skip(1).filter_map(|a| a.into_string().ok()));
-    let _lock = general::hold(&folder, single);
+    let args = || std::env::args_os().skip(1).filter_map(|a| a.into_string().ok());
+    let (single, group) = (general::single_now(&folder, args()), general::group_now(args()));
+    let _lock = general::hold(&folder, &group, single);
     let ended = platform::run_app(
         platform::AppSource::Rust(platform::Root::of::<nsh_app_nmerge::App>()),
         platform::AppOptions {
             title: "nmerge".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            app_id: "io.github.gokouten.nmerge".to_owned(),
+            app_id: format!("io.github.gokouten.nmerge{group}"),
             data_dir: Some(folder.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             single_instance: single != general::Single::Off,
@@ -31,6 +32,6 @@ fn main() -> impl std::process::Termination {
             ..Default::default()
         },
     );
-    general::wait(&folder, single);
+    general::wait(&folder, &group, single);
     ended
 }

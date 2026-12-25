@@ -197,6 +197,18 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
             p = p.fill_text(shown(byte).encode_utf8(&mut [0; 4]), x(text_at(per_row) + i), middle);
         }
     }
+    // 书签：两边的字节各画一个框。
+    p = b.bookmarks.with(|all| {
+        let mut p = std::mem::take(&mut p).stroke_color(color(theme::BOOKMARK)).line_width(1.5);
+        let from = all.partition_point(|(at, _)| *at < first * per_row);
+        for (at, _) in all[from..].iter().take_while(|(at, _)| *at < last * per_row) {
+            let (row, i) = (at / per_row, at % per_row);
+            for (column, wide) in [(hex_at(i, per_row), 2.0), (text_at(per_row) + i, 1.0)] {
+                p = p.stroke_rect(bounds(point(px(x(column) - 1.0), px(y(row) + 0.5)), size(px(wide * advance + 2.0), px(height - 1.0))));
+            }
+        }
+        p
+    });
     // 光标：正在输入的一边画竖线，另一边画框。
     let (row, at) = (caret / per_row, caret % per_row);
     if active && (first..last).contains(&row) {
@@ -219,7 +231,8 @@ fn status(b: Binaries, side: Side) -> SharedString {
     let value = bytes.get(caret).map_or_else(|| "末尾".to_owned(), |v| format!("值 {v:02X} ({v})"));
     let chosen = b.selection().map_or_else(String::new, |s| format!("  选了 {} 个字节", s.len()));
     let mode = if b.inserting.get() { "插入" } else { "改写" };
-    SharedString::from(format!("位置 {caret:X} ({caret})  {value}{chosen}  {mode}  共 {} 字节", bytes.len()))
+    let mark = b.bookmarks.with(|all| all.iter().find(|(at, _)| *at == caret).map_or_else(String::new, |(_, name)| format!("  书签 {name}")));
+    SharedString::from(format!("位置 {caret:X} ({caret})  {value}{chosen}{mark}  {mode}  共 {} 字节", bytes.len()))
 }
 
 fn context(b: Binaries, side: Side) -> Vec<nsh_core::element::desktop::MenuItem> {
@@ -240,6 +253,7 @@ fn context(b: Binaries, side: Side) -> Vec<nsh_core::element::desktop::MenuItem>
         Run("全选(A)", SelectAll),
         Line,
         More("编辑字节(E)", command::rows()),
+        More("书签(B)", command::bookmark_rows()),
         Line,
         Run("查找(I)...", Find),
         Run("替换(E)...", Replace),

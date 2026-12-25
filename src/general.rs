@@ -114,21 +114,27 @@ pub fn single_now(folder: &Path, args: impl Iterator<Item = String>) -> Single {
     asked.last().unwrap_or_else(|| pick(&SINGLE, std::fs::read_to_string(folder.join(NOTE)).unwrap_or_default().trim(), Single::Off))
 }
 
+/// `-g 名字` 的名字，换成能放进文件名和程序标识里的写法；没有写就是空的。只开一个时，不同的组各开各的。
+pub fn group_now(args: impl Iterator<Item = String>) -> String {
+    let after = args.skip_while(|a| !["-g", "/g", "--g"].contains(&a.to_ascii_lowercase().as_str())).nth(1);
+    after.map_or(String::new(), |name| ".g".to_owned() + &name.bytes().take(40).map(|b| format!("{b:02x}")).collect::<String>())
+}
+
 /// 界面启动前调用。开着的那个从头到尾拿着返回的锁。
-pub fn hold(folder: &Path, single: Single) -> Option<File> {
+pub fn hold(folder: &Path, group: &str, single: Single) -> Option<File> {
     if single == Single::Off || std::fs::create_dir_all(folder).is_err() {
         return None;
     }
-    let file = File::create(folder.join(LOCK)).ok()?;
+    let file = File::create(folder.join(format!("{LOCK}{group}"))).ok()?;
     file.try_lock().ok()?;
     Some(file)
 }
 
 /// 界面结束后调用：自己没有开过窗口，就是交给了别的，按要求等它关掉。
-pub fn wait(folder: &Path, single: Single) {
+pub fn wait(folder: &Path, group: &str, single: Single) {
     if single == Single::Wait
         && !STARTED.load(Ordering::Relaxed)
-        && let Ok(file) = File::open(folder.join(LOCK))
+        && let Ok(file) = File::open(folder.join(format!("{LOCK}{group}")))
         && let Err(error) = file.lock()
     {
         log::warn!("没法等开着的 nmerge：{error}");

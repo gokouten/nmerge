@@ -1,6 +1,6 @@
 //! 设置和最近的文件，存在 NSH 的本机存储里，每行一个“名字=值”。
 
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::OnceLock};
 
 use nmerge_core::{InlineLevel, Marker, Marks, Unit, Whitespace};
 use nsh_core::{prelude::*, storage::Storage};
@@ -19,6 +19,8 @@ use crate::{
 const SETTINGS: &str = "settings";
 const RECENT: &str = "recent";
 const RECENT_COUNT: usize = 10;
+/// 命令行里用 `-inifile` 指定的设置文件。
+static FILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// 选项里“按 Esc 关闭窗口”的几种，次序与 WinMerge 相同。
 pub const ESC: [(Esc, &str, &str); 4] = [
@@ -72,22 +74,28 @@ pub fn bring_old(folder: &Path) {
 }
 
 /// 启动时读回设置，之后一有变化就保存。
-pub fn keep(shared: Shared, fresh: bool) {
+pub fn keep(shared: Shared, fresh: bool, file: Option<PathBuf>) {
     if fresh {
         return;
     }
-    if let Some(saved) = Storage::get_item(SETTINGS) {
+    let own = file.is_some();
+    if let Some(file) = file {
+        let _ = FILE.set(std::path::absolute(&file).unwrap_or(file));
+    }
+    if let Some(saved) = read(SETTINGS) {
         for (name, value) in saved.lines().filter_map(|l| l.split_once('=')) {
             restore(shared, name, value);
         }
     }
     shared.rules.update(RuleSettings::compile);
-    if let Some(saved) = Storage::get_item(RECENT) {
+    if let Some(saved) = read(RECENT) {
         let all = saved.lines().map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
         shared.recent.set(all.filter(|paths| matches!(paths.len(), 2 | 3)).collect());
     }
     effect(move || write(SETTINGS, describe(shared)));
-    effect(move || general::note_single(shared.general.with(|g| g.single)));
+    if !own {
+        effect(move || general::note_single(shared.general.with(|g| g.single)));
+    }
     effect(move || {
         let lines = shared.recent.with(|r| r.iter().map(|paths| paths.join("\t") + "\n").collect::<String>());
         write(RECENT, lines);
@@ -96,7 +104,7 @@ pub fn keep(shared: Shared, fresh: bool) {
 
 /// 从保存的设置里重新读插件，别的窗口刚加的也就有了。
 pub fn reload_plugins(shared: Shared) {
-    let Some(saved) = Storage::get_item(SETTINGS) else { return };
+    let Some(saved) = read(SETTINGS) else { return };
     let mut new = PluginSettings::default();
     for (name, value) in saved.lines().filter_map(|l| l.split_once('=')) {
         new.restore(name, value);
@@ -104,10 +112,35 @@ pub fn reload_plugins(shared: Shared) {
     shared.plugins.set(new);
 }
 
+fn read(key: &str) -> Option<String> {
+    let Some(file) = FILE.get() else { return Storage::get_item(key) };
+    section(&std::fs::read_to_string(file).ok()?, key)
+}
+
 fn write(key: &str, value: String) {
-    if Storage::get_item(key).as_deref() != Some(&value) && Storage::set_item(key, value).is_err() {
-        log::warn!("设置没有保存：存储空间已满");
+    if read(key).as_deref() == Some(&value) {
+        return;
     }
+    match FILE.get() {
+        Some(file) => {
+            let whole = [SETTINGS, RECENT]
+                .map(|k| format!("[{k}]\n{}\n", if k == key { value.clone() } else { read(k).unwrap_or_default() }))
+                .concat();
+            if let Err(e) = std::fs::write(file, whole) {
+                log::warn!("设置没有保存到 {}：{e}", file.display());
+            }
+        }
+        None if Storage::set_item(key, value).is_err() => log::warn!("设置没有保存：存储空间已满"),
+        None => {}
+    }
+}
+
+/// 设置文件里 `[name]` 下面的各行，到下一个这样的标题为止。
+fn section(text: &str, name: &str) -> Option<String> {
+    let mut lines = text.lines().skip_while(|l| l.trim() != format!("[{name}]")).skip(1).peekable();
+    lines.peek()?;
+    let own = lines.take_while(|l| ![SETTINGS, RECENT].iter().any(|k| l.trim() == format!("[{k}]")));
+    Some(own.filter(|l| !l.is_empty()).map(|l| format!("{l}\n")).collect())
 }
 
 pub fn describe(shared: Shared) -> String {
@@ -395,5 +428,13 @@ mod tests {
         let marker = Marker { text: "a,b=c".to_owned(), color: 0x99ff, regex: true, enabled: true, ..Marker::default() };
         assert_eq!(parse_marker(&describe_marker(&marker)), Some(marker));
         assert_eq!(parse_marker("zz,1,x"), None);
+    }
+
+    #[test]
+    fn a_settings_file_has_two_sections() {
+        let text = "[settings]\na=1\nb=[x]\n\n[recent]\nc\td\n";
+        assert_eq!(section(text, "settings").as_deref(), Some("a=1\nb=[x]\n"));
+        assert_eq!(section(text, "recent").as_deref(), Some("c\td\n"));
+        assert_eq!(section("a=1", "settings"), None);
     }
 }

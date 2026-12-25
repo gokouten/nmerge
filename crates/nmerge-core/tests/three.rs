@@ -10,7 +10,7 @@ fn three(l: &str, m: &str, r: &str) -> Comparison {
 /// 自动合并后中间的文本。
 fn merged(l: &str, m: &str, r: &str) -> String {
     let c = three(l, m, r);
-    let (_, edits) = auto_merge(&c, &[&lines_of(l), &lines_of(r), &lines_of(m)]);
+    let (_, edits) = auto_merge(&c, &[&lines_of(l), &lines_of(r), &lines_of(m)], Side::Middle);
     apply_edits(m, &edits)
 }
 
@@ -29,6 +29,16 @@ fn takes_changes_from_both_sides_and_leaves_conflicts() {
     assert_eq!(merged("a\n1\nc\n", "a\nb\nc\n", "a\n2\nc\n"), "a\nb\nc\n");
     // 同一个地方各插入一行，不知道谁先谁后。
     assert_eq!(merged("a\n1\nb\n", "a\nb\n", "a\n2\nb\n"), "a\nb\n");
+}
+
+#[test]
+fn merges_into_a_side_when_the_other_side_is_the_ancestor() {
+    // 自己改了第一行，别人改了第三行，都改了第五行。
+    let (mine, theirs, base) = ("A\nb\nc\nd\n1\n", "a\nb\nC\nd\n2\n", "a\nb\nc\nd\ne\n");
+    for (to, l, r) in [(Side::Left, mine, base), (Side::Right, base, mine)] {
+        let (_, edits) = auto_merge(&three(l, theirs, r), &[&lines_of(l), &lines_of(r), &lines_of(theirs)], to);
+        assert_eq!(apply_edits(mine, &edits), "A\nb\nC\nd\n1\n");
+    }
 }
 
 #[test]

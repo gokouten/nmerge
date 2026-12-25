@@ -1,8 +1,10 @@
 //! 二进制比较：十六进制和字符并排，同一个位置的字节对着比，可以直接改。
 
+mod codec;
 mod command;
 mod dialogs;
 mod edit;
+mod tools;
 mod view;
 
 use std::{ops::Range, path::Path, sync::Arc};
@@ -94,6 +96,8 @@ pub struct Binaries {
     half: Signal<bool>,
     /// 输入时插入，而不是盖掉原来的。
     inserting: Signal<bool>,
+    /// 书签：位置和名字，按位置排。各栏共用，改了内容位置不跟着动。
+    bookmarks: Signal<Vec<(usize, String)>>,
     query: Signal<String>,
     replacement: Signal<String>,
     focus: [ElementRef; 3],
@@ -113,6 +117,7 @@ impl Binaries {
             in_text: signal(false),
             half: signal(false),
             inserting: signal(false),
+            bookmarks: signal(Vec::new()),
             query: signal(String::new()),
             replacement: signal(String::new()),
             focus: std::array::from_fn(|_| element_ref()),
@@ -318,6 +323,36 @@ impl Binaries {
         found.is_some()
     }
 
+    // 书签
+
+    /// 同一个位置只留一个书签，新名字换掉旧的。
+    fn mark(&self, at: usize, name: String) {
+        self.bookmarks.update(|b| match b.binary_search_by_key(&at, |(at, _)| *at) {
+            Ok(i) => b[i].1 = name,
+            Err(i) => b.insert(i, (at, name)),
+        });
+    }
+
+    fn toggle_bookmark(&self) {
+        let at = self.caret.get_untracked();
+        match self.bookmarks.with_untracked(|b| b.binary_search_by_key(&at, |(at, _)| *at)) {
+            Ok(i) => self.bookmarks.update(|b| drop(b.remove(i))),
+            Err(_) => self.mark(at, String::new()),
+        }
+    }
+
+    /// 到头以后绕回来。
+    fn next_bookmark(&self, forward: bool) {
+        let at = self.caret.get_untracked();
+        let target = self.bookmarks.with_untracked(|b| {
+            let all = || b.iter().map(|(at, _)| *at);
+            if forward { all().find(|b| *b > at).or(all().next()) } else { all().rev().find(|b| *b < at).or(all().next_back()) }
+        });
+        if let Some(at) = target {
+            self.move_to(at, false);
+        }
+    }
+
     /// 替换选中的那一处，再找下一处。
     fn replace_one(&self) {
         let Some((what, new)) = self.exchange() else { return };
@@ -416,6 +451,8 @@ impl Binaries {
             Cut => !self.chosen().is_empty() && writable(),
             Paste | Replace => writable(),
             Hex(command) => self.hex_enabled(command),
+            ToggleBookmark => true,
+            NextBookmark | PreviousBookmark | ClearBookmarks => self.bookmarks.with(|b| !b.is_empty()),
             SelectAll | ZoomIn | ZoomOut | ZoomNormal | Find | FindAgain(_) | GoTo | LockPanes | SelectFont | DefaultFont => true,
             _ => self.files.enabled(command),
         }
@@ -440,6 +477,9 @@ impl Binaries {
             Paste => self.paste(),
             Replace => dialogs::replace(*self),
             Hex(command) => self.run_hex(command),
+            ToggleBookmark => self.run_hex(HexCommand::ToggleBookmark),
+            NextBookmark | PreviousBookmark => self.run_hex(HexCommand::NextBookmark(command == NextBookmark)),
+            ClearBookmarks => self.run_hex(HexCommand::ClearBookmarks),
             SelectAll => {
                 let len = untracked(|| self.bytes(self.files.active.get()).len());
                 if len > 0 {

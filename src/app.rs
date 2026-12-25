@@ -268,8 +268,8 @@ pub struct App {
 }
 
 impl App {
-    /// `fresh` 时用默认设置，也不保存。
-    pub fn new(fresh: bool) -> App {
+    /// `fresh` 时用默认设置，也不保存；`file` 时设置存在那个文件里。
+    pub fn new(fresh: bool, file: Option<PathBuf>) -> App {
         let colors = signal(Colors::default());
         let shared = Shared {
             options: signal(Options::default()),
@@ -290,7 +290,7 @@ impl App {
             binary: signal(BinarySettings::default()),
             recent: signal(Vec::new()),
         };
-        settings::keep(shared, fresh);
+        settings::keep(shared, fresh, file);
         // 读文件的地方很多，由引擎统一记着。
         effect(move || shared.codepage.with(|c| TextFile::read_unknown_as(c.ready())));
         effect(move || {
