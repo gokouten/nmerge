@@ -20,7 +20,7 @@ fn open_mixed(name: &str, left: &str, right: &str, answer: &'static str) -> Case
     fs::write(&t.left, left).unwrap();
     fs::write(&t.right, right).unwrap();
     t.app.on_dialog(move |d| {
-        assert_eq!(d.title.as_deref(), Some("两个文件的换行符不同"));
+        assert_eq!(d.title.as_deref(), Some("几个文件的换行符不同"));
         DialogAnswer::Press(answer.to_owned())
     });
     let uris = [&t.left, &t.right].map(|p| format!("file://{}", p.display())).to_vec();
@@ -140,9 +140,9 @@ fn the_open_dialog_compares_two_chosen_files() {
     t.keys(&["mod+o"]);
     t.see("文件已选好");
     // 手写一个不存在的路径，不能比较。
-    t.app.clear("左侧路径").unwrap();
-    t.app.type_text("左侧路径", "/no/such/file").unwrap();
-    t.see("左侧路径无效！");
+    t.app.clear("第一个路径").unwrap();
+    t.app.type_text("第一个路径", "/no/such/file").unwrap();
+    t.see("第一个路径不对");
     // 用“浏览”选。
     t.app.on_open_dialog(vec![other.clone()]).unwrap();
     t.app.press("role:button[浏览...] >> nth=0").unwrap();

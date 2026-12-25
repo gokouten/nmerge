@@ -124,7 +124,7 @@ pub fn patch_text(pairs: &[[Option<PathBuf>; 2]], settings: &OutputSettings, opt
 fn report_of(files: &[PatchFile; 2], options: &Options, context: Option<u32>) -> String {
     let texts = files.each_ref().map(|f| f.file.as_ref().map_or("", |f| f.text.as_str()));
     let comparison = Comparison::new(texts[0], texts[1], options);
-    html_report(files.each_ref().map(|f| f.name.as_str()), &comparison, texts, context)
+    html_report(&[(Side::Left, &files[0].name, texts[0]), (Side::Right, &files[1].name, texts[1])], &comparison, context)
 }
 
 /// 写进文件；`append` 时接在原来的后面。
@@ -367,10 +367,12 @@ impl Store {
     /// 现在两栏内容的 HTML 报告。
     fn report_text(&self) -> String {
         let compared = self.fresh();
-        let names = untracked(|| SIDES.map(|s| self.pane(s).title()));
+        let sides = self.sides();
+        let names: Vec<String> = untracked(|| sides.iter().map(|s| self.pane(*s).title()).collect());
         let context = self.view.with_untracked(|v| v.context);
-        let [left, right] = &compared.source.texts;
-        html_report([&names[0], &names[1]], &compared.comparison, [left, right], context)
+        let panes: Vec<_> =
+            sides.iter().zip(&names).map(|(s, name)| (*s, name.as_str(), compared.source.texts[s.index()].as_ref())).collect();
+        html_report(&panes, &compared.comparison, context)
     }
 
     /// 文件比较报告。
@@ -434,17 +436,17 @@ impl Store {
         self.start(async move { app.edit_outside(&path, line).await });
     }
 
-    /// 转到光标处那个名字的定义。先在这一栏里找，再到另一栏找。
+    /// 转到光标处那个名字的定义。先在这一栏里找，再到别的栏找。
     pub fn go_to_definition(&self) {
         let side = self.active.get_untracked();
-        let texts = SIDES.map(|s| self.pane(s).text.get_untracked());
+        let text = |s: Side| self.pane(s).text.get_untracked();
         let (line, column) = self.pane(side).caret.get_untracked();
-        let Some(name) = word_at(&texts[side.index()], line, column).map(str::to_owned) else {
+        let Some(name) = word_at(&text(side), line, column).map(str::to_owned) else {
             return self.say("光标不在名字上");
         };
         let here = |s: Side| s == side;
-        let found = [side, side.other()].into_iter().find_map(|s| {
-            let place = definition(&texts[s.index()], &name, if here(s) { line } else { u32::MAX })?;
+        let found = std::iter::once(side).chain(self.sides().iter().copied().filter(|s| *s != side)).find_map(|s| {
+            let place = definition(&text(s), &name, if here(s) { line } else { u32::MAX })?;
             // 已经站在唯一的定义上，就到另一栏找。
             (!here(s) || place.0 != line).then_some((s, place))
         });

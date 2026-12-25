@@ -98,7 +98,7 @@ fn view() -> Vec<Row> {
         Run("使用默认字体", DefaultFont),
         Line,
         More("交换窗格(A)", vec![
-            Run("交换左右窗格", SwapPanes),
+            Run("交换左右窗格", SwapPanes(L, R)),
             Todo("交换组2与组3"),
             Todo("交换组1与组3"),
         ]),

@@ -34,12 +34,12 @@ pub fn keep(shared: Shared) {
         }
     }
     if let Some(saved) = Storage::get_item(RECENT) {
-        let pairs = saved.lines().filter_map(|l| l.split_once('\t'));
-        shared.recent.set(pairs.map(|(l, r)| [l.to_owned(), r.to_owned()]).collect());
+        let all = saved.lines().map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
+        shared.recent.set(all.filter(|paths| matches!(paths.len(), 2 | 3)).collect());
     }
     effect(move || write(SETTINGS, describe(shared)));
     effect(move || {
-        let lines = shared.recent.with(|r| r.iter().map(|[l, r]| format!("{l}\t{r}\n")).collect::<String>());
+        let lines = shared.recent.with(|r| r.iter().map(|paths| paths.join("\t") + "\n").collect::<String>());
         write(RECENT, lines);
     });
 }
@@ -242,11 +242,11 @@ fn restore(shared: Shared, name: &str, value: &str) {
     }
 }
 
-/// 记下刚比较的一对文件或文件夹，最近的排在最前。
-pub fn remember(shared: Shared, pair: [String; 2]) {
+/// 记下刚比较的几个文件或文件夹，最近的排在最前。
+pub fn remember(shared: Shared, paths: Vec<String>) {
     shared.recent.update(|r| {
-        r.retain(|p| *p != pair);
-        r.insert(0, pair);
+        r.retain(|p| *p != paths);
+        r.insert(0, paths);
         r.truncate(RECENT_COUNT);
     });
 }

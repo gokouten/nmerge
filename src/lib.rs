@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use nmerge_core::Side;
 use nsh_core::{desktop::WindowAttributes, element::desktop::{current_window, window}, prelude::*};
 
 mod app;
@@ -33,13 +32,13 @@ fn native(registry: &mut Registry) {
     registry.register::<App>();
 }
 
-/// 命令行 `nmerge 左文件 右文件` 给出的文件。
+/// 命令行 `nmerge 左文件 [中间文件] 右文件` 给出的文件。
 fn launch_files() -> Vec<String> {
     std::env::args_os()
         .skip(1)
         .filter_map(|a| a.into_string().ok())
         .filter(|a| !a.starts_with('-'))
-        .take(2)
+        .take(3)
         .collect()
 }
 
@@ -50,7 +49,7 @@ pub fn App() -> impl IntoElement {
 
 #[derive(Clone, PartialEq, Props)]
 pub struct WorkspaceProps {
-    /// 启动时打开的文件，先左后右。
+    /// 启动时打开的文件，从左到右。
     pub files: Prop<Vec<String>>,
 }
 
@@ -109,7 +108,7 @@ fn content(app: State) -> impl IntoElement {
         .child(when(move || app.tab().is_none(), move || tabs::empty(app)))
 }
 
-/// 双栏文本对比。
+/// 双栏或三栏文本对比。
 fn text_view(store: Store) -> impl IntoElement {
     let shows = move |f: fn(&store::ViewOptions) -> bool| move || store.view.with(f);
     view()
@@ -131,16 +130,12 @@ fn text_view(store: Store) -> impl IntoElement {
                                 .min_h(px(0.0))
                                 .flex_row()
                                 .on_layout(move |b: &Bounds<Points>| store.panes_width.set(b.size.width.0))
-                                .child(pane::pane(store, Side::Left))
-                                .child(pane::splitter(store))
-                                .child(pane::pane(store, Side::Right)),
+                                .children(pane::columns(store, move |side| pane::pane(store, side))),
                         )
                         .child(when(shows(|v| v.status_bar), move || {
                             view()
                                 .flex_row()
-                                .child(status::pane_status(store, Side::Left))
-                                .child(pane::splitter(store))
-                                .child(status::pane_status(store, Side::Right))
+                                .children(pane::columns(store, move |side| status::pane_status(store, side)))
                         }))
                         .child(when(shows(|v| v.diff_pane), move || detail::diff_pane(store))),
                 ),

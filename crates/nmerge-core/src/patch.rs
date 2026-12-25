@@ -190,9 +190,10 @@ fn escape(text: &str) -> String {
     out
 }
 
-/// 双栏的 HTML 报告，带行号、差异底色和行内差异。`hunk_context` 是差异前后带几行，`None` 全部。
-pub fn html_report(names: [&str; 2], comparison: &Comparison, texts: [&str; 2], hunk_context: Option<u32>) -> String {
-    let lines = texts.map(lines_of);
+/// 各栏并排的 HTML 报告，带行号、差异底色和行内差异。`panes` 从左到右是每栏的名字和文本。
+/// `hunk_context` 是差异前后带几行，`None` 全部。
+pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_context: Option<u32>) -> String {
+    let lines: Vec<(Side, Vec<&str>)> = panes.iter().map(|(side, _, text)| (*side, lines_of(text))).collect();
     let mut out = String::from(
         "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 文件比较报告</title>\n<style>\n\
          body{font:13px sans-serif;margin:12px}table{border-collapse:collapse;width:100%;table-layout:fixed}\n\
@@ -200,20 +201,24 @@ pub fn html_report(names: [&str; 2], comparison: &Comparison, texts: [&str; 2], 
          td{vertical-align:top;padding:0 4px;font:12px 'Courier New',Menlo,monospace;white-space:pre-wrap;word-break:break-all}\n\
          .n{width:4em;text-align:right;color:#606060;background:#f0f0f0}.d{background:#efcb05}.g{background:#c0c0c0}\n\
          .i{background:#fbf2bf}.w{background:#f1e2ad}.gap td{background:#e8e8e8;text-align:center;color:#606060}\n\
-         *{print-color-adjust:exact;-webkit-print-color-adjust:exact}\n</style></head><body>\n<table>\n\
-         <colgroup><col style=\"width:4em\"><col><col style=\"width:4em\"><col></colgroup>\n",
+         *{print-color-adjust:exact;-webkit-print-color-adjust:exact}\n</style></head><body>\n<table>\n",
     );
-    let _ = writeln!(out, "<tr><th colspan=\"2\">{}</th><th colspan=\"2\">{}</th></tr>", escape(names[0]), escape(names[1]));
-    let cell = |out: &mut String, side: Side, line: Option<u32>, class: &str| {
+    let _ = writeln!(out, "<colgroup>{}</colgroup>", "<col style=\"width:4em\"><col>".repeat(panes.len()));
+    out.push_str("<tr>");
+    for (_, name, _) in panes {
+        let _ = write!(out, "<th colspan=\"2\">{}</th>", escape(name));
+    }
+    out.push_str("</tr>\n");
+    let cell = |out: &mut String, (side, lines): &(Side, Vec<&str>), line: Option<u32>, class: &str| {
         let Some(line) = line else {
             out.push_str("<td class=\"n\"></td><td class=\"g\"></td>");
             return;
         };
         let _ = write!(out, "<td class=\"n\">{}</td><td class=\"{class}\">", line + 1);
-        let text = lines[side.index()][line as usize];
+        let text = lines[line as usize];
         // 行内差异的列是 UTF-16 单元，要换成字节。
         let mut done = 0;
-        let spans = comparison.inline(side);
+        let spans = comparison.inline(*side);
         let from = spans.partition_point(|s| s.line < line);
         for span in spans[from..].iter().take_while(|s| s.line == line) {
             let (start, end) = (byte_at(text, span.columns.start), byte_at(text, span.columns.end));
@@ -224,15 +229,16 @@ pub fn html_report(names: [&str; 2], comparison: &Comparison, texts: [&str; 2], 
         out.push_str("</td>");
     };
     // 两处差异之间相同的行；太长时只留靠近差异的几行。
-    let same = |out: &mut String, l: u32, r: u32, count: u32, first: bool, last: bool| {
+    let same = |out: &mut String, starts: &[u32], count: u32, first: bool, last: bool| {
         let (head, tail) = match hunk_context {
             None => (count, 0),
             Some(n) => (if first { 0 } else { n.min(count) }, if last { 0 } else { n.min(count) }),
         };
         let row = |out: &mut String, i: u32| {
             out.push_str("<tr>");
-            cell(out, Side::Left, Some(l + i), "");
-            cell(out, Side::Right, Some(r + i), "");
+            for (pane, start) in lines.iter().zip(starts) {
+                cell(out, pane, Some(start + i), "");
+            }
             out.push_str("</tr>\n");
         };
         if head + tail >= count {
@@ -240,23 +246,25 @@ pub fn html_report(names: [&str; 2], comparison: &Comparison, texts: [&str; 2], 
             return;
         }
         (0..head).for_each(|i| row(out, i));
-        let _ = writeln!(out, "<tr class=\"gap\"><td colspan=\"4\">…… 省略 {} 行 ……</td></tr>", count - head - tail);
+        let _ = writeln!(out, "<tr class=\"gap\"><td colspan=\"{}\">…… 省略 {} 行 ……</td></tr>", 2 * lines.len(), count - head - tail);
         (count - tail..count).for_each(|i| row(out, i));
     };
-    let (mut l, mut r) = (0, 0);
+    let mut starts = vec![0; lines.len()];
     for (i, h) in comparison.hunks.iter().enumerate() {
-        same(&mut out, l, r, h.left.start - l, i == 0, false);
+        same(&mut out, &starts, h.range(lines[0].0).start - starts[0], i == 0, false);
         let class = if h.ignored { "i" } else { "d" };
         for row in 0..h.rows() {
-            let line = |own: &std::ops::Range<u32>| Some(own.start + row).filter(|l| *l < own.end);
             out.push_str("<tr>");
-            cell(&mut out, Side::Left, line(&h.left), class);
-            cell(&mut out, Side::Right, line(&h.right), class);
+            for pane in &lines {
+                let own = h.range(pane.0);
+                cell(&mut out, pane, Some(own.start + row).filter(|l| *l < own.end), class);
+            }
             out.push_str("</tr>\n");
         }
-        (l, r) = (h.left.end, h.right.end);
+        starts = lines.iter().map(|(side, _)| h.range(*side).end).collect();
     }
-    same(&mut out, l, r, comparison.line_counts[0] - l, comparison.hunks.is_empty(), true);
+    let rest = lines[0].1.len() as u32 - starts[0];
+    same(&mut out, &starts, rest, comparison.hunks.is_empty(), true);
     let _ = writeln!(out, "</table>\n<p>共 {} 处差异。由 nmerge 生成。</p></body></html>", comparison.significant());
     out
 }

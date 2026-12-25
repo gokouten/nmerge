@@ -16,6 +16,7 @@ impl Move {
         match side {
             Side::Left => self.left.clone(),
             Side::Right => self.right.clone(),
+            Side::Middle => 0..0,
         }
     }
 }

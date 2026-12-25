@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::compare::{Comparison, Side};
+use crate::compare::{Comparison, Hunk, Odd, Side};
 
 /// 用 `text` 替换目标中 `start..end` 的内容。位置是（行，UTF-16 列）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,31 +33,57 @@ fn replace_lines(target: &[&str], range: Range<u32>, lines: &[&str]) -> Edit {
     }
 }
 
-/// 把第 `hunk` 处差异从 `from` 复制到另一侧。`texts` 是对比时的左右文本行。
-pub fn copy_hunk(comparison: &Comparison, texts: [&[&str]; 2], hunk: usize, from: Side) -> Option<Edit> {
-    let h = comparison.hunks.get(hunk)?;
-    let source = h.range(from);
-    Some(replace_lines(
-        texts[from.other().index()],
-        h.range(from.other()),
-        &texts[from.index()][source.start as usize..source.end as usize],
-    ))
+/// 对 `to` 的编辑，每处差异各取自哪一栏由 `taken` 说明（按先后）。`texts` 是对比时各栏的
+/// 文本行，按 [`Side::index`] 排；位置都以复制前的文本计。
+///
+/// 挨在一起的几处并成一个编辑：到了文末要连带改上一行的换行，分开就会互相重叠。
+fn edits(comparison: &Comparison, texts: &[&[&str]], taken: &[(usize, Side)], to: Side) -> Vec<Edit> {
+    let mut pieces: Vec<(Range<u32>, Vec<&str>)> = Vec::new();
+    for &(hunk, from) in taken {
+        let Some(h) = comparison.hunks.get(hunk) else { continue };
+        let (source, target) = (h.range(from), h.range(to));
+        let lines = &texts[from.index()][source.start as usize..source.end as usize];
+        match pieces.last_mut().filter(|(range, _)| range.end == target.start) {
+            Some((range, all)) => {
+                range.end = target.end;
+                all.extend(lines);
+            }
+            None => pieces.push((target, lines.to_vec())),
+        }
+    }
+    pieces.into_iter().map(|(range, lines)| replace_lines(texts[to.index()], range, &lines)).collect()
 }
 
-/// 复制若干处差异，作为一组编辑（位置都以复制前的目标文本计）。
+/// 把若干处差异从 `from` 复制到 `to`。
 pub fn copy_hunks(
     comparison: &Comparison,
-    texts: [&[&str]; 2],
+    texts: &[&[&str]],
     hunks: impl IntoIterator<Item = usize>,
     from: Side,
+    to: Side,
 ) -> Vec<Edit> {
-    hunks.into_iter().filter_map(|i| copy_hunk(comparison, texts, i, from)).collect()
+    let taken: Vec<_> = hunks.into_iter().map(|i| (i, from)).collect();
+    edits(comparison, texts, &taken, to)
 }
 
 /// 复制全部计数的差异。
-pub fn copy_all(comparison: &Comparison, texts: [&[&str]; 2], from: Side) -> Vec<Edit> {
+pub fn copy_all(comparison: &Comparison, texts: &[&[&str]], from: Side, to: Side) -> Vec<Edit> {
     let all = (0..comparison.hunks.len()).filter(|&i| !comparison.hunks[i].ignored);
-    copy_hunks(comparison, texts, all, from)
+    copy_hunks(comparison, texts, all, from, to)
+}
+
+/// 自动合并到中间：只有一侧改过的取那一侧，两侧改得一样的取左侧，冲突留着不动。
+/// 返回哪几处取自哪一侧，和对中间那一栏的编辑。
+pub fn auto_merge(comparison: &Comparison, texts: &[&[&str]]) -> (Vec<(usize, Side)>, Vec<Edit>) {
+    let source = |h: &Hunk| match h.odd {
+        Odd::One(Side::Right) => Some(Side::Right),
+        Odd::One(_) => Some(Side::Left),
+        Odd::All => None,
+    };
+    let hunks = comparison.hunks.iter().enumerate().filter(|(_, h)| !h.ignored);
+    let taken: Vec<_> = hunks.filter_map(|(i, h)| Some((i, source(h)?))).collect();
+    let edits = edits(comparison, texts, &taken, Side::Middle);
+    (taken, edits)
 }
 
 /// 在纯文本上执行编辑，供测试和没有编辑器的平台使用。编辑须按位置排序、互不重叠。

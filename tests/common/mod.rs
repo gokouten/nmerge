@@ -17,23 +17,36 @@ pub struct Case {
 
 /// 在各自的临时目录里打开两个文件。
 pub fn open(name: &str, left: &str, right: &str) -> Case {
+    start(name, &[("left.txt", left), ("right.txt", right)])
+}
+
+/// 打开三个文件：左、中、右。
+pub fn open_three(name: &str, [left, middle, right]: [&str; 3]) -> Case {
+    start(name, &[("left.txt", left), ("middle.txt", middle), ("right.txt", right)])
+}
+
+/// 只打开一个文件。
+pub fn open_one(name: &str, file: &str, text: &str) -> Case {
+    start(name, &[(file, text)])
+}
+
+fn start(name: &str, files: &[(&str, &str)]) -> Case {
     let dir = std::env::temp_dir().join(format!("nmerge-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let paths = ["left.txt", "right.txt"].map(|n| dir.join(n));
-    fs::write(&paths[0], left).unwrap();
-    fs::write(&paths[1], right).unwrap();
-    let files = paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>();
-    let root = Root::new::<Workspace>(move || WorkspaceProps { files: files.clone().into() });
+    for (name, text) in files {
+        fs::write(dir.join(name), text).unwrap();
+    }
+    let paths = files.iter().map(|(name, _)| dir.join(name).display().to_string()).collect::<Vec<_>>();
+    let shown = paths[paths.len() - 1].clone();
+    let root = Root::new::<Workspace>(move || WorkspaceProps { files: paths.clone().into() });
     // 默认是手机，换成桌面才有窗口。
     let mut config = EngineConfig::new(root);
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
     let mut app = Headless::start(config).unwrap();
-    let [left, right] = paths;
     // 空窗口也显示“完全相同”，所以先等文件读进来。
-    let shown = right.display().to_string();
-    app.wait_for(shown.as_str()).unwrap();
-    Case { app, left, right }
+    app.wait_until("文件读进来", Duration::from_secs(5), |s| s.texts().iter().any(|t| t.contains(&shown))).unwrap();
+    Case { app, left: dir.join("left.txt"), right: dir.join("right.txt") }
 }
 
 impl Case {

@@ -1,6 +1,6 @@
 //! 命令：菜单、工具栏和快捷键共用的一份定义。
 
-use nmerge_core::{Eol, Side, Whitespace};
+use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace};
 use nsh_base::editor::EditorCommand;
 use nsh_core::element::desktop::{on_quit_request, quit};
 use nsh_core::{element::desktop::current_window, keymap::When, prelude::*};
@@ -9,14 +9,17 @@ use crate::{
     app::{App, Doc},
     dialogs,
     folder::FolderCommand,
-    store::{Esc, SIDES, Store, ViewOptions},
+    store::{Esc, Store, ViewOptions, conflict},
     ui::{theme, tool_button::ToolSize},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
     New,
+    New3,
     Open,
+    /// 打开带冲突标记的文件。
+    OpenConflict,
     OpenSide(Side),
     Save,
     SaveSide(Side),
@@ -44,7 +47,8 @@ pub enum Command {
     Context(Option<u32>),
     Ruler,
     Wrap,
-    SwapPanes,
+    /// 交换两栏。
+    SwapPanes(Side, Side),
     Toolbar(ToolSize),
     StatusBar,
     DiffPane,
@@ -57,9 +61,18 @@ pub enum Command {
     Last,
     NextOnly(Side),
     PreviousOnly(Side),
+    /// 下一处这两栏互不相同的差异，三路对比才有。
+    NextBetween(Side, Side),
+    PreviousBetween(Side, Side),
+    NextConflict,
+    PreviousConflict,
+    AutoMerge,
+    /// 向右或向左复制：从 `Side` 往对面，三路时见 [`Store::route`]。
     CopyFrom(Side),
-    /// 从另一侧复制到活动窗格，或反过来：WinMerge 的“从左侧/右侧复制”。
+    /// 从活动窗格左边或右边的一栏复制过来。
     CopyIntoActive(Side),
+    /// 从一栏复制到另一栏。
+    CopyBetween(Side, Side),
     CopyAndAdvance(Side),
     CopyAll(Side),
     NextPane,
@@ -189,6 +202,19 @@ const IN_TEXT: &[(&str, Command)] = &[
     ("alt+home", First),
     ("alt+enter", Current),
     ("alt+end", Last),
+    ("alt+shift+down", NextConflict),
+    ("shift+f8", NextConflict),
+    ("alt+shift+up", PreviousConflict),
+    ("shift+f7", PreviousConflict),
+    ("ctrl+alt+m", AutoMerge),
+    ("alt+1", NextBetween(Side::Left, Side::Middle)),
+    ("alt+shift+1", PreviousBetween(Side::Left, Side::Middle)),
+    ("alt+2", NextBetween(Side::Left, Side::Right)),
+    ("alt+shift+2", PreviousBetween(Side::Left, Side::Right)),
+    ("alt+3", NextBetween(Side::Middle, Side::Right)),
+    ("alt+shift+3", PreviousBetween(Side::Middle, Side::Right)),
+    ("alt+8", NextOnly(Side::Middle)),
+    ("alt+shift+8", PreviousOnly(Side::Middle)),
     ("alt+7", NextOnly(Side::Left)),
     ("alt+shift+7", PreviousOnly(Side::Left)),
     ("alt+9", NextOnly(Side::Right)),
@@ -214,7 +240,9 @@ const IN_TEXT: &[(&str, Command)] = &[
     ("mod+shift+f2", ClearBookmarks),
     ("mod+shift+c", CopyWithLineNumbers),
     ("mod+1", CopyDifferenceText(Side::Left)),
-    ("mod+2", CopyDifferenceText(Side::Right)),
+    // 两路时第二栏就是右侧，见 `CopyDifferenceText` 的执行。
+    ("mod+2", CopyDifferenceText(Side::Middle)),
+    ("mod+3", CopyDifferenceText(Side::Right)),
     ("mod+shift+z", Redo),
     ("f9", MergeMode),
     ("mod+f7", ToFile(self::ToFile::Previous)),
@@ -238,7 +266,7 @@ impl Command {
             return false;
         }
         match self {
-            New | Open | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar => true,
+            New | New3 | Open | OpenConflict | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | About | Toolbar(_) | StatusBar | TabBar => true,
             CloseTab | CloseAllTabs => app.doc().is_some(),
             SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
             _ => match app.doc() {
@@ -273,6 +301,10 @@ impl Command {
             New => {
                 app.new_text();
             }
+            New3 => {
+                app.new_three();
+            }
+            OpenConflict => app.open_conflict(),
             Open => dialogs::open(app),
             OpenClipboard => app.open_clipboard(),
             GeneratePatch => dialogs::patch(app),
@@ -302,20 +334,31 @@ impl Command {
     fn enabled_in_text(self, store: &Store) -> bool {
         let modified = |s: Side| store.pane(s).modified.get();
         match self {
-            Save => SIDES.into_iter().any(modified),
+            // 两路对比没有中间一栏，但 Ctrl+2 在两路时指右侧。
+            OpenSide(Side::Middle) | SaveSide(Side::Middle) | SaveAs(Side::Middle) | ReadOnly(Side::Middle)
+            | NextOnly(Side::Middle) | PreviousOnly(Side::Middle) | NextBetween(..) | PreviousBetween(..)
+            | SwapPanes(Side::Middle, _) | SwapPanes(_, Side::Middle)
+                if !store.three => false,
+            NextConflict | PreviousConflict => store.compared.with(|c| store.three && c.comparison.hunks.iter().any(conflict)),
+            AutoMerge => store.three && store.significant() > 0 && !store.pane(Side::Middle).read_only.get(),
+            Save => store.sides().iter().copied().any(modified),
             SaveSide(s) => modified(s),
             CopyDifferenceText(_) => store.significant() > 0,
             OpenOutside { .. } => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
             OpenInEditor => store.pane(store.active.get()).document.with(|d| d.path.is_some()),
-            Reload => SIDES.into_iter().any(|s| store.pane(s).document.with(|d| d.path.is_some())),
+            Reload => store.sides().iter().any(|s| store.pane(*s).document.with(|d| d.path.is_some())),
             Undo => store.history.can_undo(),
             Redo => store.history.can_redo(),
             Cut | Paste => !store.pane(store.active.get()).read_only.get(),
             Next | Previous | First | Current | Last | SelectLineDifference | SelectPreviousLineDifference
-            | NextOnly(_) | PreviousOnly(_) => store.significant() > 0,
-            CopyFrom(s) | CopyAndAdvance(s) | CopyAll(s) => store.can_copy_to(s.other()),
+            | NextOnly(_) | PreviousOnly(_) | NextBetween(..) | PreviousBetween(..) => store.significant() > 0,
+            CopyFrom(s) | CopyAndAdvance(s) | CopyAll(s) => store.can_copy_to(store.route(s.other()).1),
+            CopyBetween(_, to) => store.can_copy_to(to),
             ToFile(_) => store.origin.with(|o| o.is_some()),
-            CopyIntoActive(s) => store.active.get() != s && store.can_copy_to(s.other()),
+            CopyIntoActive(s) => {
+                let active = store.active.get();
+                store.beside(active, s == Side::Right).is_some() && store.can_copy_to(active)
+            }
             _ => true,
         }
     }
@@ -356,7 +399,7 @@ impl Command {
         let view = |f: &dyn Fn(&mut ViewOptions)| store.view.update(|v| f(v));
         match self {
             OpenSide(s) => store.open(Some(s)),
-            Save => store.save(&SIDES),
+            Save => store.save(store.sides()),
             SaveSide(s) => store.save(&[s]),
             SaveAs(s) => store.save_as(s),
             ReadOnly(s) => {
@@ -386,7 +429,7 @@ impl Command {
             Ruler => view(&|v| v.ruler = !v.ruler),
             Wrap => view(&|v| v.wrap = !v.wrap),
             ViewLineDifferences => store.options.update(|o| o.inline = !o.inline),
-            SwapPanes => store.swap(),
+            SwapPanes(a, b) => store.swap(a, b),
             DiffPane => view(&|v| v.diff_pane = !v.diff_pane),
             LocationPane => view(&|v| v.location_pane = !v.location_pane),
             Refresh => store.refresh(),
@@ -395,13 +438,27 @@ impl Command {
             First => store.first(),
             Current => store.current(),
             Last => store.last(),
-            NextOnly(s) => store.next(move |h| h.range(s.other()).is_empty()),
-            PreviousOnly(s) => store.previous(move |h| h.range(s.other()).is_empty()),
-            CopyFrom(s) | CopyIntoActive(s) => store.copy(s, false),
-            CopyAndAdvance(s) => store.copy(s, true),
-            CopyAll(s) => store.copy_everything(s),
+            NextOnly(s) => store.next(only(store, s)),
+            PreviousOnly(s) => store.previous(only(store, s)),
+            NextBetween(a, b) => store.next(between(a, b)),
+            PreviousBetween(a, b) => store.previous(between(a, b)),
+            NextConflict => store.next(conflict),
+            PreviousConflict => store.previous(conflict),
+            AutoMerge => store.auto_merge(),
+            CopyFrom(s) => store.copy(untracked(|| store.route(s.other())), false),
+            CopyAndAdvance(s) => store.copy(untracked(|| store.route(s.other())), true),
+            CopyAll(s) => store.copy_everything(untracked(|| store.route(s.other()))),
+            CopyBetween(from, to) => store.copy((from, to), false),
+            CopyIntoActive(s) => {
+                let active = store.active.get_untracked();
+                if let Some(from) = store.beside(active, s == Side::Right) {
+                    store.copy((from, active), false);
+                }
+            }
             NextPane => {
-                let next = store.active.get_untracked().other();
+                let next = store.beside(store.active.get_untracked(), true).unwrap_or(Side::Left);
+                // 焦点的消息晚一步才到，连按两次时不能等它。
+                store.active.set(next);
                 if let Some(api) = store.pane(next).api() {
                     api.focus();
                 }
@@ -438,7 +495,7 @@ impl Command {
             PreviousBookmark => store.next_bookmark(false),
             ClearBookmarks => store.clear_bookmarks(),
             CopyWithLineNumbers => store.copy_with_line_numbers(),
-            CopyDifferenceText(s) => store.copy_difference_text(s),
+            CopyDifferenceText(s) => store.copy_difference_text(if s == Side::Middle && !store.three { Side::Right } else { s }),
             Encoding => dialogs::encoding(store),
             Highlight => view(&|v| v.highlight = !v.highlight),
             Language(s, name) => store.pane(s).language.set(name),
@@ -450,6 +507,19 @@ impl Command {
             // 其余的在 `run` 里做完了。
             _ => {}
         }
+    }
+}
+
+/// 只有 `side` 与别的栏不同的差异。两路时是只有这一侧才有的行。
+fn only(store: Store, side: Side) -> impl Fn(&Hunk) -> bool {
+    move |h| if store.three { h.odd == Odd::One(side) } else { h.range(side.other()).is_empty() }
+}
+
+/// 这两栏互不相同的差异。
+fn between(a: Side, b: Side) -> impl Fn(&Hunk) -> bool {
+    move |h| match h.odd {
+        Odd::All => true,
+        Odd::One(side) => side == a || side == b,
     }
 }
 

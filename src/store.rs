@@ -8,7 +8,8 @@ use std::{
 };
 
 use nmerge_core::{
-    CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Options, Side, Skip, Stamp, TextFile, copy_all, copy_hunk, copy_hunks, lines_of,
+    CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Side, Skip, Stamp, TextFile, auto_merge, copy_hunks, lines_of,
+    Conflicts,
 };
 use nsh_base::{
     Editor,
@@ -26,12 +27,18 @@ use crate::{
     ui::{theme::{self, Palette}, tool_button::ToolSize},
 };
 
+/// 两路对比和文件夹对比的两栏。文本对比用 [`Store::sides`]，它可能是三栏。
 pub const SIDES: [Side; 2] = [Side::Left, Side::Right];
+/// 三路对比的三栏，按画面从左到右。
+const THREE: [Side; 3] = [Side::Left, Side::Middle, Side::Right];
+/// 三栏按 [`Side::index`] 排。每栏一份的数据都照这个次序放。
+const EVERY: [Side; 3] = [Side::Left, Side::Right, Side::Middle];
 
 pub fn side_name(side: Side) -> &'static str {
     match side {
         Side::Left => "左侧",
         Side::Right => "右侧",
+        Side::Middle => "中间",
     }
 }
 
@@ -40,8 +47,16 @@ pub fn side_name(side: Side) -> &'static str {
 pub struct Document {
     /// 没有路径的是新建的未命名文本。
     pub path: Option<PathBuf>,
+    /// 没有路径时显示的名字，比如冲突文件里的一份。
+    pub label: Option<String>,
     pub file: Arc<TextFile>,
     pub stamp: Option<Stamp>,
+}
+
+impl Document {
+    pub fn opened(path: PathBuf, file: TextFile, stamp: Stamp) -> Document {
+        Document { path: Some(path), label: None, file: Arc::new(file), stamp: Some(stamp) }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -111,17 +126,15 @@ impl Pane {
     pub fn title(&self) -> String {
         self.document.with(|d| match &d.path {
             Some(p) => p.display().to_string(),
-            None => "未命名".to_owned(),
+            None => d.label.clone().unwrap_or_else(|| "未命名".to_owned()),
         })
     }
 
     /// 文件名，用在标签和窗口标题里。
     pub fn name(&self) -> String {
         self.document.with(|d| {
-            d.path
-                .as_ref()
-                .and_then(|p| p.file_name())
-                .map_or_else(|| "未命名".to_owned(), |n| n.to_string_lossy().into_owned())
+            let file = d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+            file.or_else(|| d.label.clone()).unwrap_or_else(|| "未命名".to_owned())
         })
     }
 }
@@ -134,9 +147,11 @@ fn converted(document: Signal<DocumentRef>) -> bool {
 /// 对比所依据的全部内容。
 #[derive(Clone, Default)]
 pub struct Source {
-    pub texts: [SharedString; 2],
+    pub three: bool,
+    /// 按 [`Side::index`] 排；两路时中间是空的。
+    pub texts: [SharedString; 3],
     /// 提供换行符。
-    files: [Arc<TextFile>; 2],
+    files: [Arc<TextFile>; 3],
     options: Options,
     comments: Option<CommentStyle>,
 }
@@ -144,14 +159,14 @@ pub struct Source {
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         let same_files = self.files.iter().zip(&other.files).all(|(a, b)| Arc::ptr_eq(a, b));
-        same_files && self.options == other.options && self.comments == other.comments && self.texts == other.texts
+        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.texts == other.texts
     }
 }
 
 impl Source {
-    /// 每侧各个换行是哪种。
-    pub fn eols(&self) -> [Eols; 2] {
-        SIDES.map(|s| self.files[s.index()].eols(&self.texts[s.index()]))
+    /// 每栏各个换行是哪种。
+    pub fn eols(&self) -> [Eols; 3] {
+        EVERY.map(|s| self.files[s.index()].eols(&self.texts[s.index()]))
     }
 }
 
@@ -278,7 +293,10 @@ pub struct Store {
     pub app: App,
     /// 从文件夹对比里打开时，是哪个文件夹的哪个条目（左侧的相对路径）。
     pub origin: Signal<Option<(Folder, String)>>,
-    pub panes: [Pane; 2],
+    /// 三路对比。开标签时就定了，不会再变。
+    pub three: bool,
+    /// 按 [`Side::index`] 排；两路时最后一个闲着。
+    panes: [Pane; 3],
     pub active: Signal<Side>,
     pub options: Signal<Options>,
     pub view: Signal<ViewOptions>,
@@ -291,36 +309,37 @@ pub struct Store {
     pub find: Find,
     pub font: Signal<SharedString>,
     pub palette: Signal<Palette>,
-    /// 左栏占的宽度比例。
-    pub split: Signal<f32>,
+    /// 每栏占的宽度比例，按 [`Side::index`] 排，加起来是 1。
+    pub shares: Signal<[f32; 3]>,
     pub panes_width: Signal<f32>,
     /// 合并模式（F9）：方向键不用按 Alt。
     pub merging: Signal<bool>,
     /// 每栏已知的滚动位置，用来分辨是用户滚的还是同步滚的。
-    pub(crate) offsets: [Stored<Point<Points>>; 2],
+    pub(crate) offsets: [Stored<Point<Points>>; 3],
     /// 正在带动另一栏滚动的是哪一栏，以及它上次滚动的时刻。
     pub(crate) leader: Stored<Option<(Side, Instant)>>,
     /// 已经约好稍后检查两栏是否对齐。
     pub(crate) settling: Stored<bool>,
     /// 现在藏起来的行，见“差异上下文”。
     pub skips: Signal<Vec<Skip>>,
-    /// 所在的标签。后台任务归它管，见 [`Store::start`]。
     /// 用户说过不用重新加载的那一版。
-    declined: [Stored<Option<Stamp>>; 2],
+    declined: [Stored<Option<Stamp>>; 3],
+    /// 所在的标签。后台任务归它管，见 [`Store::start`]。
     pub(crate) owner: Owner,
     /// 后台对比的序号，旧结果作废。
     generation: Stored<u64>,
 }
 
-/// 两侧合计不超过这么多字节时，改动后立即对比；更大的放到后台。
+/// 几栏合计不超过这么多字节时，改动后立即对比；更大的放到后台。
 const INSTANT: usize = 256 * 1024;
 
 impl Store {
-    pub fn new(app: App) -> Store {
+    pub fn new(app: App, three: bool) -> Store {
         let store = Store {
             app,
             origin: signal(None),
-            panes: [Pane::new(), Pane::new()],
+            three,
+            panes: [Pane::new(), Pane::new(), Pane::new()],
             active: signal(Side::Left),
             options: app.shared.options,
             view: app.shared.view,
@@ -332,14 +351,14 @@ impl Store {
             find: Find::new(),
             font: app.shared.font,
             palette: app.shared.palette,
-            split: signal(0.5),
+            shares: signal(if three { [1.0 / 3.0; 3] } else { [0.5, 0.5, 0.0] }),
             panes_width: signal(0.0),
             merging: signal(false),
-            offsets: [stored(Point::default()), stored(Point::default())],
+            offsets: std::array::from_fn(|_| stored(Point::default())),
             leader: stored(None),
             settling: stored(false),
             skips: signal(Vec::new()),
-            declined: [stored(None), stored(None)],
+            declined: std::array::from_fn(|_| stored(None)),
             owner: Owner::current(),
             generation: stored(0),
         };
@@ -364,6 +383,35 @@ impl Store {
         store
     }
 
+    /// 画面上从左到右的各栏。
+    pub fn sides(&self) -> &'static [Side] {
+        if self.three { &THREE } else { &SIDES }
+    }
+
+    /// 从左数第几栏。
+    fn place(&self, side: Side) -> usize {
+        self.sides().iter().position(|s| *s == side).unwrap_or(0)
+    }
+
+    /// `side` 左边或右边的那一栏。
+    pub fn beside(&self, side: Side, right: bool) -> Option<Side> {
+        let at = self.place(side);
+        self.sides().get(if right { at + 1 } else { at.checked_sub(1)? }).copied()
+    }
+
+    /// 向右（`toward` 是右）或向左复制时，从哪一栏到哪一栏。三路时以活动窗格为准，
+    /// 复制到它旁边的一栏；已经在最边上，就从旁边复制过来。
+    pub fn route(&self, toward: Side) -> (Side, Side) {
+        if !self.three {
+            return (toward.other(), toward);
+        }
+        let (active, right) = (self.active.get(), toward == Side::Right);
+        match self.beside(active, right) {
+            Some(to) => (active, to),
+            None => (self.beside(active, !right).unwrap_or(active), active),
+        }
+    }
+
     pub fn pane(&self, side: Side) -> Pane {
         self.panes[side.index()]
     }
@@ -377,13 +425,14 @@ impl Store {
 
     /// 现在该对比的内容。
     fn source(&self) -> Source {
-        let documents = SIDES.map(|s| self.pane(s).document.get());
+        let documents = EVERY.map(|s| self.pane(s).document.get());
         let extension = |d: &DocumentRef| {
             let extension = d.path.as_ref()?.extension()?;
             CommentStyle::of_extension(&extension.to_string_lossy())
         };
         Source {
-            texts: SIDES.map(|s| self.pane(s).text.get()),
+            three: self.three,
+            texts: EVERY.map(|s| self.pane(s).text.get()),
             comments: documents.iter().find_map(extension),
             files: documents.map(|d| d.file.clone()),
             options: self.options.get(),
@@ -393,7 +442,7 @@ impl Store {
     fn recompare(&self, source: Source) {
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
-        if source.texts[0].len() + source.texts[1].len() <= INSTANT {
+        if source.texts.iter().map(|t| t.len()).sum::<usize>() <= INSTANT {
             self.show(compare(source));
             return;
         }
@@ -494,12 +543,12 @@ impl Store {
         }
     }
 
-    /// 选中第 `index` 处差异：两栏光标移到其首行，并滚动到可见处。
+    /// 选中第 `index` 处差异：各栏光标移到其首行，并滚动到可见处。
     pub fn go_to(&self, index: usize) {
         let compared = self.compared.get_untracked();
         let Some(hunk) = compared.comparison.hunks.get(index) else { return };
         self.current.set(Some(index));
-        for side in SIDES {
+        for &side in self.sides() {
             let last = compared.comparison.line_counts[side.index()].saturating_sub(1);
             let line = hunk.range(side).start.min(last);
             if let Some(api) = self.pane(side).api() {
@@ -533,51 +582,75 @@ impl Store {
         self.current.get_untracked().or_else(|| comparison.hunk_at(side, line)).into_iter().collect()
     }
 
-    /// 把选中的差异从 `from` 复制到另一侧；`advance` 时接着跳到下一处。
-    pub fn copy(&self, from: Side, advance: bool) {
+    /// 把选中的差异从 `from` 复制到 `to`；`advance` 时接着跳到下一处。
+    pub fn copy(&self, (from, to): (Side, Side), advance: bool) {
         let compared = self.fresh();
         let chosen = self.chosen(&compared);
         if chosen.is_empty() {
             self.say("先选中一处差异");
             return;
         }
-        let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
-        let lines = [&texts[0][..], &texts[1][..]];
-        let edits = match chosen.as_slice() {
-            [one] => copy_hunk(&compared.comparison, lines, *one, from).into_iter().collect(),
-            many => copy_hunks(&compared.comparison, lines, many.iter().copied(), from),
-        };
-        if self.apply(from.other(), edits) {
-            self.copy_eols(&compared, &chosen, from);
-            self.current.set(None);
-            if advance {
-                self.next(|_| true);
-            }
+        if self.copy_chosen(&compared, &chosen, from, to) && advance {
+            self.next(|_| true);
         }
     }
 
-    pub fn copy_everything(&self, from: Side) {
+    pub fn copy_everything(&self, (from, to): (Side, Side)) {
+        let compared = self.fresh();
+        let hunks = &compared.comparison.hunks;
+        let chosen: Vec<usize> = (0..hunks.len()).filter(|&i| !hunks[i].ignored).collect();
+        self.copy_chosen(&compared, &chosen, from, to);
+    }
+
+    fn copy_chosen(&self, compared: &Compared, chosen: &[usize], from: Side, to: Side) -> bool {
+        let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
+        let lines = texts.each_ref().map(|t| &t[..]);
+        let edits = copy_hunks(&compared.comparison, &lines, chosen.iter().copied(), from, to);
+        if edits.is_empty() || !self.apply(to, edits) {
+            return false;
+        }
+        let taken: Vec<_> = chosen.iter().map(|&i| (i, from)).collect();
+        self.copy_eols(compared, &taken, to);
+        self.current.set(None);
+        true
+    }
+
+    /// 自动合并到中间一栏，然后停在第一处冲突上。
+    pub fn auto_merge(&self) {
+        // 分清是谁改的，靠中间还是共同祖先；改过以后就分不清了，再合并会把合并好的又换回去。
+        if self.pane(Side::Middle).modified.get_untracked() {
+            return self.say("中间已经改过，要重新自动合并请先撤销或重新加载");
+        }
         let compared = self.fresh();
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
-        let chosen: Vec<usize> = (0..compared.comparison.hunks.len()).filter(|&i| !compared.comparison.hunks[i].ignored).collect();
-        let edits = copy_all(&compared.comparison, [&texts[0], &texts[1]], from);
-        if !edits.is_empty() && self.apply(from.other(), edits) {
-            self.copy_eols(&compared, &chosen, from);
+        let (taken, edits) = auto_merge(&compared.comparison, &texts.each_ref().map(|t| &t[..]));
+        if !taken.is_empty() {
+            if !self.apply(Side::Middle, edits) {
+                return;
+            }
+            self.copy_eols(&compared, &taken, Side::Middle);
             self.current.set(None);
+        }
+        // 合并过的地方仍是差异（中间和没改的那一侧不同），冲突另外数。
+        let conflicts = compared.comparison.hunks.iter().filter(|h| conflict(h)).count();
+        self.say(format!("自动合并了 {} 处，还有 {conflicts} 处冲突", taken.len()));
+        let first = self.fresh().comparison.next(None, conflict);
+        if let Some(i) = first {
+            self.go_to(i);
         }
     }
 
-    /// 刚复制过去的行连换行符一起带过去，否则只差换行符的差异复制后还在。
-    fn copy_eols(&self, compared: &Compared, chosen: &[usize], from: Side) {
+    /// 刚复制到 `to` 的行连换行符一起带过去，否则只差换行符的差异复制后还在。
+    /// `taken` 是复制了哪几处、各取自哪一栏。
+    fn copy_eols(&self, compared: &Compared, taken: &[(usize, Side)], to: Side) {
         let eols = compared.source.eols();
-        if compared.source.options.ignore_eol || eols[0] == eols[1] {
+        if compared.source.options.ignore_eol || taken.iter().all(|(_, from)| eols[from.index()] == eols[to.index()]) {
             return;
         }
-        let to = from.other();
         let mut shift = 0;
-        let copied: Vec<(u32, Vec<Eol>)> = chosen
+        let copied: Vec<(u32, Vec<Eol>)> = taken
             .iter()
-            .map(|&i| {
+            .map(|&(i, from)| {
                 let h = &compared.comparison.hunks[i];
                 let (source, target) = (h.range(from), h.range(to));
                 let start = (target.start as i64 + shift) as u32;
@@ -602,7 +675,12 @@ impl Store {
         let old = pane.document.get_untracked();
         let mut file = TextFile::clone(&old.file);
         change(&mut file);
-        pane.document.set(DocumentRef(Rc::new(Document { path: old.path.clone(), file: Arc::new(file), stamp: old.stamp })));
+        pane.document.set(DocumentRef(Rc::new(Document {
+            path: old.path.clone(),
+            label: old.label.clone(),
+            file: Arc::new(file),
+            stamp: old.stamp,
+        })));
     }
 
     /// 在 `side` 的编辑器里执行编辑，一步撤销。
@@ -668,7 +746,7 @@ impl Store {
 
     // 文件
 
-    /// 两栏一起换；没有路径的一栏清空成未命名文本。
+    /// 左右两栏一起换；没有路径的一栏清空成未命名文本。
     pub fn load_pair(&self, paths: [Option<PathBuf>; 2]) {
         let mut files = Vec::new();
         for (side, path) in SIDES.into_iter().zip(paths) {
@@ -696,7 +774,7 @@ impl Store {
             for (side, result, path) in read {
                 match result {
                     Ok((file, stamp)) => {
-                        this.put(side, Document { path: Some(path), file: Arc::new(file), stamp: Some(stamp) });
+                        this.put(side, Document::opened(path, file, stamp));
                     }
                     Err(e) => failed.push(format!("{}\n{e}", path.display())),
                 }
@@ -711,7 +789,7 @@ impl Store {
         });
     }
 
-    /// 两栏都打开后：记到最近的文件；换行符整个不同时问要不要忽略。
+    /// 全都打开后：记到最近的文件；换行符整个不同时问要不要忽略。
     async fn opened(&self) {
         let view = self.view.get_untracked();
         if view.scroll_to_first {
@@ -720,17 +798,17 @@ impl Store {
         if view.scroll_to_first_inline {
             self.select_line_difference(false);
         }
-        let documents = SIDES.map(|s| self.pane(s).document.get_untracked());
-        let [Some(left), Some(right)] = documents.each_ref().map(|d| d.path.as_ref()) else { return };
-        settings::remember(self.app.shared, [left, right].map(|p| p.display().to_string()));
-        let [l, r] = &documents;
-        let whole = !l.file.is_mixed_eol() && !r.file.is_mixed_eol() && l.file.eol() != r.file.eol();
-        let lines = l.file.text.contains('\n') && r.file.text.contains('\n');
-        if !whole || !lines || self.options.with_untracked(|o| o.ignore_eol) {
+        let documents: Vec<_> = self.sides().iter().map(|s| self.pane(*s).document.get_untracked()).collect();
+        let paths: Option<Vec<String>> = documents.iter().map(|d| Some(d.path.as_ref()?.display().to_string())).collect();
+        let Some(paths) = paths else { return };
+        settings::remember(self.app.shared, paths);
+        let whole = documents.iter().all(|d| !d.file.is_mixed_eol() && d.file.text.contains('\n'));
+        let same = documents.windows(2).all(|d| d[0].file.eol() == d[1].file.eol());
+        if !whole || same || self.options.with_untracked(|o| o.ignore_eol) {
             return;
         }
         let dialog = alert_dialog()
-            .title("两个文件的换行符不同")
+            .title("几个文件的换行符不同")
             .description("每一行都会算作差异。这次比较要忽略换行符的不同吗？")
             .action("ignore", "忽略")
             .cancel("compare", "不忽略");
@@ -752,7 +830,7 @@ impl Store {
                 }
                 match TextFile::load_as(&path, Some(&load)) {
                     Ok((file, stamp)) => {
-                        this.put(side, Document { path: Some(path), file: Arc::new(file), stamp: Some(stamp) });
+                        this.put(side, Document::opened(path, file, stamp));
                     }
                     Err(e) => return this.fail("无法打开文件", format!("{}\n{e}", path.display())).await,
                 }
@@ -783,11 +861,11 @@ impl Store {
         });
     }
 
-    /// 选择文件打开。`None` 时依次选左、右两个。
+    /// 选择文件打开。`None` 时从左到右依次选。
     pub fn open(&self, side: Option<Side>) {
         let this = *self;
         self.start(async move {
-            for side in side.map_or(SIDES.to_vec(), |s| vec![s]) {
+            for side in side.map_or(this.sides().to_vec(), |s| vec![s]) {
                 if !this.may_discard(&[side]).await {
                     return;
                 }
@@ -801,16 +879,17 @@ impl Store {
         });
     }
 
-    /// 拖进 `side` 的文件；一次拖两个就左右各一个。
+    /// 拖进 `side` 的文件；一次拖的个数与栏数相同时，从左到右各一个。
     pub fn dropped(&self, side: Side, paths: Vec<PathBuf>) {
-        if paths.iter().any(|p| p.is_dir()) {
+        if paths.iter().any(|p| p.is_dir()) || paths.len() > self.sides().len() {
             return self.app.dropped(paths);
         }
         let this = *self;
         self.start(async move {
-            let targets: Vec<(Side, PathBuf)> = match <[PathBuf; 2]>::try_from(paths) {
-                Ok([l, r]) => vec![(Side::Left, l), (Side::Right, r)],
-                Err(paths) => paths.into_iter().take(1).map(|p| (side, p)).collect(),
+            let targets: Vec<(Side, PathBuf)> = if paths.len() == this.sides().len() {
+                this.sides().iter().copied().zip(paths).collect()
+            } else {
+                paths.into_iter().take(1).map(|p| (side, p)).collect()
             };
             let sides: Vec<Side> = targets.iter().map(|t| t.0).collect();
             if this.may_discard(&sides).await {
@@ -822,10 +901,10 @@ impl Store {
     pub fn reload(&self) {
         let this = *self;
         self.start(async move {
-            if !this.may_discard(&SIDES).await {
+            if !this.may_discard(this.sides()).await {
                 return;
             }
-            for side in SIDES {
+            for &side in this.sides() {
                 if let Some(path) = this.pane(side).document.with_untracked(|d| d.path.clone()) {
                     this.load(vec![(side, path)]);
                 }
@@ -835,7 +914,7 @@ impl Store {
 
     /// 重新加载别的程序改过的文件。
     pub fn reload_changed(&self) {
-        let changed = SIDES.into_iter().filter_map(|side| {
+        let changed = self.sides().iter().filter_map(|&side| {
             let document = self.pane(side).document.get_untracked();
             let path = document.path.clone()?;
             let stamp = Stamp::of(&path).ok()?;
@@ -863,8 +942,28 @@ impl Store {
         }
     }
 
-    pub fn swap(&self) {
-        let [l, r] = self.panes;
+    /// 把冲突文件拆成的几份放进各栏。
+    pub fn put_conflict(&self, path: PathBuf, stamp: Stamp, file: TextFile, parts: Conflicts) {
+        let named = |kind: &str, name: &str| Some(if name.is_empty() { kind.to_owned() } else { format!("{kind}：{name}") });
+        let part = |text: String, label| {
+            let mut own = file.clone();
+            own.text = text;
+            Document { path: None, label, file: Arc::new(own), stamp: None }
+        };
+        let locked = [(Side::Left, "对方的", Some(parts.theirs)), (Side::Middle, "共同祖先", parts.base)];
+        for (side, kind, one) in locked {
+            if let Some((name, text)) = one {
+                self.pane(side).lock.set(true);
+                self.put(side, part(text, named(kind, &name)));
+            }
+        }
+        // 右边保存时写回原来的文件，所以一打开就算改过。
+        self.put(Side::Right, Document::opened(path, file, stamp));
+        self.pane(Side::Right).text.set(parts.ours.1.into());
+    }
+
+    pub fn swap(&self, one: Side, two: Side) {
+        let (l, r) = (self.pane(one), self.pane(two));
         batch(|| {
             swap(l.document, r.document);
             swap(l.text, r.text);
@@ -961,7 +1060,7 @@ impl Store {
         match written {
             Ok(Ok((file, stamp))) => {
                 self.say(format!("已保存 {}", path.display()));
-                pane.document.set(DocumentRef(Rc::new(Document { path: Some(path), file: Arc::new(file), stamp: Some(stamp) })));
+                pane.document.set(DocumentRef(Rc::new(Document::opened(path, file, stamp))));
                 if let Some((folder, item)) = self.origin.get_untracked().filter(|_| !elsewhere) {
                     folder.file_saved(&item);
                 }
@@ -1025,10 +1124,11 @@ impl Store {
         });
     }
 
-    /// 两个文件的编码不同，而且选项要求算作不同。
+    /// 几个文件的编码不同，而且选项要求算作不同。
     pub fn encodings_differ(&self) -> bool {
-        let [l, r] = SIDES.map(|s| self.pane(s).document.with(|d| d.file.encoding_name()));
-        l != r && !self.options.with(|o| o.ignore_codepage)
+        let mut names = self.sides().iter().map(|s| self.pane(*s).document.with(|d| d.file.encoding_name()));
+        let first = names.next();
+        names.any(|n| Some(n) != first) && !self.options.with(|o| o.ignore_codepage)
     }
 
     // 询问
@@ -1081,8 +1181,21 @@ fn swap<T: Clone + PartialEq + 'static>(a: Signal<T>, b: Signal<T>) {
     b.set(old);
 }
 
+/// 三栏各不相同。
+pub fn conflict(h: &Hunk) -> bool {
+    h.odd == Odd::All && !h.ignored
+}
+
 fn compare(source: Source) -> Compared {
-    let context = Context { eols: (!source.options.ignore_eol).then(|| source.eols()), comments: source.comments };
-    let comparison = Comparison::with_context(&source.texts[0], &source.texts[1], &source.options, &context);
+    let eols = (!source.options.ignore_eol).then(|| source.eols());
+    let [left, right, middle] = &source.texts;
+    let context = Context { eols: None, comments: source.comments };
+    let comparison = if source.three {
+        let eols = eols.map(|[l, r, m]| [l, m, r]);
+        Comparison::three_way([left, middle, right], &source.options, eols, &context)
+    } else {
+        let context = Context { eols: eols.map(|[l, r, _]| [l, r]), ..context };
+        Comparison::with_context(left, right, &source.options, &context)
+    };
     Compared { comparison: Arc::new(comparison), source }
 }

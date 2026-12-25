@@ -1,4 +1,4 @@
-//! 两栏一起滚动，以及“差异上下文”藏起来的行。
+//! 几栏一起滚动，以及“差异上下文”藏起来的行。
 //!
 //! 位置有两种数法。“行”是对齐后的第几行，藏起来的也算；“露出的行”不算藏起来的，
 //! 乘上行高就是编辑器的滚动位置。
@@ -9,7 +9,7 @@ use nmerge_core::{Side, Skip};
 use nsh_base::editor::EditorFoldRange;
 use nsh_core::prelude::*;
 
-use crate::store::{SIDES, Store, Viewport};
+use crate::store::{Store, Viewport};
 
 /// 一栏停下这么久以后，另一栏才能反过来带动它。
 const LEAD: Duration = Duration::from_millis(150);
@@ -66,11 +66,11 @@ impl Store {
         self.view.with_untracked(|v| v.wrap)
     }
 
-    /// 两栏一起滚到 `y`。
+    /// 各栏一起滚到 `y`。
     pub fn scroll_to(&self, y: f32) {
         let shown = y / untracked(|| self.row_height());
         let row = self.skips.with_untracked(|s| row_of_shown(s, shown)) as u32;
-        for side in SIDES {
+        for &side in self.sides() {
             let Some(api) = self.pane(side).api() else { continue };
             if self.wrapped() {
                 api.reveal_line_at_top(self.compared.with_untracked(|c| c.comparison.line_at(side, row)));
@@ -80,9 +80,10 @@ impl Store {
         }
     }
 
-    /// `side` 滚动了：另一栏跟上。
+    /// `side` 滚动了：别的栏跟上。
     pub fn scrolled(&self, side: Side, offset: Point<Points>, height: Points) {
-        let (Some(this), Some(other)) = (self.pane(side).api(), self.pane(side.other()).api()) else { return };
+        let Some(this) = self.pane(side).api() else { return };
+        let others = || self.sides().iter().copied().filter(|s| *s != side).filter_map(|s| Some((s, self.pane(s).api()?)));
         // 消息比滚动晚到。编辑器已经滚到别处时这条作废，否则两栏会各按对方的旧消息
         // 互相带动，永远停不下来。
         if this.scroll_offset() != offset {
@@ -100,26 +101,33 @@ impl Store {
         if self.wrapped() {
             // 折行后两栏的行高不同，只能让最上面的一行对齐。
             let shown = this.visible_range();
-            let (row, end, line) = self.compared.with_untracked(|c| {
-                let row = c.comparison.row_of(side, shown.start.line);
-                (row, c.comparison.row_of(side, shown.end.line) + 1, c.comparison.line_at(side.other(), row))
+            let (row, end) = self.compared.with_untracked(|c| {
+                (c.comparison.row_of(side, shown.start.line), c.comparison.row_of(side, shown.end.line) + 1)
             });
             let line_height = untracked(|| self.row_height());
             let place = |row: u32| self.skips.with_untracked(|s| shown_before(s, row as f32)) * line_height;
             self.viewport.set(Viewport { top: place(row), height: place(end) - place(row) });
-            if other.visible_range().start.line != line {
-                other.reveal_line_at_top(line);
+            for (s, other) in others() {
+                let line = self.compared.with_untracked(|c| c.comparison.line_at(s, row));
+                if other.visible_range().start.line != line {
+                    other.reveal_line_at_top(line);
+                }
             }
             return;
         }
         self.viewport.set(Viewport { top: offset.y.0, height: height.0 });
-        if self.offsets[side.index()].replace(offset) == offset || other.scroll_offset() == offset {
+        if self.offsets[side.index()].replace(offset) == offset {
             return;
         }
-        other.set_scroll_offset(offset);
-        // 另一栏的行可能更短，横向滚不到同样远：记下它实际停的位置，
-        // 它随后报告这个位置时就不会再反过来带动这一栏。
-        self.offsets[side.other().index()].replace(other.scroll_offset());
+        for (s, other) in others() {
+            if other.scroll_offset() == offset {
+                continue;
+            }
+            other.set_scroll_offset(offset);
+            // 别的栏的行可能更短，横向滚不到同样远：记下它实际停的位置，
+            // 它随后报告这个位置时就不会再反过来带动这一栏。
+            self.offsets[s.index()].replace(other.scroll_offset());
+        }
     }
 
     /// 不算数的滚动里也可能有用户自己滚的。等路上的消息都到了再看一次，
@@ -134,9 +142,10 @@ impl Store {
             if this.leader.get().is_some_and(|(_, at)| at.elapsed() < LEAD) {
                 return this.settle(side);
             }
-            let (Some(moved), Some(other)) = (this.pane(side).api(), this.pane(side.other()).api()) else { return };
+            let Some(moved) = this.pane(side).api() else { return };
             let offset = moved.scroll_offset();
-            if this.wrapped() || offset.y != other.scroll_offset().y {
+            let apart = |s: &Side| this.pane(*s).api().is_some_and(|o| o.scroll_offset().y != offset.y);
+            if this.wrapped() || this.sides().iter().any(apart) {
                 this.scrolled(side, offset, px(this.viewport.get_untracked().height));
             }
         };
@@ -186,7 +195,7 @@ mod tests {
 
     #[test]
     fn rows_and_shown_rows_are_inverse() {
-        let skip = |rows: std::ops::Range<u32>| Skip { left: rows.clone(), right: rows.clone(), rows };
+        let skip = |rows: std::ops::Range<u32>| Skip { left: rows.clone(), right: rows.clone(), middle: 0..0, rows };
         let skips = [skip(1..4), skip(8..10)];
         assert_eq!(shown_before(&skips, 5.0), 2.0);
         assert_eq!(shown_before(&skips, 12.0), 7.0);

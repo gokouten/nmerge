@@ -50,7 +50,7 @@ impl Folder {
         // 菜单一次问很多条，各侧能处理几个只数一遍就够，见 `counts`。
         let exists = |side: Side| self.counts.get().exists[side.index()] > 0;
         match command {
-            Refresh | SwapPanes => !self.busy.get(),
+            Refresh | SwapPanes(..) => !self.busy.get(),
             ReadOnly(_) | SelectAll => true,
             GenerateReport => idle(),
             Next | Previous | First | Last => self.counts.get().differences,
@@ -92,7 +92,7 @@ impl Folder {
         let settings = |f: &dyn Fn(&mut FolderSettings)| self.app.shared.folder.update(|s| f(s));
         match command {
             Refresh => self.refresh(),
-            SwapPanes => self.swap(),
+            SwapPanes(..) => self.swap(),
             ReadOnly(side) => self.read_only[side.index()].update(|r| *r = !*r),
             SelectAll => self.select_all(),
             First => self.jump(self.differences().first().copied()),

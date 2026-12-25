@@ -151,7 +151,7 @@ impl FolderSettings {
         match item.status {
             Status::Identical => self.identical,
             Status::Only(Side::Left) => self.left_only,
-            Status::Only(Side::Right) => self.right_only,
+            Status::Only(_) => self.right_only,
             // 不包含子目录时，两侧都有的文件夹没有比较，但还要能点进去。
             Status::Skipped => self.skipped || item.is_folder && !self.include_subfolders,
             Status::Different | Status::Failed(_) | Status::Aborted | Status::Pending => self.different,

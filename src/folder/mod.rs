@@ -189,7 +189,7 @@ impl Folder {
                 }
                 this.message.set(format!("用时 {} 毫秒", started.elapsed().as_millis()).into());
             });
-            saved::remember(this.app.shared, names);
+            saved::remember(this.app.shared, names.into());
         });
     }
 
@@ -507,7 +507,10 @@ impl Folder {
         match chosen[..] {
             [one] => self.open_item(one),
             [a, b] => match self.pair(a, b) {
-                Some(paths) => self.app.compare(paths, self.read_only.map(|r| r.get_untracked())),
+                Some(paths) => {
+                    let locks = self.read_only.map(|r| r.get_untracked());
+                    self.app.compare(paths.into_iter().zip(locks).collect());
+                },
                 None => self.start(self.app.tell("无法比较", "请在左右两侧各选一个，而且都是文件或都是文件夹。".to_owned())),
             },
             _ => {}
@@ -697,7 +700,7 @@ impl Store {
         let item = folder.result.with_untracked(|r| r.items[next].clone());
         let this = *self;
         self.app.start(async move {
-            if this.may_discard(&SIDES).await {
+            if this.may_discard(this.sides()).await {
                 folder.jump(Some(next));
                 this.show_item(folder, &item);
             }

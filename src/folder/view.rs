@@ -113,7 +113,7 @@ pub fn mark(item: &Item) -> Mark {
         Status::Identical => Mark::Same,
         Status::Different => Mark::Different,
         Status::Only(Side::Left) => Mark::Left,
-        Status::Only(Side::Right) => Mark::Right,
+        Status::Only(_) => Mark::Right,
         Status::Skipped | Status::Aborted => Mark::Skipped,
         Status::Pending => Mark::Pending,
         Status::Failed(_) => Mark::Failed,
@@ -382,6 +382,7 @@ fn status(folder: Folder) -> impl IntoElement {
         let label = match side {
             Side::Left => "左侧只读",
             Side::Right => "右侧只读",
+            Side::Middle => "中间只读",
         };
         press(label, cell(move || SharedString::from(text())).w(px(56.0)), move || Command::ReadOnly(side).run(folder.app))
     };

@@ -93,7 +93,7 @@ fn the_report_escapes_text_and_leaves_out_far_lines() {
     let same: String = (0..20).map(|i| format!("line {i}\n")).collect();
     let (left, right) = (format!("{same}<b>\n"), format!("{same}<i>\n"));
     let c = Comparison::new(&left, &right, &Options::default());
-    let html = html_report(["l", "r"], &c, [&left, &right], Some(2));
+    let html = html_report(&[(Side::Left, "l", &left), (Side::Right, "r", &right)], &c, Some(2));
     assert!(html.contains("&lt;<span class=\"w\">b</span>&gt;"));
     assert!(html.contains("省略 18 行") && !html.contains("line 5<"));
 }

@@ -2,7 +2,7 @@
 
 use std::{cell::Cell, path::PathBuf, rc::Rc, time::Duration};
 
-use nmerge_core::{Backup, Marker, Options, Side};
+use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts};
 use nsh_base::{AlertDialogOptions, alert_dialog};
 use nsh_core::{element::create_root, prelude::*};
 
@@ -10,7 +10,7 @@ use crate::{
     folder::{Folder, FolderSettings},
     output::OutputSettings,
     settings,
-    store::{SIDES, Store, ViewOptions},
+    store::{Store, ViewOptions},
     ui::theme::{self, Palette},
 };
 
@@ -83,8 +83,8 @@ pub struct Shared {
     pub markers: Signal<Markers>,
     pub files: Signal<FileSettings>,
     pub output: Signal<OutputSettings>,
-    /// 最近比较过的文件或文件夹，每项是左右两个路径。
-    pub recent: Signal<Vec<[String; 2]>>,
+    /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
+    pub recent: Signal<Vec<Vec<String>>>,
 }
 
 #[derive(Clone, Copy)]
@@ -111,9 +111,13 @@ impl Tab {
     pub fn title(&self) -> String {
         match self.doc {
             Doc::Text(store) => {
-                let [left, right] = SIDES.map(|s| store.pane(s).name());
-                let changed = SIDES.iter().any(|s| store.pane(*s).modified.get());
-                let names = if left == right { left } else { format!("{left} - {right}") };
+                let mut names: Vec<String> = store.sides().iter().map(|s| store.pane(*s).name()).collect();
+                let changed = store.sides().iter().any(|s| store.pane(*s).modified.get());
+                // 几个文件同名时只写一次。
+                if names.iter().all(|n| *n == names[0]) {
+                    names.truncate(1);
+                }
+                let names = names.join(" - ");
                 format!("{}{names}", if changed { "* " } else { "" })
             }
             Doc::Folder(folder) => folder.title(),
@@ -122,7 +126,7 @@ impl Tab {
 
     async fn may_close(&self) -> bool {
         match self.doc {
-            Doc::Text(store) => store.may_discard(&SIDES).await,
+            Doc::Text(store) => store.may_discard(store.sides()).await,
             Doc::Folder(folder) => {
                 folder.stop();
                 true
@@ -188,36 +192,90 @@ impl App {
     }
 
     pub fn new_text(&self) -> Store {
+        self.new_store(false)
+    }
+
+    /// 新开一个三栏的文本对比。
+    pub fn new_three(&self) -> Store {
+        self.new_store(true)
+    }
+
+    fn new_store(&self, three: bool) -> Store {
         let app = *self;
-        self.add(move || Store::new(app), Doc::Text)
+        self.add(move || Store::new(app, three), Doc::Text)
     }
 
-    /// 在新标签里对比两个文件或两个文件夹。
-    pub fn compare(&self, paths: [PathBuf; 2], read_only: [bool; 2]) {
-        if paths.iter().all(|p| p.is_dir()) {
-            let app = *self;
-            self.add(move || Folder::new(app, paths, read_only), Doc::Folder);
-        } else {
-            let store = self.new_text();
-            for side in SIDES {
-                store.pane(side).lock.set(read_only[side.index()]);
+    /// 在新标签里对比两个文件或两个文件夹，或者三个文件（左、中、右）。
+    /// 每项是路径和是否只读。
+    pub fn compare(&self, all: Vec<(PathBuf, bool)>) {
+        let folders = all.iter().filter(|(p, _)| p.is_dir()).count();
+        if folders > 0 && (folders != all.len() || folders != 2) {
+            let why = if folders == all.len() { "还不能比较三个文件夹。" } else { "文件和文件夹不能互相比较。" };
+            return self.start(self.tell("无法比较", why.to_owned()));
+        }
+        match <[(PathBuf, bool); 2]>::try_from(all) {
+            Ok([l, r]) if folders == 2 => {
+                let app = *self;
+                self.add(move || Folder::new(app, [l.0, r.0], [l.1, r.1]), Doc::Folder);
             }
-            store.load(SIDES.into_iter().zip(paths).collect());
+            Ok(pair) => self.compare_texts(self.new_text(), pair.into()),
+            Err(three) => self.compare_texts(self.new_three(), three),
         }
     }
 
-    /// 拖到空白处或文件夹对比上的东西：两个就开始对比，一个文件放在左侧。
+    fn compare_texts(&self, store: Store, files: Vec<(PathBuf, bool)>) {
+        for (side, (_, read_only)) in store.sides().iter().zip(&files) {
+            store.pane(*side).lock.set(*read_only);
+        }
+        store.load(store.sides().iter().copied().zip(files.into_iter().map(|f| f.0)).collect());
+    }
+
+    /// 拖到空白处或文件夹对比上的东西：两个或三个就开始对比。只有一个文件时，
+    /// 里面有冲突标记就拆开，没有就放在左侧。
     pub fn dropped(&self, mut paths: Vec<PathBuf>) {
-        paths.truncate(2);
-        match <[PathBuf; 2]>::try_from(paths) {
-            Ok(pair) if pair[0].is_dir() == pair[1].is_dir() => self.compare(pair, [false; 2]),
-            Ok(_) => self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned())),
-            Err(one) => {
-                if let Some(path) = one.into_iter().next().filter(|p| p.is_file()) {
-                    self.new_text().load(vec![(Side::Left, path)]);
-                }
-            }
+        paths.truncate(3);
+        if paths.len() > 1 {
+            return self.compare(paths.into_iter().map(|p| (p, false)).collect());
         }
+        if let Some(path) = paths.pop().filter(|p| p.is_file()) {
+            let app = *self;
+            self.start(async move {
+                let from = path.clone();
+                let conflicted = blocking(move || TextFile::load(&from).is_ok_and(|(f, _)| conflicts(&f.text).is_some()));
+                if matches!(conflicted.await, Ok(true)) {
+                    app.show_conflict(path).await;
+                } else {
+                    app.new_text().load(vec![(Side::Left, path)]);
+                }
+            });
+        }
+    }
+
+    /// 选一个带冲突标记的文件打开。
+    pub fn open_conflict(&self) {
+        let app = *self;
+        self.start(async move {
+            match file_dialog().title("打开带冲突的文件").open_file().await {
+                Ok(Some(path)) => app.show_conflict(path).await,
+                Ok(None) => {}
+                Err(e) => app.tell("无法打开对话框", e).await,
+            }
+        });
+    }
+
+    /// 把冲突文件拆开：对方的在左，自己的在右，有共同祖先时放中间。右边保存时写回这个文件。
+    pub async fn show_conflict(self, path: PathBuf) {
+        let from = path.clone();
+        let (file, stamp) = match blocking(move || TextFile::load(&from)).await {
+            Ok(Ok(read)) => read,
+            Ok(Err(e)) => return self.tell("无法打开文件", format!("{}\n{e}", path.display())).await,
+            Err(e) => return self.tell("无法打开文件", e.to_string()).await,
+        };
+        let Some(parts) = conflicts(&file.text) else {
+            return self.tell("没有冲突", format!("{}\n里面没有完整的冲突标记。", path.display())).await;
+        };
+        let store = if parts.base.is_some() { self.new_three() } else { self.new_text() };
+        store.put_conflict(path, stamp, file, parts);
     }
 
     /// 对比剪贴板里的内容：两个文件就直接对比，文字放进新标签的左侧。
@@ -246,13 +304,13 @@ impl App {
         }
     }
 
-    /// 打开最近比较过的一对。
+    /// 打开最近比较过的一组。
     pub fn open_recent(&self, index: usize) {
-        let Some(pair) = self.shared.recent.with_untracked(|r| r.get(index).cloned()) else { return };
-        let paths = pair.map(PathBuf::from);
+        let Some(paths) = self.shared.recent.with_untracked(|r| r.get(index).cloned()) else { return };
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
         match paths.iter().find(|p| !p.exists()) {
             Some(missing) => self.start(self.tell("已不存在", missing.display().to_string())),
-            None => self.compare(paths, [false; 2]),
+            None => self.compare(paths.into_iter().map(|p| (p, false)).collect()),
         }
     }
 
@@ -321,7 +379,7 @@ impl App {
         self.start(async move {
             let mut free = true;
             for tab in app.tabs.get_untracked() {
-                if matches!(tab.doc, Doc::Text(s) if SIDES.iter().any(|p| s.pane(*p).modified.get_untracked())) {
+                if matches!(tab.doc, Doc::Text(s) if s.sides().iter().any(|p| s.pane(*p).modified.get_untracked())) {
                     app.active.set(tab.id);
                 }
                 if !tab.may_close().await {

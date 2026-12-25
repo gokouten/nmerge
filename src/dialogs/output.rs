@@ -171,7 +171,7 @@ fn file_report(store: Store) {
                 }
             });
         };
-        let names = untracked(|| SIDES.map(|s| store.pane(s).title()));
+        let names: Vec<String> = untracked(|| store.sides().iter().map(|s| store.pane(*s).title()).collect());
         view().flex_1().children([
             label((7.0, 7.0, 254.0, 10.0), "包含以下比较：").into_element(),
             listing((7.0, 18.0, 254.0, 90.0), vec![names.join("  ↔  ")]).into_element(),

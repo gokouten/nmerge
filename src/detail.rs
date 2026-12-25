@@ -1,10 +1,10 @@
-//! 对比窗格：窗口下方，单独列出选中的那处差异两侧的内容。
+//! 对比窗格：窗口下方，单独列出选中的那处差异各栏的内容。
 
 use nmerge_core::{Side, lines_of};
 use nsh_base::{editor, editor::EditorDecoration};
 use nsh_core::prelude::*;
 
-use crate::{pane::{Look, blank, decorations, share, splitter}, store::{Store, side_name}, ui::theme};
+use crate::{pane::{Look, blank, decorations, columns, share}, store::{Store, side_name}, ui::theme};
 
 pub fn diff_pane(store: Store) -> impl IntoElement {
     view()
@@ -23,9 +23,7 @@ pub fn diff_pane(store: Store) -> impl IntoElement {
             view()
                 .flex_1()
                 .flex_row()
-                .child(half(store, Side::Left))
-                .child(splitter(store))
-                .child(half(store, Side::Right)),
+                .children(columns(store, move |side| half(store, side))),
         )
 }
 

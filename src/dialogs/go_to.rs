@@ -37,6 +37,10 @@ pub fn go_to(store: Store) {
             field((146.0, 7.0, 64.0, 14.0), "转到", value, true, go).into_element(),
             group((7.0, 27.0, 65.0, 45.0), "文件").into_element(),
             choice((13.0, 38.0, 56.0, 10.0), "左侧", move || side.get() == Side::Left, move || side.set(Side::Left)).into_element(),
+            when(move || store.three, move || {
+                choice((13.0, 48.0, 56.0, 10.0), "中间", move || side.get() == Side::Middle, move || side.set(Side::Middle))
+            })
+            .into_element(),
             choice((13.0, 58.0, 56.0, 10.0), "右侧", move || side.get() == Side::Right, move || side.set(Side::Right)).into_element(),
             group((77.0, 27.0, 78.0, 45.0), "跳到什么").into_element(),
             choice((84.0, 38.0, 68.0, 10.0), "行", move || !to_diff.get(), move || to_diff.set(false)).into_element(),

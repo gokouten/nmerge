@@ -155,7 +155,7 @@ fn short_result(status: &Status) -> &'static str {
         Status::Identical => "完全相同",
         Status::Different => "不同",
         Status::Only(Side::Left) => "只存在左侧",
-        Status::Only(Side::Right) => "只存在右侧",
+        Status::Only(_) => "只存在右侧",
         Status::Skipped => "已跳过",
         Status::Failed(_) => "错误",
     }

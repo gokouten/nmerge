@@ -6,17 +6,19 @@ use imara_diff::{Algorithm, Diff, InternedInput};
 
 use crate::{align::align, comments::CommentStyle, file::Eols, inline::inline_diff, moved::{Move, find_moves}};
 
-/// 两栏中的一栏。
+/// 一栏。`Middle` 只在三路对比里有，放在最后，所以两路的数据里左、右总是第 0、1 个。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {
     Left,
     Right,
+    Middle,
 }
 
 impl Side {
+    /// 对面的一栏。三路时中间的对面算右边。
     pub fn other(self) -> Side {
         match self {
-            Side::Left => Side::Right,
+            Side::Left | Side::Middle => Side::Right,
             Side::Right => Side::Left,
         }
     }
@@ -107,11 +109,23 @@ impl Default for Options {
     }
 }
 
-/// 一处差异。两侧的行按顺序一一对齐，较短一侧在末尾补空行。
+/// 三路对比里，一处差异是哪一栏与另外两栏不同。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Odd {
+    /// 三栏各不相同，也就是冲突。两路对比总是这个。
+    #[default]
+    All,
+    One(Side),
+}
+
+/// 一处差异。各栏的行按顺序一一对齐，较短一侧在末尾补空行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hunk {
     pub left: Range<u32>,
     pub right: Range<u32>,
+    /// 两路对比时总是空的。
+    pub middle: Range<u32>,
+    pub odd: Odd,
     /// 在对齐后的画面里从第几行开始。
     pub row: u32,
     /// 被选项忽略的差异：显示，但不计数，也不参与跳转。
@@ -123,20 +137,23 @@ impl Hunk {
         match side {
             Side::Left => self.left.clone(),
             Side::Right => self.right.clone(),
+            Side::Middle => self.middle.clone(),
         }
     }
 
     /// 对齐后占多少行。
     pub fn rows(&self) -> u32 {
-        (self.left.len() as u32).max(self.right.len() as u32)
+        self.left.len().max(self.right.len()).max(self.middle.len()) as u32
     }
 }
 
-/// 一段藏起来的行，两侧行数相同。
+/// 一段藏起来的行，各栏行数相同。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skip {
     pub left: Range<u32>,
     pub right: Range<u32>,
+    /// 两路对比时总是空的。
+    pub middle: Range<u32>,
     /// 对齐后的行号。
     pub rows: Range<u32>,
 }
@@ -146,6 +163,7 @@ impl Skip {
         match side {
             Side::Left => self.left.clone(),
             Side::Right => self.right.clone(),
+            Side::Middle => self.middle.clone(),
         }
     }
 }
@@ -173,12 +191,12 @@ pub struct InlineSpan {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Comparison {
     pub hunks: Vec<Hunk>,
-    /// 两侧各有多少行（末尾换行后的空行也算一行，与编辑器一致）。
-    pub line_counts: [u32; 2],
+    /// 每栏各有多少行（末尾换行后的空行也算一行，与编辑器一致）。两路对比时中间是 0。
+    pub line_counts: [u32; 3],
     /// 对齐后的总行数。
     pub rows: u32,
-    inline: [Vec<InlineSpan>; 2],
-    /// 换了位置的行块，按左侧先后。
+    pub(crate) inline: [Vec<InlineSpan>; 3],
+    /// 换了位置的行块，按左侧先后。三路对比时没有。
     pub moves: Vec<Move>,
 }
 
@@ -201,7 +219,7 @@ impl Comparison {
         let left = lines_of(left);
         let right = lines_of(right);
         let mut result = Comparison {
-            line_counts: [left.len() as u32, right.len() as u32],
+            line_counts: [left.len() as u32, right.len() as u32, 0],
             ..Comparison::default()
         };
 
@@ -278,7 +296,7 @@ impl Comparison {
         for (before, after) in found {
             row += before.start - left_end;
             let ignored = ignored(&before, &after);
-            let hunk = Hunk { left: before.clone(), right: after.clone(), row, ignored };
+            let hunk = Hunk { left: before.clone(), right: after.clone(), middle: 0..0, odd: Odd::All, row, ignored };
             row += hunk.rows();
             left_end = before.end;
             if options.inline && !ignored {
@@ -325,23 +343,29 @@ impl Comparison {
         if shown.is_empty() {
             return skips;
         }
-        let [left, right] = self.line_counts;
-        let end = Hunk { left: left..left, right: right..right, row: self.rows, ignored: false };
-        let (mut l, mut r, mut row) = (0, 0, 0);
+        let [left, right, middle] = self.line_counts;
+        let three = middle > 0;
+        let end = Hunk { left: left..left, right: right..right, middle: middle..middle, odd: Odd::All, row: self.rows, ignored: false };
+        let (mut l, mut r, mut m, mut row) = (0, 0, 0, 0);
         for (i, h) in shown.iter().copied().chain([&end]).enumerate() {
             let count = h.row - row;
-            // 中间夹着被忽略的差异而且补了空行时，两侧行数对不上，这样的一段不藏。
-            let same = h.left.start - l == count && h.right.start - r == count;
+            // 中间夹着被忽略的差异而且补了空行时，各栏行数对不上，这样的一段不藏。
+            let same = h.left.start - l == count && h.right.start - r == count && (!three || h.middle.start - m == count);
             let head = if i == 0 { 1 } else { context.max(1) };
             let last = i == shown.len();
             // 文件末尾补的空行挂在最后一行下面，那一行不能藏。
-            let hangs = !last && (h.left.start == left || h.right.start == right);
+            let hangs = !last && (h.left.start == left || h.right.start == right || three && h.middle.start == middle);
             let tail = if last { 0 } else { context.max(u32::from(hangs)) };
             if same && count > head + tail {
                 let (from, to) = (head, count - tail);
-                skips.push(Skip { left: l + from..l + to, right: r + from..r + to, rows: row + from..row + to });
+                skips.push(Skip {
+                    left: l + from..l + to,
+                    right: r + from..r + to,
+                    middle: if three { m + from..m + to } else { 0..0 },
+                    rows: row + from..row + to,
+                });
             }
-            (l, r, row) = (h.left.end, h.right.end, h.row + h.rows());
+            (l, r, m, row) = (h.left.end, h.right.end, h.middle.end, h.row + h.rows());
         }
         skips
     }

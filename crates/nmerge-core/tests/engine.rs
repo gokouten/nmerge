@@ -11,7 +11,7 @@ fn diff(a: &str, b: &str) -> Comparison {
 fn identical_texts_have_no_differences() {
     let c = diff("a\nb\n", "a\nb\n");
     assert!(c.hunks.is_empty());
-    assert_eq!((c.line_counts, c.rows), ([3, 3], 3));
+    assert_eq!((c.line_counts, c.rows), ([3, 3, 0], 3));
 }
 
 #[test]
@@ -160,8 +160,8 @@ proptest! {
     fn copying_everything_makes_both_sides_equal(a in text(), b in text()) {
         let c = diff(&a, &b);
         let (l, r) = (lines_of(&a), lines_of(&b));
-        prop_assert_eq!(&apply_edits(&b, &copy_all(&c, [&l, &r], Side::Left)), &a);
-        prop_assert_eq!(&apply_edits(&a, &copy_all(&c, [&l, &r], Side::Right)), &b);
+        prop_assert_eq!(&apply_edits(&b, &copy_all(&c, &[&l, &r], Side::Left, Side::Right)), &a);
+        prop_assert_eq!(&apply_edits(&a, &copy_all(&c, &[&l, &r], Side::Right, Side::Left)), &b);
     }
 
     #[test]
@@ -170,7 +170,7 @@ proptest! {
         for _ in 0..50 {
             let c = diff(&a, &right);
             if c.hunks.is_empty() { break; }
-            let edit = copy_hunk(&c, [&lines_of(&a), &lines_of(&right)], 0, Side::Left).unwrap();
+            let edit = copy_hunks(&c, &[&lines_of(&a), &lines_of(&right)], [0], Side::Left, Side::Right).remove(0);
             right = apply_edits(&right, &[edit]);
         }
         prop_assert_eq!(right, a);

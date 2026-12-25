@@ -16,28 +16,43 @@ use crate::{
     ui::theme::{self, Palette, Shade, Swatch},
 };
 
-/// 这一侧占的宽度比例，由中间的分隔条决定。
+/// 这一栏占的宽度比例，由分隔条决定。
 pub fn share(store: Store, side: Side) -> f32 {
-    let left = store.split.get();
-    if side == Side::Left { left } else { 1.0 - left }
+    store.shares.with(|s| s[side.index()])
 }
 
-/// 两栏之间的分隔条，拖动改变宽度，双栏、状态栏和对比窗格一起变。
-pub fn splitter(store: Store) -> impl IntoElement {
-    let start = stored((0.0_f32, 0.0_f32));
+/// 各栏从左到右排开，中间是分隔条。
+pub fn columns<E: IntoElement>(store: Store, one: impl Fn(Side) -> E) -> Vec<AnyElement> {
+    let mut all = Vec::new();
+    for &side in store.sides() {
+        if let Some(left) = store.beside(side, false) {
+            all.push(splitter(store, left, side).into_element());
+        }
+        all.push(one(side).into_element());
+    }
+    all
+}
+
+/// 两栏之间的分隔条，拖动改变这两栏的宽度，文本、状态栏和对比窗格一起变。
+fn splitter(store: Store, left: Side, right: Side) -> impl IntoElement {
+    let start = stored((0.0_f32, [0.0_f32; 3]));
     view()
         .w(px(4.0))
         .bg(rgb(theme::CHROME))
         .cursor(move || if store.view.with(|v| v.lock_panes) { Cursor::Default } else { Cursor::ColResize })
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |e: &ResponderEvent| {
-            start.replace((e.page.x.0, store.split.get_untracked()));
+            start.replace((e.page.x.0, store.shares.get_untracked()));
         })
         .on_responder_move(move |e: &ResponderEvent| {
             let width = store.panes_width.get_untracked();
             if width > 0.0 && !store.view.with_untracked(|v| v.lock_panes) {
-                let (x, split) = start.get();
-                store.split.set((split + (e.page.x.0 - x) / width).clamp(0.1, 0.9));
+                let (x, mut shares) = start.get();
+                let (l, r) = (left.index(), right.index());
+                let both = shares[l] + shares[r];
+                shares[l] = (shares[l] + (e.page.x.0 - x) / width).clamp(0.1, both - 0.1);
+                shares[r] = both - shares[l];
+                store.shares.set(shares);
             }
         })
 }

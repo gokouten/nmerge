@@ -1,9 +1,9 @@
-//! 定位窗格：把两个文件整体缩成两根竖条，标出差异和当前视口，点击或拖动可跳转。
+//! 定位窗格：把每个文件整体缩成一根竖条，标出差异和当前视口，点击或拖动可跳转。
 
 use nmerge_core::Side;
 use nsh_core::prelude::*;
 
-use crate::{store::{SIDES, Store}, ui::theme::{self, Shade}};
+use crate::{store::Store, ui::theme::{self, Shade}};
 
 const WIDTH: f32 = 72.0;
 /// 竖条上下的留白。
@@ -74,16 +74,20 @@ fn viewport(store: Store, scale: impl Fn() -> f32 + Copy + 'static) -> impl Into
 }
 
 fn draw(store: Store, scale: f32) -> Painter {
-    let bar = WIDTH / 4.0;
-    let gap = (WIDTH - 2.0 * bar) / 3.0;
-    let x = |side: Side| if side == Side::Left { gap } else { 2.0 * gap + bar };
+    let sides = store.sides();
+    let bar = WIDTH / (2.0 * sides.len() as f32);
+    let gap = (WIDTH - sides.len() as f32 * bar) / (sides.len() as f32 + 1.0);
+    let x = |side: Side| {
+        let at = sides.iter().position(|s| *s == side).unwrap_or(0) as f32;
+        gap + at * (gap + bar)
+    };
     let current = store.current.get();
     let palette = store.palette.get();
     store.compared.with(|c| {
         let comparison = &c.comparison;
         let all = comparison.rows as f32 * scale;
         let mut p = Painter::new();
-        for side in SIDES {
+        for &side in sides {
             p = p.fill_color(rgb(theme::EDITOR)).fill_rect(x(side), MARGIN, bar, all);
             // 大文件里许多差异落在同一像素上，画过的高度不再重画。
             let mut drawn = f32::MIN;

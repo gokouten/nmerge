@@ -39,18 +39,19 @@ pub fn todo(labels: &[&'static str]) -> Vec<Row> {
 
 const L: Side = Side::Left;
 const R: Side = Side::Right;
+const M: Side = Side::Middle;
 
 fn file() -> Vec<Row> {
     let kinds = ["表格(T)", "二进制(B)", "图像(I)", "网页(W)", "文件夹(F)"];
     let mut new = vec![Run("文本(T)", New)];
     new.extend(todo(&kinds));
-    let mut new3 = todo(&["文本(T)"]);
+    let mut new3 = vec![Run("文本(T)", New3)];
     new3.extend(todo(&kinds));
     vec![
         More("新建(N)", new),
         More("新建(3 个窗格)", new3),
         Run("打开(O)...", Open),
-        Todo("打开带冲突的文件(T)..."),
+        Run("打开带冲突的文件(T)...", OpenConflict),
         Run("打开剪贴板(L)", OpenClipboard),
         Line,
         Todo("打开项目(J)..."),
@@ -59,13 +60,13 @@ fn file() -> Vec<Row> {
         Run("保存(S)", Save),
         More("保存(E)", vec![
             Run("保存左侧(L)", SaveSide(L)),
-            Todo("保存中间(M)"),
+            Run("保存中间(M)", SaveSide(M)),
             Run("保存右侧(R)", SaveSide(R)),
             Todo("保存合并结果(S)"),
         ]),
         More("另存为(A)", vec![
             Run("左侧另存为(L)...", SaveAs(L)),
-            Todo("中间另存为(M)..."),
+            Run("中间另存为(M)...", SaveAs(M)),
             Run("右侧另存为(R)...", SaveAs(R)),
             Todo("另存合并结果(A)..."),
         ]),
@@ -76,7 +77,7 @@ fn file() -> Vec<Row> {
         Line,
         More("只读(R)", vec![
             Run("左侧只读(E)", ReadOnly(L)),
-            Todo("中间只读(I)"),
+            Run("中间只读(I)", ReadOnly(M)),
             Run("右侧只读(G)", ReadOnly(R)),
         ]),
         Line,
@@ -144,7 +145,7 @@ fn compare_options() -> Vec<Row> {
     ]
 }
 
-fn view() -> Vec<Row> {
+fn view(three: bool) -> Vec<Row> {
     vec![
         Run("选择字体(F)...", SelectFont),
         Run("使用默认字体", DefaultFont),
@@ -176,9 +177,9 @@ fn view() -> Vec<Row> {
         Run("自动换行(R)", Wrap),
         Line,
         More("交换窗格(A)", vec![
-            Run("交换组1与组2", SwapPanes),
-            Todo("交换组2与组3"),
-            Todo("交换组1与组3"),
+            Run("交换组1与组2", SwapPanes(L, if three { M } else { R })),
+            Run("交换组2与组3", SwapPanes(M, R)),
+            if three { Run("交换组1与组3", SwapPanes(L, R)) } else { Todo("交换组1与组3") },
         ]),
         Todo("垂直拆分(E)"),
         Line,
@@ -207,16 +208,28 @@ fn merge() -> Vec<Row> {
         Run("下一处差异(N)", Next),
         Run("上一处差异(P)", Previous),
         Line,
-        Todo("下一处冲突(X)"),
-        Todo("上一处冲突(V)"),
+        Run("下一处冲突(X)", NextConflict),
+        Run("上一处冲突(V)", PreviousConflict),
         Line,
         Run("第一处差异(F)", First),
         Run("当前差异(C)", Current),
         Run("最后一处差异(L)", Last),
         Line,
         More("高级(D)", vec![
+            Run("下一处左侧和中间不同", NextBetween(L, M)),
+            Run("上一处左侧和中间不同", PreviousBetween(L, M)),
+            Line,
+            Run("下一处左侧和右侧不同", NextBetween(L, R)),
+            Run("上一处左侧和右侧不同", PreviousBetween(L, R)),
+            Line,
+            Run("下一处中间和右侧不同", NextBetween(M, R)),
+            Run("上一处中间和右侧不同", PreviousBetween(M, R)),
+            Line,
             Run("下一处左侧独有", NextOnly(L)),
             Run("上一处左侧独有", PreviousOnly(L)),
+            Line,
+            Run("下一处中间独有", NextOnly(M)),
+            Run("上一处中间独有", PreviousOnly(M)),
             Line,
             Run("下一处右侧独有", NextOnly(R)),
             Run("上一处右侧独有", PreviousOnly(R)),
@@ -235,7 +248,7 @@ fn merge() -> Vec<Row> {
         Run("全部复制到左侧(Y)", CopyAll(R)),
         Line,
         Todo("开始三方合并(I)"),
-        Todo("自动合并(U)"),
+        Run("自动合并(U)", AutoMerge),
         Line,
         Todo("添加同步点(S)"),
         Todo("去掉全部同步点(H)"),
@@ -261,10 +274,11 @@ fn bar(app: App) -> Vec<Row> {
     if let Some(Doc::Folder(_)) = app.doc() {
         return folder::menu_bar();
     }
+    let three = matches!(app.doc(), Some(Doc::Text(store)) if store.three);
     vec![
         More("文件(F)", file()),
         More("编辑(E)", edit()),
-        More("视图(V)", view()),
+        More("视图(V)", view(three)),
         More("合并(M)", merge()),
         More("工具(T)", vec![
             Todo("过滤器(F)..."),
@@ -319,7 +333,7 @@ fn recent(app: App) -> Vec<MenuItem> {
     if pairs.is_empty() {
         return vec![MenuItem::new("（还没有）").disabled(true)];
     }
-    let label = |i: usize, [l, r]: &[String; 2]| format!("{} {l} - {r}", i + 1);
+    let label = |i: usize, paths: &Vec<String>| format!("{} {}", i + 1, paths.join(" - "));
     let item = |(i, pair)| MenuItem::new(label(i, pair)).on_select(move || Command::Recent(i).run(app));
     pairs.iter().enumerate().map(item).collect()
 }
@@ -375,13 +389,20 @@ fn eols() -> Vec<Row> {
 
 /// 文本栏的右键菜单。
 pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
-    let (to, from) = match side {
-        Side::Left => ("复制到右侧(R)", "从右侧复制"),
-        Side::Right => ("复制到左侧(L)", "从左侧复制"),
+    let to = |s: Side| match s {
+        Side::Left => "复制到左侧(L)",
+        Side::Middle => "复制到中间",
+        Side::Right => "复制到右侧(R)",
     };
-    let rows = vec![
-        Run(to, CopyFrom(side)),
-        Run(from, CopyFrom(side.other())),
+    let from = |s: Side| match s {
+        Side::Left => "从左侧复制",
+        Side::Middle => "从中间复制",
+        Side::Right => "从右侧复制",
+    };
+    let others = || store.sides().iter().copied().filter(move |s| *s != side);
+    let mut rows: Vec<Row> = others().map(|s| Run(to(s), CopyBetween(side, s))).collect();
+    rows.extend(others().map(|s| Run(from(s), CopyBetween(s, side))));
+    rows.extend([
         Line,
         Run("选取下一段行内差异(D)", SelectLineDifference),
         Line,
@@ -393,6 +414,11 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
         Run("粘贴(P)", Paste),
         Line,
         Run("复制这处差异的左侧内容", CopyDifferenceText(L)),
+    ]);
+    if store.three {
+        rows.push(Run("复制这处差异的中间内容", CopyDifferenceText(M)));
+    }
+    rows.extend([
         Run("复制这处差异的右侧内容", CopyDifferenceText(R)),
         Line,
         Run("转到(G)...", GoTo),
@@ -404,7 +430,7 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
             Todo("用其他程序打开(W)..."),
             Run("在文件管理器中显示(F)...", OpenOutside { folder: true }),
         ]),
-    ];
+    ]);
     items(rows, store.app)
 }
 
@@ -436,15 +462,18 @@ pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
         Open => vec![
             Run("打开(O)...", Open),
             Run("打开左侧文件...", OpenSide(L)),
+            Run("打开中间文件...", OpenSide(M)),
             Run("打开右侧文件...", OpenSide(R)),
             Line,
             More("最近比较过的(I)", vec![Recent]),
         ],
         Save => vec![
             Run("保存左侧(L)", SaveSide(L)),
+            Run("保存中间(M)", SaveSide(M)),
             Run("保存右侧(R)", SaveSide(R)),
             Line,
             Run("左侧另存为(L)...", SaveAs(L)),
+            Run("中间另存为(M)...", SaveAs(M)),
             Run("右侧另存为(R)...", SaveAs(R)),
         ],
         _ if matches!(app.doc(), Some(Doc::Folder(_))) => vec![Run("选项(O)...", Options)],
