@@ -5,7 +5,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use nmerge_core::{Filter, FolderComparison, FolderOptions, Method, Options, Progress, Side, Status, copy, move_to, rename};
+use nmerge_core::{Choice, Choices, Filter, FolderComparison, FolderOptions, Method, Options, PluginKind, Plugins, Progress, Side, Status, copy, move_to, rename};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -258,4 +258,29 @@ fn a_folder_sums_up_which_side_differs() {
     assert_eq!(of("two"), (Status::Different, None));
     assert_eq!(of("gone"), (Status::Missing(Side::Middle), Some(Side::Middle)));
     assert_eq!(of("half"), (Status::Missing(Side::Middle), None));
+}
+
+#[test]
+fn plugins_take_part_in_the_comparison() {
+    let dir = std::env::temp_dir().join(format!("nmerge-core-plugins-{}", std::process::id()));
+    for (side, json, log) in [("l", "{\"a\":1}", "1 x\n"), ("r", "{ \"a\" : 1 }\n", "2 x\n")] {
+        std::fs::create_dir_all(dir.join(side)).unwrap();
+        std::fs::write(dir.join(side).join("a.json"), json).unwrap();
+        std::fs::write(dir.join(side).join("b.log"), log).unwrap();
+    }
+    let run = |options: &FolderOptions| {
+        let found = FolderComparison::run(vec![dir.join("l"), dir.join("r")], options, &Progress::default()).unwrap();
+        found.items.iter().map(|i| (i.status.clone(), i.details.plugins.clone())).collect::<Vec<_>>()
+    };
+    let mut options = FolderOptions::default();
+    assert!(run(&options).iter().all(|(s, _)| *s == Status::Different));
+    let mut plugins = Plugins::default();
+    plugins.automatic.insert(PluginKind::Unpack, true);
+    options.plugins = plugins.into();
+    options.choices.insert(dir.join("r/b.log"), Choices { prediff: Choice::Use("IgnoreLineNumbers".into()), ..Choices::default() });
+    let done = run(&options);
+    assert_eq!(done[0], (Status::Identical, [Some("FormatJson".into()), None, None]));
+    assert_eq!(done[1], (Status::Identical, [None, Some("IgnoreLineNumbers".into()), None]));
+    options.choices.insert(dir.join("r/b.log"), Choices { prediff: Choice::Use("Nobody".into()), ..Choices::default() });
+    assert!(matches!(run(&options)[1].0, Status::Failed(_)));
 }

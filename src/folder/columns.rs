@@ -28,8 +28,8 @@ pub enum Kind {
     SideName(Side),
     /// 比较时另外读出来的属性，按名字。
     Property(Side, &'static str),
-    /// 还填不出内容：插件。
-    Blank,
+    /// 用了哪个插件：解包、预比较、对齐。
+    Plugin(usize),
 }
 
 pub struct Column {
@@ -94,9 +94,9 @@ pub static COLUMNS: [Column; 39] = [
     column("left_eol", "左侧换行符", "左边文件用哪种换行符。", 90.0, Kind::Eol(L)),
     column("middle_eol", "中间换行符", "中间文件用哪种换行符。", 90.0, Kind::Eol(M)),
     column("right_eol", "右侧换行符", "右边文件用哪种换行符。", 90.0, Kind::Eol(R)),
-    column("unpacker", "解包插件", "所用的解包插件。", 100.0, Kind::Blank),
-    column("prediffer", "预比较插件", "所用的比较前处理插件。", 100.0, Kind::Blank),
-    column("aligner", "对齐器", "所用的对齐插件。", 100.0, Kind::Blank),
+    column("unpacker", "解包插件", "所用的解包插件。", 100.0, Kind::Plugin(0)),
+    column("prediffer", "预比较插件", "所用的比较前处理插件。", 100.0, Kind::Plugin(1)),
+    column("aligner", "对齐器", "所用的对齐插件。", 100.0, Kind::Plugin(2)),
     column("left_name", "左侧文件名", "左边的名称。", 160.0, Kind::SideName(L)),
     column("middle_name", "中间文件名", "中间的名称。", 160.0, Kind::SideName(M)),
     column("right_name", "右侧文件名", "右边的名称。", 160.0, Kind::SideName(R)),
@@ -281,7 +281,7 @@ pub fn cell(kind: Kind, item: &Item, roots: &[String]) -> String {
             None => String::new(),
         },
         Kind::Property(s, name) => item.details.properties[s.index()].get(name).cloned().unwrap_or_default(),
-        Kind::Blank => String::new(),
+        Kind::Plugin(i) => item.details.plugins[i].clone().unwrap_or_default(),
     }
 }
 

@@ -1,7 +1,7 @@
 //! 应用状态和对它的全部修改。界面只读信号、调方法。
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     ops::Range,
     rc::Rc,
     sync::Arc,
@@ -9,7 +9,7 @@ use std::{
 };
 
 use nmerge_core::{
-    Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Rules, Selected, Side, Skip, Stamp, TextFile, Unit, auto_merge, copy_hunks,
+    Choices, Columns, CommentStyle, Comparison, Context, Edit, Eol, Eols, Hunk, Odd, Options, Rules, Selected, Side, Skip, Stamp, TextFile, Unit, auto_merge, copy_hunks,
     copy_part, lines_of, Conflicts,
 };
 use nsh_base::{
@@ -23,6 +23,7 @@ use crate::{
     app::{App, ChosenEncoding, Doc, Origin},
     history::{EolStep, History},
     merge_result::Session,
+    plugins::InUse,
     search::Find,
     table::{Grid, Layout},
     ui::{theme::{self, Palette}, tool_button::ToolSize},
@@ -50,11 +51,13 @@ pub struct Document {
     pub label: Option<String>,
     pub file: Arc<TextFile>,
     pub stamp: Option<Stamp>,
+    /// 是解包得到的，写不回原来的文件。
+    pub unpacked: bool,
 }
 
 impl Document {
     pub fn opened(path: PathBuf, file: TextFile, stamp: Stamp) -> Document {
-        Document { path: Some(path), label: None, file: Arc::new(file), stamp: Some(stamp) }
+        Document { path: Some(path), label: None, file: Arc::new(file), stamp: Some(stamp), unpacked: false }
     }
 }
 
@@ -175,12 +178,13 @@ pub struct Source {
     sync: Vec<[u32; 3]>,
     /// 按表格比较时，怎么分列、不看哪些列。
     columns: Option<Columns>,
+    plugins: Option<InUse>,
 }
 
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         let same_files = self.files.iter().zip(&other.files).all(|(a, b)| Arc::ptr_eq(a, b));
-        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.rules == other.rules && self.sync == other.sync && self.columns == other.columns && self.texts == other.texts
+        same_files && self.three == other.three && self.options == other.options && self.comments == other.comments && self.rules == other.rules && self.sync == other.sync && self.columns == other.columns && self.plugins == other.plugins && self.texts == other.texts
     }
 }
 
@@ -200,6 +204,8 @@ impl Source {
 pub struct Compared {
     pub comparison: Arc<Comparison>,
     pub source: Source,
+    /// 插件没用上的原因。
+    trouble: Option<String>,
 }
 
 impl PartialEq for Compared {
@@ -355,6 +361,8 @@ pub struct Store {
     panes: [Pane; 3],
     pub active: Signal<Side>,
     pub options: Signal<Options>,
+    /// 这几个文件用哪些插件。
+    pub choices: Signal<Choices>,
     pub view: Signal<ViewOptions>,
     pub compared: Signal<Compared>,
     /// 选中的差异。
@@ -426,6 +434,7 @@ impl Store {
             panes,
             active: signal(Side::Left),
             options: app.shared.options,
+            choices: signal(Choices::default()),
             view: app.shared.view,
             compared: signal(Compared::default()),
             current: signal(None),
@@ -529,6 +538,7 @@ impl Store {
             options: self.options.get(),
             sync: self.sync.get(),
             columns: self.columns.get(),
+            plugins: self.plugins_in_use(),
         }
     }
 
@@ -539,7 +549,8 @@ impl Store {
         }
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
-        if source.texts.iter().map(|t| t.len()).sum::<usize>() <= INSTANT {
+        // 插件可能要调别的程序，不在这里等它。
+        if source.plugins.is_none() && source.texts.iter().map(|t| t.len()).sum::<usize>() <= INSTANT {
             self.show(compare(source));
             return;
         }
@@ -560,6 +571,9 @@ impl Store {
     }
 
     fn show(&self, compared: Compared) {
+        if let Some(trouble) = &compared.trouble {
+            self.say(trouble.clone());
+        }
         batch(|| {
             // 差异多了或少了，原来的序号就可能指着别处。
             let before = self.compared.with_untracked(|c| c.comparison.hunks.len());
@@ -730,7 +744,8 @@ impl Store {
             self.say("差异里有藏起来的行，先清掉过滤条件再复制");
             return Some(false);
         }
-        if !self.apply(to, part.edits) {
+        let Some(edits) = self.rewrite_copied(part.edits) else { return Some(false) };
+        if !self.apply(to, edits) {
             return Some(false);
         }
         self.copy_eols_of(compared, &part.lines.into_iter().map(|(source, target)| (from, source, target)).collect::<Vec<_>>(), to);
@@ -753,6 +768,7 @@ impl Store {
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
         let lines = texts.each_ref().map(|t| &t[..]);
         let edits = copy_hunks(&compared.comparison, &lines, chosen.iter().copied(), from, to);
+        let Some(edits) = self.rewrite_copied(edits) else { return false };
         if edits.is_empty() || !self.apply(to, edits) {
             return false;
         }
@@ -837,6 +853,7 @@ impl Store {
             label: old.label.clone(),
             file: Arc::new(file),
             stamp: old.stamp,
+            unpacked: old.unpacked,
         })));
     }
 
@@ -921,17 +938,32 @@ impl Store {
     pub fn load(&self, files: Vec<(Side, PathBuf)>) {
         let this = *self;
         this.say("正在打开文件");
+        let paths: Vec<&Path> = files.iter().map(|f| f.1.as_path()).collect();
+        if let Some(known) = self.app.known_choices(&paths) {
+            self.choices.set(known);
+        }
+        let unpacker = self.app.unpacker(&self.choices.get_untracked(), &paths);
+        let plugins = self.app.shared.plugins.with_untracked(|s| s.plugins.clone());
         let files: Vec<_> = self.app.encodings.with(|all| files.into_iter().map(|(side, path)| (side, all.get(&path).cloned(), path)).collect());
         this.start(async move {
             let reads = blocking(move || {
                 let read = |(side, chosen, path): (Side, Option<ChosenEncoding>, PathBuf)| {
+                    if let Some((pipeline, asked)) = &unpacker {
+                        let text = plugins.unpack(pipeline, &path).and_then(|t| TextFile::decode(t.as_bytes()).map_err(|e| e.to_string()));
+                        match (text, Stamp::of(&path)) {
+                            (Ok(file), Ok(stamp)) => return (side, Ok((file, stamp, true)), path),
+                            (Err(e), _) if *asked => return (side, Err(e), path),
+                            // 自动找来的插件读不懂，就照平常的读。
+                            _ => {}
+                        }
+                    }
                     let mut read = TextFile::load_as(&path, chosen.as_ref().map(|c| c.load.as_str()));
                     if let (Some(c), Ok((file, _))) = (chosen, &mut read)
                         && (file.encoding() != c.save || file.has_bom() != c.bom)
                     {
                         file.set_encoding(&c.save, c.bom);
                     }
-                    (side, read, path)
+                    (side, read.map(|(file, stamp)| (file, stamp, false)).map_err(|e| e.to_string()), path)
                 };
                 files.into_iter().map(read).collect::<Vec<_>>()
             });
@@ -942,8 +974,8 @@ impl Store {
             let mut failed = Vec::new();
             for (side, result, path) in read {
                 match result {
-                    Ok((file, stamp)) => {
-                        this.put(side, Document::opened(path, file, stamp));
+                    Ok((file, stamp, unpacked)) => {
+                        this.put(side, Document { unpacked, ..Document::opened(path, file, stamp) });
                     }
                     Err(e) => failed.push(format!("{}\n{e}", path.display())),
                 }
@@ -1022,7 +1054,7 @@ impl Store {
         let pane = self.pane(side);
         batch(|| {
             // 有字节认不出来的文件只能看。
-            pane.read_only.set(document.file.is_lossy() || pane.lock.get_untracked());
+            pane.read_only.set(document.file.is_lossy() || document.unpacked || pane.lock.get_untracked());
             pane.bookmarks.set(Vec::new());
             self.clear_sync();
             pane.language.set(None);
@@ -1125,7 +1157,7 @@ impl Store {
         let part = |text: String, label| {
             let mut own = file.clone();
             own.text = text;
-            Document { path: None, label, file: Arc::new(own), stamp: None }
+            Document { path: None, label, file: Arc::new(own), stamp: None, unpacked: false }
         };
         let locked = [(Side::Left, "对方的", Some(parts.theirs)), (Side::Middle, "共同祖先", parts.base)];
         for (side, kind, one) in locked {
@@ -1373,7 +1405,9 @@ pub fn conflict(h: &Hunk) -> bool {
 fn compare(source: Source) -> Compared {
     let eols = (!source.options.ignore_eol).then(|| source.eols());
     let [left, right, middle] = &source.texts;
-    let context = Context { comments: source.comments, rules: source.rules.clone(), columns: source.columns.clone(), ..Context::default() };
+    let ([read_as, align_as], trouble) =
+        source.plugins.as_ref().map(|p| p.apply(&source.texts, Side::all(source.three))).unwrap_or_default();
+    let context = Context { read_as, align_as, comments: source.comments, rules: source.rules.clone(), columns: source.columns.clone(), ..Context::default() };
     let comparison = if source.three {
         let eols = eols.map(|[l, r, m]| [l, m, r]);
         Comparison::three_way([left, middle, right], &source.options, eols, &source.sync.iter().map(|&[l, r, m]| [l, m, r]).collect::<Vec<_>>(), &context)
@@ -1385,5 +1419,5 @@ fn compare(source: Source) -> Compared {
         };
         Comparison::with_context(left, right, &source.options, &context)
     };
-    Compared { comparison: Arc::new(comparison), source }
+    Compared { comparison: Arc::new(comparison), source, trouble }
 }

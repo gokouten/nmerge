@@ -16,6 +16,7 @@ use crate::{
     dialogs,
     folder::FolderCommand,
     image::ImageCommand,
+    plugins::PluginCommand,
     store::{Esc, Store, ViewOptions, conflict},
     ui::{theme, tool_button::ToolSize},
 };
@@ -152,6 +153,7 @@ pub enum Command {
     NewImage(bool),
     NewBinary(bool),
     NewFolder(bool),
+    Plugin(PluginCommand),
     TableHeaders,
     FitColumns,
     IgnoreColumn { side: Side, column: u32, only: bool },
@@ -369,6 +371,7 @@ impl Command {
             return false;
         }
         match self {
+            Plugin(command) => command.enabled(app),
             New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
@@ -404,6 +407,7 @@ impl Command {
             MenuBar => shown(|v| v.menu_bar),
             OutputPane => shown(|v| v.output_pane),
             SplitVertically => shown(|v| !v.stacked),
+            Plugin(command) => command.checked(app),
             _ => match app.doc() {
                 Some(Doc::Text(store)) => self.checked_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.checked(self),
@@ -430,6 +434,7 @@ impl Command {
             NewImage(three) => drop(app.new_image(three)),
             NewBinary(three) => app.new_binary(three),
             NewFolder(three) => app.new_folder(three),
+            Plugin(command) => command.run(app),
             AsText | AsImage | AsBinary if self.kind() != untracked(|| app.doc()).map(|d| kind(&d)) => {
                 if let Some(kind) = self.kind() {
                     app.show_as(kind);

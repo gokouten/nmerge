@@ -10,7 +10,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use nmerge_core::{Backup, Marker, Options, Side, TextFile, conflicts, is_archive, is_project, unpack};
+use nmerge_core::{Backup, Choices, Marker, Options, Side, TextFile, conflicts, is_archive, is_project, unpack};
 use nsh_base::{AlertDialogOptions, alert_dialog};
 use nsh_core::{element::create_root, prelude::*};
 
@@ -25,6 +25,7 @@ use crate::{
     folder::{Folder, FolderSettings},
     image::{ImageSettings, Images, clipboard_picture},
     output::OutputSettings,
+    plugins::PluginSettings,
     rules::RuleSettings,
     settings,
     store::{Store, ViewOptions, side_name},
@@ -111,6 +112,7 @@ pub struct Shared {
     pub binary: Signal<BinarySettings>,
     pub output: Signal<OutputSettings>,
     pub general: Signal<GeneralSettings>,
+    pub plugins: Signal<PluginSettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
 }
@@ -252,6 +254,8 @@ pub struct App {
     pub log: Signal<SharedString>,
     /// 在文件夹对比里给文件指定的编码，打开时照着读。
     pub encodings: Stored<BTreeMap<PathBuf, ChosenEncoding>>,
+    /// 给文件指定的插件，和编码一样用。
+    pub choices: Stored<BTreeMap<PathBuf, Choices>>,
     /// 命令行要求的事，第一次比较完时办剩下的。
     pub launch: Stored<Launch>,
     pub launched: Stored<bool>,
@@ -277,6 +281,7 @@ impl App {
             files: signal(FileSettings::default()),
             output: signal(OutputSettings::default()),
             general: signal(GeneralSettings::default()),
+            plugins: signal(PluginSettings::default()),
             table: signal(TableSettings::default()),
             image: signal(ImageSettings::default()),
             binary: signal(BinarySettings::default()),
@@ -290,7 +295,7 @@ impl App {
                 ColorMode::System => Appearance::System,
             });
         });
-        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
+        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), choices: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。
@@ -355,7 +360,8 @@ impl App {
     fn kind_of(&self, given: &Given) -> Kind {
         let paths: Vec<&PathBuf> = given.iter().filter_map(|g| g.0.as_ref()).collect();
         let names = || paths.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy());
-        if paths.is_empty() {
+        let all: Vec<&Path> = paths.iter().map(|p| p.as_path()).collect();
+        if paths.is_empty() || self.unpacker(&self.known_choices(&all).unwrap_or_default(), &all).is_some() {
             Kind::Text
         } else if self.shared.image.with_untracked(|s| names().all(|n| s.takes(&n))) {
             Kind::Image

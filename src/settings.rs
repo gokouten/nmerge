@@ -10,6 +10,7 @@ use crate::{
     dialogs,
     general,
     rules::RuleSettings,
+    plugins::PluginSettings,
     output::{FORMATS, PAPERS, Paper, REPORTS},
     store::{Esc, Reload},
     ui::{colors::MODES, tool_button::ToolSize},
@@ -91,6 +92,16 @@ pub fn keep(shared: Shared, fresh: bool) {
         let lines = shared.recent.with(|r| r.iter().map(|paths| paths.join("\t") + "\n").collect::<String>());
         write(RECENT, lines);
     });
+}
+
+/// 从保存的设置里重新读插件，别的窗口刚加的也就有了。
+pub fn reload_plugins(shared: Shared) {
+    let Some(saved) = Storage::get_item(SETTINGS) else { return };
+    let mut new = PluginSettings::default();
+    for (name, value) in saved.lines().filter_map(|l| l.split_once('=')) {
+        new.restore(name, value);
+    }
+    shared.plugins.set(new);
 }
 
 fn write(key: &str, value: String) {
@@ -194,6 +205,7 @@ pub fn describe(shared: Shared) -> String {
     // 每个标记一行，读回时依次加上。
     entries.extend(shared.general.with(|g| g.describe()));
     entries.extend(shared.rules.with(|r| r.describe()));
+    entries.extend(shared.plugins.with(|p| p.describe()));
     entries.extend(markers.list.iter().map(|m| ("marker", describe_marker(m))));
     let folder = shared.folder.with(|f| f.describe());
     let table = shared.table.with(|t| t.describe());
@@ -344,6 +356,9 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
         _ => {}
     });
     shared.general.update(|g| g.restore(name, value));
+    if name.starts_with("plugin") {
+        shared.plugins.update(|p| p.restore(name, value));
+    }
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
     shared.image.update(|i| i.restore(name, value));

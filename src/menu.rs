@@ -2,7 +2,7 @@
 //!
 //! 还没实现的命令也列出来，但不可选，这样位置不会随版本变动。
 
-use nmerge_core::{Eol, Side, Whitespace};
+use nmerge_core::{Eol, PluginKind, Side, Whitespace};
 use nsh_core::{
     desktop::MenuRole,
     element::{desktop::{MenuItem, set_application_menu}, os},
@@ -15,6 +15,7 @@ use crate::{
     app::{App, Doc},
     command::{ColumnKind, Command::{self, *}},
     folder,
+    plugins::{self, Listed, PluginCommand as P},
     merge_result::choose_label,
     store::Store,
     ui::tool_button::ToolSize,
@@ -31,13 +32,11 @@ pub enum Row {
     Recent,
     /// 活动窗格可选的语言。
     Languages,
+    /// 现有的插件。
+    Plugins(Listed),
 }
 
 use Row::{Languages, Line, More, Recent, Run, Todo};
-
-pub fn todo(labels: &[&'static str]) -> Vec<Row> {
-    labels.iter().map(|l| Todo(l)).collect()
-}
 
 const L: Side = Side::Left;
 const R: Side = Side::Right;
@@ -313,10 +312,52 @@ pub fn bar(app: App) -> Vec<Row> {
             Run("生成报告(R)...", GenerateReport),
             Run("生成压缩包(A)...", GenerateArchive),
         ]),
-        More("插件(P)", todo(&["插件设置(L)...", "重新读取插件(R)"])),
+        More("插件(P)", plugin_rows(matches!(app.doc(), Some(Doc::Text(_))))),
         More("窗口(W)", window(true)),
         More("帮助(H)", help()),
     ]
+}
+
+/// 插件菜单。`text` 时还有这份对比用哪些、和改写文字的脚本。
+pub fn plugin_rows(text: bool) -> Vec<Row> {
+    use PluginKind::{Align, Prediff, Unpack};
+    let own = |label, command| Run(label, Plugin(command));
+    let mut rows = vec![
+        own("插件设置(L)...", P::Settings),
+        Line,
+        own("对齐：自己指定", P::Automatic(Align, false)),
+        own("对齐：按文件名自动", P::Automatic(Align, true)),
+        Line,
+        own("预比较：自己指定", P::Automatic(Prediff, false)),
+        own("预比较：按文件名自动", P::Automatic(Prediff, true)),
+        Line,
+        own("解包：自己指定", P::Automatic(Unpack, false)),
+        own("解包：按文件名自动", P::Automatic(Unpack, true)),
+        Line,
+    ];
+    if text {
+        rows.push(More("解包插件(U)", vec![Row::Plugins(Listed::Choose(Unpack))]));
+    }
+    rows.push(own("经解包插件编辑(E)...", P::OpenUnpacked));
+    if text {
+        rows.extend([
+            Line,
+            More("预比较插件(P)", vec![Row::Plugins(Listed::Choose(Prediff))]),
+            own("指定预比较插件...", P::Ask(Prediff)),
+            Line,
+            More("对齐插件(A)", vec![Row::Plugins(Listed::Choose(Align))]),
+            own("指定对齐插件...", P::Ask(Align)),
+            Line,
+            More("脚本(S)", vec![Row::Plugins(Listed::Scripts)]),
+            own("用脚本改写(T)...", P::AskScript),
+            More("复制时用的脚本(C)", vec![
+                More("脚本", vec![Row::Plugins(Listed::CopyScripts)]),
+                own("指定脚本...", P::AskCopyScript),
+            ]),
+        ]);
+    }
+    rows.extend([Line, own("重新读取插件(R)", P::Reload)]);
+    rows
 }
 
 /// 展开以后的一行：运行时才知道的几种都已换成具体的项目。
@@ -335,6 +376,7 @@ pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
             More(label, rows) => vec![Entry::More(label, entries(rows, app))],
             Run(label, command) => vec![Entry::Item(label.to_owned(), Some(command))],
             Recent => recent(app),
+            Row::Plugins(listed) => plugins::entries(listed, app),
             Languages => match app.doc() {
                 Some(Doc::Text(store)) => entries(language_rows(store.active.get()), app),
                 _ => Vec::new(),

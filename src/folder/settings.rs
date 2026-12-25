@@ -233,6 +233,8 @@ impl FolderSettings {
             skip_links: self.skip_links,
             threads: self.threads,
             properties: Vec::new(),
+            plugins: Default::default(),
+            choices: BTreeMap::new(),
         }
     }
 

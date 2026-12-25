@@ -2,7 +2,7 @@
 
 use std::{collections::VecDeque, path::{Path, PathBuf}};
 
-use nmerge_core::Side;
+use nmerge_core::{Choice, Choices, Side};
 use nsh_core::{element::desktop::quit, prelude::*};
 
 use crate::{
@@ -36,6 +36,8 @@ pub struct Launch {
     focus: Option<usize>,
     line: Option<u32>,
     column: Option<u32>,
+    /// 这几个文件用哪些插件。
+    choices: Choices,
     output: Option<PathBuf>,
     report: Option<PathBuf>,
     /// 不弹任何对话框，做完就退出。
@@ -119,6 +121,8 @@ impl Launch {
             "dl" => self.names[0] = Some(value),
             "dm" => self.names[1] = Some(value),
             "dr" => self.names[2] = Some(value),
+            "unpacker" => self.choices.unpack = Choice::Use(value),
+            "prediffer" => self.choices.prediff = Choice::Use(value),
             "o" => self.output = Some(value.into()),
             "or" => self.report = Some(value.into()),
             "l" => self.line = value.parse().ok(),
@@ -283,6 +287,9 @@ impl App {
             0 | 1 => self.dropped(paths),
             _ => {
                 let given: Vec<_> = paths.into_iter().enumerate().map(|(n, p)| (p, lock(n))).collect();
+                if launch.choices != Choices::default() {
+                    self.choose_for(given.iter().map(|g| g.0.as_path()), &launch.choices);
+                }
                 match kind.filter(|_| given.iter().all(|g| !g.0.is_dir())) {
                     Some(kind) => self.show_files(kind, given.into_iter().map(|(p, l)| (Some(p), l)).collect(), None, None),
                     None => self.compare(given),

@@ -1,19 +1,23 @@
-//! 选择要比较的两个或三个文件，或两个或三个文件夹。插件部分等对应功能做好再加。
+//! 选择要比较的两个或三个文件，或两个或三个文件夹。
 
 use std::path::{Path, PathBuf};
 
-use nmerge_core::Project;
+use nmerge_core::{Choice, Choices, PluginKind, Project};
+use nsh_base::button;
 use nsh_core::{element::desktop::{MenuItem, popup_menu}, keymap::When, prelude::*};
 
+use super::choose_plugin;
 use crate::{
-    app::App,
+    app::{App, Doc},
     general::{Complete, completions},
-    ui::form::{candidates, check, close, drop_button, field, group, label, open_dialog, push, typed_field},
+    ui::{form::{X, Y, candidates, check, close, drop_button, field, group, label, open_dialog, push, typed_field, words}, theme},
 };
 
 /// 三组的标题。填两个时是左、右，填三个时是左、中、右。
 const GROUPS: [&str; 3] = ["第一个", "第二个", "第三个（可以不填）"];
 const FIELDS: [&str; 3] = ["第一个路径", "第二个路径", "第三个路径"];
+
+const PLUGINS: [(PluginKind, &str); 3] = [(PluginKind::Unpack, "解包插件"), (PluginKind::Prediff, "预比较插件"), (PluginKind::Align, "对齐插件")];
 
 /// 填了的路径。第三个可以空着。
 fn given(paths: &[String; 3]) -> &[String] {
@@ -76,6 +80,13 @@ pub fn open(app: App) {
         let read_only: [Signal<bool>; 3] = std::array::from_fn(|i| signal(now[i].1));
         let paths: [Signal<String>; 3] = std::array::from_fn(|i| signal(now[i].0.clone()));
         let settings = app.shared.folder;
+        // 各种插件的流水线，空的看设置。
+        let before = untracked(|| match app.doc() {
+            Some(Doc::Text(store)) => store.choices.get(),
+            _ => Choices::default(),
+        });
+        let pipelines = PLUGINS.map(|(kind, _)| signal(if let Choice::Use(p) = before.of(kind) { p.clone() } else { String::new() }));
+        let tab = signal(0_usize);
         let filter = signal(settings.with_untracked(|s| s.filter.clone()));
         let subfolders = signal(settings.with_untracked(|s| s.include_subfolders));
         let browse = move |i: usize, folder: bool| {
@@ -153,7 +164,16 @@ pub fn open(app: App) {
                 s.filter = if text.is_empty() { "*.*".to_owned() } else { text };
                 s.include_subfolders = subfolders.get_untracked();
             });
-            app.compare(chosen.collect());
+            let chosen: Vec<_> = chosen.collect();
+            let mut choices = Choices::default();
+            for ((kind, _), pipeline) in PLUGINS.iter().zip(pipelines) {
+                let text = pipeline.get_untracked().trim().to_owned();
+                if !text.is_empty() {
+                    choices.set(*kind, Choice::Use(text));
+                }
+            }
+            app.choose_for(chosen.iter().map(|c| c.0.as_path()), &choices);
+            app.compare(chosen);
             if general.with_untracked(|g| g.close_open) {
                 close();
             }
@@ -230,6 +250,31 @@ pub fn open(app: App) {
             label((10.0, 151.0, 100.0, 12.0), "文件夹过滤").into_element(),
             field((10.0, 163.0, 216.0, 13.0), "过滤器", filter, false, compare).into_element(),
             check((16.0, 180.0, 143.0, 10.0), "包含子目录", move || subfolders.get(), move |v| subfolders.set(v)).into_element(),
+            view()
+                .absolute()
+                .left(px(236.0 * X))
+                .top(px(149.0 * Y))
+                .flex_row()
+                .children((0..3).map(|i| {
+                    button()
+                        .h(px(12.0 * Y))
+                        .px(px(8.0))
+                        .justify_center()
+                        .border_1()
+                        .border_color(theme::LINE)
+                        .bg(move || if tab.get() == i { theme::EDITOR } else { theme::CHROME })
+                        .on_press(move || tab.set(i))
+                        .child(words(PLUGINS[i].1))
+                }))
+                .into_element(),
+            dynamic(move || field((236.0, 163.0, 144.0, 13.0), "插件流水线", pipelines[tab.get()], false, compare)).into_element(),
+            push((383.0, 163.0, 73.0, 13.0), "选择...", false, move || {
+                let i = tab.get_untracked();
+                let names = paths.iter().filter_map(|p| Some(Path::new(p.get_untracked().trim()).file_name()?.to_string_lossy().into_owned())).collect();
+                choose_plugin(app, PLUGINS[i].0, pipelines[i].get_untracked(), names, move |p| pipelines[i].set(p));
+            })
+            .into_element(),
+            label((236.0, 180.0, 220.0, 10.0), "只用在文件上，空着时看插件设置").into_element(),
             push((10.0, 197.0, 100.0, 20.0), "项目 ▾", false, project).into_element(),
             push((316.0, 197.0, 70.0, 20.0), "比较", true, compare).into_element(),
             push((390.0, 197.0, 70.0, 20.0), "取消", false, close).into_element(),

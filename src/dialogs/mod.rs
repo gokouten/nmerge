@@ -14,6 +14,7 @@ mod options;
 mod one_line;
 mod output;
 mod page;
+mod plugins;
 mod rules;
 mod table;
 
@@ -29,5 +30,6 @@ pub use open::open;
 pub use one_line::one_line;
 pub use output::{patch, report};
 pub use page::page;
+pub use plugins::{choose_plugin, plugins};
 pub use table::{character, table};
 pub use options::{algorithm, algorithm_name, options};

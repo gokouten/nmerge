@@ -410,6 +410,14 @@ impl Store {
             return;
         }
         let settings = self.app.shared.table.get_untracked();
+        // Excel 文件解出来，每行的单元格用制表符隔开。
+        let sheet = |s: &Side| self.pane(*s).document.with_untracked(|d| {
+            let extension = d.path.as_ref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_lowercase());
+            d.unpacked && extension.is_some_and(|e| matches!(e.as_str(), "xlsx" | "xlsm" | "xltx"))
+        });
+        if self.sides().iter().any(sheet) && !self.app.shared.plugins.with_untracked(|s| s.same_window) {
+            return self.grid.set(Some(Grid::new(Table { delimiter: '\t', quote: None, newlines: false })));
+        }
         let table = self.sides().iter().find_map(|s| settings.of(&untracked(|| self.pane(*s).name())));
         if self.grid.with_untracked(|g| g.as_ref().map(|g| g.columns.table)) != table {
             self.grid.set(table.map(Grid::new));

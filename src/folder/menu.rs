@@ -1,13 +1,14 @@
 //! 文件夹对比的菜单，结构、顺序和文字照 WinMerge。没做的列出来但不可选。
 
-use nmerge_core::Side;
+use nmerge_core::{PluginKind, Side};
 use nsh_core::element::desktop::MenuItem;
 
 use super::{Expand, Folder, FolderCommand as F, Pack, Show, actions::Target};
 use crate::{
     app::Kind,
     command::Command::{self, *},
-    menu::{Row::{self, Line, More, Recent, Run, Todo}, help, items, todo, window},
+    menu::{Row::{self, Line, More, Recent, Run, Todo}, help, items, plugin_rows, window},
+    plugins::{Listed, PluginCommand},
     store::side_name,
     ui::tool_button::ToolSize,
 };
@@ -33,7 +34,7 @@ pub fn menu_bar(three: bool) -> Vec<Row> {
             Run("生成补丁(G)...", GeneratePatch),
             Run("生成报告(R)...", GenerateReport),
         ]),
-        More("插件(P)", todo(&["经解包插件编辑(U)...", "插件设置(L)...", "重新读取插件(R)"])),
+        More("插件(P)", plugin_rows(false)),
         More("窗口(W)", window(false)),
         More("帮助(H)", help()),
     ]
@@ -267,8 +268,16 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         Todo("右侧的系统右键菜单"),
         Line,
         own("文件编码(E)...", F::Encoding),
+        More("解包插件", with_ask(PluginKind::Unpack)),
+        More("预比较插件", with_ask(PluginKind::Prediff)),
+        More("对齐插件", with_ask(PluginKind::Align)),
     ]));
     menu
+}
+
+/// 选中的文件用哪个插件。
+fn with_ask(kind: PluginKind) -> Vec<Row> {
+    vec![Row::Plugins(Listed::Choose(kind)), Line, Run("指定...", Command::Plugin(PluginCommand::Ask(kind)))]
 }
 
 /// 列标题的右键菜单。

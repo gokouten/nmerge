@@ -98,6 +98,10 @@ pub struct Context {
     pub columns: Option<Columns>,
     /// 只在这些地方不同的差异不算差异。
     pub rules: Arc<Rules>,
+    /// 比较时当作是这些文字，每侧的行数和原文相同，按 [`Side::index`] 排。
+    pub read_as: Option<Arc<[String; 3]>>,
+    /// 只在找对应的行时当作是这些文字。
+    pub align_as: Option<Arc<[String; 3]>>,
 }
 
 /// 同步点里能用的：不在开头，不超出文末，每一栏都比前一个靠后。
@@ -249,8 +253,15 @@ impl Comparison {
         };
 
         let eols = context.eols.as_ref().filter(|[l, r]| !options.ignore_eol && l != r);
-        let hidden = |lines: &[&str], side: Side| context.columns.as_ref().and_then(|c| c.hidden(side, lines));
-        let hidden = [hidden(&left, Side::Left), hidden(&right, Side::Right)];
+        // 预比较插件变过的文字；没有时就是原文。
+        let changed = |texts: &Option<Arc<[String; 3]>>, side: Side| texts.as_ref().map(|t| t[side.index()].clone());
+        let read = [changed(&context.read_as, Side::Left), changed(&context.read_as, Side::Right)];
+        let seen_left = read[0].as_deref().map_or_else(|| left.clone(), lines_of);
+        let seen_right = read[1].as_deref().map_or_else(|| right.clone(), lines_of);
+        assert_eq!((seen_left.len(), seen_right.len()), (left.len(), right.len()), "插件不能改变行数");
+        // 画面上的行里不看的部分，和变过的行里不看的部分。
+        let hide = |lines: &[&str], side: Side| context.columns.as_ref().and_then(|c| c.hidden(side, lines));
+        let hidden = [hide(&left, Side::Left), hide(&right, Side::Right)];
         let keys = |lines: &[&'_ str], side: Side, hidden: &Option<Vec<Vec<Range<u32>>>>| -> Vec<String> {
             let eols = eols.map(|e| &e[side.index()]);
             lines
@@ -267,13 +278,16 @@ impl Comparison {
                 })
                 .collect()
         };
-        let (left_keys, right_keys) = (keys(&left, Side::Left, &hidden[0]), keys(&right, Side::Right, &hidden[1]));
+        let seen_hidden = [hide(&seen_left, Side::Left), hide(&seen_right, Side::Right)];
+        let (left_keys, right_keys) = (keys(&seen_left, Side::Left, &seen_hidden[0]), keys(&seen_right, Side::Right, &seen_hidden[1]));
         // 有的列只在找对应的行时不看，这时另用一份。
         let to_align = |lines: &[&str], side: Side| {
+            let other = changed(&context.align_as, side);
+            let lines = &other.as_deref().map_or_else(|| lines.to_vec(), lines_of)[..];
             let hidden = context.columns.as_ref().and_then(|c| c.hidden_to_align(side, lines));
-            hidden.is_some().then(|| keys(lines, side, &hidden))
+            (hidden.is_some() || other.is_some()).then(|| keys(lines, side, &hidden))
         };
-        let own = [to_align(&left, Side::Left), to_align(&right, Side::Right)];
+        let own = [to_align(&seen_left, Side::Left), to_align(&seen_right, Side::Right)];
         let apart = own.iter().any(Option::is_some);
         let [left_pairing, right_pairing] = [own[0].as_ref().unwrap_or(&left_keys), own[1].as_ref().unwrap_or(&right_keys)];
         let algorithm = match options.algorithm {
@@ -295,10 +309,10 @@ impl Comparison {
             let shift = |h: Range<u32>, by: u32| h.start + by..h.end + by;
             diff.hunks().map(|h| (shift(h.before, l.start), shift(h.after, r.start))).collect()
         };
-        let code = context.comments.filter(|_| options.ignore_comments).map(|c| [c.strip(&left), c.strip(&right)]);
+        let code = context.comments.filter(|_| options.ignore_comments).map(|c| [c.strip(&seen_left), c.strip(&seen_right)]);
         let ignored = |l: &Range<u32>, r: &Range<u32>| {
             let blank = |lines: &[&str]| lines.iter().all(|l| l.trim().is_empty());
-            let (a, b) = (&left[range(l)], &right[range(r)]);
+            let (a, b) = (&seen_left[range(l)], &seen_right[range(r)]);
             if options.ignore_blank_lines && blank(a) && blank(b) {
                 return true;
             }

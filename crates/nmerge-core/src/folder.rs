@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use crate::{CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, Rules, Side, TextFile, properties::{self, Values}, renames::Renames};
+use crate::{Choice, Choices, CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, PluginKind, Plugins, Rules, Side, TextFile, properties::{self, Values}, renames::Renames};
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,6 +60,9 @@ pub struct FolderOptions {
     pub threads: usize,
     /// 比较时顺便读出来的附加属性，是 [`crate::PROPERTIES`] 里的名字。
     pub properties: Vec<&'static str>,
+    pub plugins: Arc<Plugins>,
+    /// 单独指定了插件的文件，其余的看设置。
+    pub choices: BTreeMap<PathBuf, Choices>,
 }
 
 impl Default for FolderOptions {
@@ -82,6 +85,8 @@ impl Default for FolderOptions {
             skip_links: false,
             threads: 0,
             properties: Vec::new(),
+            plugins: Arc::default(),
+            choices: BTreeMap::new(),
         }
     }
 }
@@ -148,6 +153,8 @@ pub struct Details {
     pub encodings: [Option<String>; 3],
     pub eols: [Option<&'static str>; 3],
     pub properties: [Values; 3],
+    /// 用了哪些插件：解包、预比较、对齐。
+    pub plugins: [Option<String>; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -575,7 +582,26 @@ fn compare_contents(
     let same_bytes = |a, b| Ok(bytes[at(a)] == bytes[at(b)]);
     // 读字节已经成功，解码只会因为是二进制而失败。
     let named: Vec<Option<&str>> = files.iter().map(|f| options.encodings.get(&f.1).map(String::as_str)).collect();
-    let Ok(texts) = bytes.iter().zip(&named).map(|(b, name)| TextFile::decode_as(b, *name)).collect::<Result<Vec<_>, _>>() else {
+    let names: Vec<_> = files.iter().filter_map(|f| f.1.file_name()).map(|n| n.to_string_lossy()).collect();
+    let names: Vec<&str> = names.iter().map(|n| &**n).collect();
+    let choices = files.iter().find_map(|f| options.choices.get(&f.1)).cloned().unwrap_or_default();
+    let plugin = |kind| options.plugins.chosen(kind, choices.of(kind), &names);
+    let wrong = |e: String| io::Error::other(e);
+    let mut unpacked = None;
+    if let Some(pipeline) = plugin(PluginKind::Unpack) {
+        let texts = files.iter().map(|f| options.plugins.unpack(&pipeline, &f.1)).collect::<Result<Vec<_>, _>>();
+        match texts {
+            Ok(texts) => {
+                details.plugins[0] = Some(pipeline);
+                unpacked = Some(texts.iter().map(|t| TextFile::decode(t.as_bytes())).collect::<Result<Vec<_>, _>>());
+            }
+            // 自动找来的插件读不懂，就当没有它。
+            Err(_) if choices.unpack == Choice::Automatic => {}
+            Err(e) => return Err(wrong(e)),
+        }
+    }
+    let decode = || bytes.iter().zip(&named).map(|(b, name)| TextFile::decode_as(b, *name)).collect::<Result<Vec<_>, _>>();
+    let Ok(texts) = unpacked.unwrap_or_else(decode) else {
         details.binary = true;
         return Verdict::of(&sides, same_bytes);
     };
@@ -595,12 +621,30 @@ fn compare_contents(
     let rules = options.rules.clone();
     let eols = |i: usize| texts[i].eols(&texts[i].text);
     let text = |i: usize| texts[i].text.as_str();
+    let mut given = [""; 3];
+    for (side, file) in sides.iter().zip(&texts) {
+        given[side.index()] = &file.text;
+    }
+    let mut changed = |kind, place: usize| -> io::Result<Option<Arc<[String; 3]>>> {
+        let Some(pipeline) = plugin(kind) else { return Ok(None) };
+        match options.plugins.apply_all(kind, &pipeline, given, &sides) {
+            Ok(texts) => {
+                details.plugins[place] = Some(pipeline);
+                Ok(Some(Arc::new(texts)))
+            }
+            Err(_) if *choices.of(kind) == Choice::Automatic => Ok(None),
+            Err(e) => Err(wrong(e)),
+        }
+    };
+    let (read_as, align_as) = (changed(PluginKind::Prediff, 1)?, changed(PluginKind::Align, 2)?);
     let compared = if texts.len() > 2 {
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1), eols(2)]);
-        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &[], &Context { comments, rules, ..Context::default() })
+        Comparison::three_way([text(0), text(1), text(2)], &content, eols, &[], &Context { comments, rules, read_as: read_as.clone(), align_as, ..Context::default() })
     } else {
+        // 两侧不一定是左右，换成两两比较时的次序。
+        let two = |all: &Option<Arc<[String; 3]>>| all.as_ref().map(|t| Arc::new([t[sides[0].index()].clone(), t[sides[1].index()].clone(), String::new()]));
         let eols = (!content.ignore_eol).then(|| [eols(0), eols(1)]);
-        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments, rules, ..Context::default() })
+        Comparison::with_context(text(0), text(1), &content, &Context { eols, comments, rules, read_as: two(&read_as), align_as: two(&align_as), ..Context::default() })
     };
     let differences = compared.significant();
     if count {

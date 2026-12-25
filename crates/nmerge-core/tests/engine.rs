@@ -1,4 +1,4 @@
-use std::{fs, time::Instant};
+use std::{fs, sync::Arc, time::Instant};
 
 use nmerge_core::*;
 use proptest::prelude::*;
@@ -244,4 +244,24 @@ fn a_chosen_encoding_reads_and_writes() {
         file.set_encoding(name, false);
         assert_eq!(file.encoding(), *name);
     }
+}
+
+#[test]
+fn a_plugin_changes_what_is_compared_but_not_what_is_shown() {
+    use nmerge_core::{Context, PluginKind, Plugins};
+    let texts = ["1 same\n2 old\n3 c\n", "7 same\n8 new\n9 c\n", "4 same\n5 mid\n6 c\n"];
+    let read = Plugins::default().apply_all(PluginKind::Prediff, "IgnoreLineNumbers", texts, Side::all(true)).unwrap();
+    let context = Context { read_as: Some(Arc::new(read)), ..Context::default() };
+    let two = Comparison::with_context(texts[0], texts[1], &Options::default(), &context);
+    assert_eq!(two.hunks.iter().map(|h| (h.left.clone(), h.right.clone())).collect::<Vec<_>>(), [(1..2, 1..2)]);
+    let three = Comparison::three_way([texts[0], texts[2], texts[1]], &Options::default(), None, &[], &context);
+    assert_eq!(three.hunks.len(), 1);
+    // 只用来对齐时，对上的行仍要比较原文。
+    let align = Context { align_as: context.read_as, ..Context::default() };
+    let aligned = Comparison::with_context("0 x\n1 a\n2 b\n", "5 a\n2 b\n", &Options::default(), &Context {
+        align_as: Some(Arc::new(["x\na\nb\n".into(), "a\nb\n".into(), String::new()])),
+        ..Context::default()
+    });
+    assert_eq!(aligned.hunks.iter().map(|h| (h.left.clone(), h.right.clone())).collect::<Vec<_>>(), [(0..1, 0..0), (1..2, 0..1)]);
+    assert_eq!(Comparison::with_context(texts[0], texts[1], &Options::default(), &align).hunks.len(), 3);
 }

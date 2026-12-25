@@ -1,6 +1,6 @@
 //! 三路对比：由“左对中”和“中对右”两次对比合并而成；还有带冲突标记的文件。
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use crate::{
     compare::{Comparison, Context, Hunk, InlineSpan, Odd, Options, Side, lines_of, normalize, usable_sync},
@@ -30,14 +30,30 @@ impl Comparison {
         let pair = |a, b, i: usize| {
             let eols = eols.as_ref().map(|e| [e[i].clone(), e[i + 1].clone()]);
             let sync = sync.iter().map(|p| [p[i], p[i + 1]]).collect();
-            Comparison::with_context(a, b, options, &Context { eols, comments: context.comments, sync, rules: context.rules.clone(), columns: context.columns.as_ref().map(|c| c.pair(i)) })
+            let own = if i == 0 { [Side::Left, Side::Middle] } else { [Side::Middle, Side::Right] };
+            let two = |texts: &Option<Arc<[String; 3]>>| {
+                texts.as_ref().map(|t| Arc::new([t[own[0].index()].clone(), t[own[1].index()].clone(), String::new()]))
+            };
+            let context = Context {
+                eols,
+                comments: context.comments,
+                sync,
+                rules: context.rules.clone(),
+                columns: context.columns.as_ref().map(|c| c.pair(i)),
+                read_as: two(&context.read_as),
+                align_as: two(&context.align_as),
+            };
+            Comparison::with_context(a, b, options, &context)
         };
         // 下标 0 里中间在右边，下标 1 里中间在左边。
         let pairs = [pair(left, middle, 0), pair(middle, right, 1)];
         let own = |i: usize, h: &Hunk| if i == 0 { h.right.clone() } else { h.left.clone() };
         let outer = |i: usize, h: &Hunk| if i == 0 { h.left.clone() } else { h.right.clone() };
 
-        let texts = [lines_of(left), lines_of(right), lines_of(middle)];
+        let texts = match &context.read_as {
+            Some(read) => read.each_ref().map(|t| lines_of(t)),
+            None => [lines_of(left), lines_of(right), lines_of(middle)],
+        };
         let hidden = [Side::Left, Side::Right, Side::Middle]
             .map(|s| context.columns.as_ref().and_then(|c| c.hidden(s, &texts[s.index()])));
         let key = |side: Side, line: u32| {

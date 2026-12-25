@@ -680,7 +680,7 @@ impl Folder {
     }
 
     /// 用指定的方式比较选中的文件。
-    fn open_as(&self, kind: Kind) {
+    pub fn open_as(&self, kind: Kind) {
         for index in self.selected.get_untracked() {
             if !self.result.with_untracked(|r| r.items[index].is_folder) {
                 let (given, origin) = self.entry(index);
@@ -870,6 +870,8 @@ impl Folder {
 fn options(app: App, three: bool) -> nmerge_core::FolderOptions {
     let mut options = app.shared.folder.with(|s| s.options(app.shared.options.get(), &filter_files::used_by(app.shared, &s.filter)));
     options.properties = app.shared.folder.with(|s| s.wanted_properties(three));
+    options.plugins = app.shared.plugins.with(|p| p.plugins.clone());
+    options.choices = app.choices.with(|all| all.clone());
     options.encodings = app.encodings.with(|all| all.iter().map(|(path, e)| (path.clone(), e.load.clone())).collect());
     options.rules = app.shared.rules.with(|r| r.ready());
     options.images = app.shared.image.with(|i| i.in_folders.then(|| (Filter::new(&i.patterns), i.threshold as f32)));
