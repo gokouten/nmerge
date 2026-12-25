@@ -14,8 +14,17 @@ use std::{
 
 struct Server {
     port: u16,
-    /// 每个文件夹一串字，网址以它开头。
-    roots: Mutex<Vec<(String, PathBuf)>>,
+    roots: Mutex<Vec<Root>>,
+}
+
+/// 可以给网页看的一个文件夹。
+#[derive(Clone)]
+struct Root {
+    /// 网址以这串字开头。
+    token: String,
+    /// 规范过的路径，和用户给的写法。中间有链接、短文件名时两者不同，给人看的用后一种。
+    real: PathBuf,
+    given: PathBuf,
 }
 
 /// 头一次用到时才开始听；听不了就是空的。
@@ -51,18 +60,22 @@ fn secret() -> String {
 
 /// 本机文件 `path` 的网址。
 pub fn url_of(path: &Path) -> Option<String> {
-    let path = path.canonicalize().ok()?;
-    let (server, root) = (SERVER.as_ref()?, root(&path)?);
+    let (given, path) = (std::path::absolute(path).ok()?, path.canonicalize().ok()?);
+    let (server, real) = (SERVER.as_ref()?, root(&path)?);
+    let inside = path.strip_prefix(&real).ok()?;
+    // 里面这一段两种写法不同的话，只好都用规范过的。
+    let same = given.ends_with(inside).then(|| given.ancestors().nth(inside.iter().count())).flatten();
+    let given = same.map_or_else(|| plain(real.clone()), Path::to_owned);
     let mut roots = server.roots.lock().ok()?;
-    let token = match roots.iter().find(|r| r.1 == root) {
-        Some((token, _)) => token.clone(),
+    let token = match roots.iter().find(|r| r.real == real && r.given == given) {
+        Some(root) => root.token.clone(),
         None => {
             let token = secret();
-            roots.push((token.clone(), root.clone()));
+            roots.push(Root { token: token.clone(), real: real.clone(), given });
             token
         }
     };
-    let inside: Vec<String> = path.strip_prefix(&root).ok()?.iter().map(|part| encoded(&part.to_string_lossy())).collect();
+    let inside: Vec<String> = inside.iter().map(|part| encoded(&part.to_string_lossy())).collect();
     Some(format!("http://127.0.0.1:{}/{token}/{}", server.port, inside.join("/")))
 }
 
@@ -70,7 +83,8 @@ pub fn url_of(path: &Path) -> Option<String> {
 pub fn path_of(url: &str) -> Option<PathBuf> {
     let server = SERVER.as_ref()?;
     let target = url.strip_prefix(&format!("http://127.0.0.1:{}", server.port))?;
-    server.find(target).map(plain)
+    let (root, path) = server.find(target)?;
+    Some(root.given.join(path.strip_prefix(&root.real).ok()?))
 }
 
 /// Windows 上规范过的路径带着 `\\?\`，不给人看。
@@ -84,15 +98,15 @@ fn plain(path: PathBuf) -> PathBuf {
 
 impl Server {
     /// `/那串字/a/b.html?x#y` 指的文件；不在给的文件夹里就没有。
-    fn find(&self, target: &str) -> Option<PathBuf> {
+    fn find(&self, target: &str) -> Option<(Root, PathBuf)> {
         let target = target.split(['?', '#']).next()?;
         let (token, inside) = target.strip_prefix('/')?.split_once('/')?;
-        let root = self.roots.lock().ok()?.iter().find(|r| r.0 == token)?.1.clone();
-        let mut path = root.join(decoded(inside)?).canonicalize().ok()?;
+        let root = self.roots.lock().ok()?.iter().find(|r| r.token == token)?.clone();
+        let mut path = root.real.join(decoded(inside)?).canonicalize().ok()?;
         if path.is_dir() {
             path.push("index.html");
         }
-        (path.starts_with(&root) && path.is_file()).then_some(path)
+        (path.starts_with(&root.real) && path.is_file()).then_some((root, path))
     }
 }
 
@@ -133,7 +147,7 @@ fn answer(mut stream: TcpStream) -> std::io::Result<()> {
     let (method, target) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
     // 别的网站把自己的名字指到本机来，也读不走。
     let ours = SERVER.as_ref().filter(|s| host == format!("127.0.0.1:{}", s.port) && matches!(method, "GET" | "HEAD"));
-    let found = ours.and_then(|s| s.find(target)).and_then(|p| Some((kind(&p), std::fs::read(&p).ok()?)));
+    let found = ours.and_then(|s| s.find(target)).and_then(|(_, p)| Some((kind(&p), std::fs::read(&p).ok()?)));
     let (status, (kind, body)) = match found {
         Some(found) => ("200 OK", found),
         None => ("404 Not Found", ("text/plain", "没有这个文件".into())),
@@ -211,7 +225,7 @@ mod tests {
         std::fs::write(base.join("a/near.css"), "p{}").unwrap();
         std::fs::write(base.join("far.txt"), "far").unwrap();
         let url = url_of(&page).unwrap();
-        assert_eq!(path_of(&format!("{url}?x=1#y")).unwrap().file_name(), page.file_name());
+        assert_eq!(path_of(&format!("{url}?x=1#y")).unwrap(), page);
         assert_eq!(path_of("http://127.0.0.1:1/x"), None);
 
         let served = get(&url, None);

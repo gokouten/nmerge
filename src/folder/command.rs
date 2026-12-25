@@ -59,6 +59,8 @@ pub enum FolderCommand {
     OpenWith(Side),
     /// 把文件本身放进剪贴板。
     CopyFiles(Side),
+    /// 资源管理器里右键点它们时的菜单，只有 Windows 有。
+    SystemMenu(Side),
     CopyAllFiles,
     CopyPaths(Side),
     CopyAllPaths,
@@ -114,6 +116,7 @@ impl Folder {
                     idle() && self.sides().iter().copied().any(|s| exists(s) && !self.read_only[s.index()].get())
                 }
                 F::Rename => idle() && self.selected.with(|s| s.len() == 1),
+                F::SystemMenu(side) => cfg!(windows) && exists(side),
                 F::OpenOutside { side, .. } | F::Edit(side) | F::OpenWith(side) | F::CopyFiles(side) => exists(side),
                 F::Hide | F::CopyAllFiles | F::CopyPaths(_) | F::CopyAllPaths | F::CopyNames | F::CopyColumns => any(),
                 F::Expand(_) | F::Collapse => self.app.shared.folder.with(|s| s.tree),
@@ -205,6 +208,7 @@ impl Folder {
                         self.start(self.app.open_with(path));
                     }
                 }
+                F::SystemMenu(side) => self.start(self.app.system_menu(self.chosen_paths(&[side]))),
                 F::CopyFiles(side) => self.start(self.app.copy_files(self.chosen_paths(&[side]))),
                 F::CopyAllFiles => self.start(self.app.copy_files(self.chosen_paths(self.sides()))),
                 F::CopyPaths(side) => self.copy_paths(&[side]),

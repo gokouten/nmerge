@@ -39,6 +39,8 @@ pub struct Slot {
     can_forward: Signal<bool>,
     /// 网页上看得见的文字，一段一个。
     texts: Signal<Shot<Vec<String>>>,
+    /// 打开以后读到过上面的文字。
+    read: Signal<bool>,
     page: ElementRef,
 }
 
@@ -55,6 +57,7 @@ impl Slot {
             can_back: signal(false),
             can_forward: signal(false),
             texts: signal(Shot(Default::default())),
+            read: signal(true),
             page: element_ref(),
         }
     }
@@ -156,6 +159,11 @@ impl Pages {
         self.sides().iter().map(one).collect()
     }
 
+    /// 各栏的文字都读到了，比较的结果才算数。
+    fn all_read(&self) -> bool {
+        self.sides().iter().all(|s| self.slot(*s).read.get())
+    }
+
     fn differences(&self) -> usize {
         self.compared.with(|c| c.0.hunks.iter().filter(|h| !h.ignored).count())
     }
@@ -193,6 +201,7 @@ impl Pages {
         batch(|| {
             slot.typed.set(if url == BLANK { String::new() } else { shown.clone() });
             slot.url.set(shown);
+            slot.read.set(url == BLANK);
             slot.source.set(url);
         });
     }
@@ -260,6 +269,7 @@ impl Pages {
                 pages.slot(side).title.set(title.to_owned());
             }
             let all: Vec<String> = found["texts"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).map(|t| t.replace('\n', " ")).collect();
+            pages.slot(side).read.set(true);
             let texts = pages.slot(side).texts;
             if texts.with_untracked(|t| *t.0 != all) {
                 texts.set(Shot(all.into()));

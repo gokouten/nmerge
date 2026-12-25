@@ -264,8 +264,16 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         Line,
         own("刷新选中项(S)", F::RefreshSelected),
         Line,
-        Todo("左侧的系统右键菜单"),
-        Todo("右侧的系统右键菜单"),
+    ]));
+    let system = |&side: &Side| {
+        own(match side {
+            Side::Left => "左侧的系统右键菜单",
+            Side::Middle => "中间的系统右键菜单",
+            Side::Right => "右侧的系统右键菜单",
+        }, F::SystemMenu(side))
+    };
+    menu.extend(rows(sides.iter().map(system).collect()));
+    menu.extend(rows(vec![
         Line,
         own("文件编码(E)...", F::Encoding),
         More("解包插件", with_ask(PluginKind::Unpack)),

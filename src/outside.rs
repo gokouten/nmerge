@@ -71,6 +71,16 @@ impl App {
         }
     }
 
+    /// 弹出系统给这些文件的右键菜单。
+    pub async fn system_menu(self, paths: Vec<PathBuf>) {
+        #[cfg(windows)]
+        if let Err(e) = blocking(move || crate::shell_menu::show(paths)).await.map_err(|e| e.to_string()).and_then(|r| r) {
+            self.tell("无法打开系统的右键菜单", e).await;
+        }
+        #[cfg(not(windows))]
+        let _ = paths;
+    }
+
     /// 把文件本身放进剪贴板，到文件管理器里粘贴就是复制它们。NSH 只会放文字和图像，
     /// 所以借系统自带的命令。
     pub async fn copy_files(self, paths: Vec<PathBuf>) {

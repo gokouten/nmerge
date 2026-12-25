@@ -38,6 +38,9 @@ pub fn web_view(pages: Pages) -> impl IntoElement {
         );
     }
     let count = move || {
+        if !pages.all_read() {
+            return "正在等网页打开".into();
+        }
         let current = pages.current.get().and_then(|i| pages.compared.with(|c| c.0.ordinal(i)));
         SharedString::from(summary(current, pages.differences(), "文字完全相同"))
     };

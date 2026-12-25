@@ -9,7 +9,8 @@ shot() {
     shift
     RUST_BACKTRACE=1 "$exe" "$@" 2> "shots/$name.log" &
     app=$!
-    sleep 8
+    # 新机器上第一次用网页组件要准备好一阵。
+    if [ "$name" = web ]; then sleep 30; else sleep 8; fi
     screencapture -x "shots/$name.png" || echo "截图失败"
     if kill -0 $app 2> /dev/null; then
         echo "== $name：还在运行"
@@ -26,6 +27,7 @@ shot two $s/左/a.rs $s/右/a.rs
 shot three $s/左/a.rs $s/base.rs $s/右/a.rs
 shot folder $s/左 $s/右
 shot image $s/左/图.png $s/右/图.png
+shot svg -t image $s/左/图.svg $s/右/图.svg
 shot binary $s/左/数据.bin $s/右/数据.bin
 shot web -t webpage $s/左/页.html $s/右/页.html
 # 像用户那样双击打开。直接运行里面的程序时，系统不看 Info.plist。

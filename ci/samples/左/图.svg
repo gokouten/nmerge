@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+  <rect width="320" height="200" fill="#fff"/>
+  <circle cx="70" cy="70" r="30" fill="#3b7dd8"/>
+  <path d="M180 100 L230 30 L280 100 Z" fill="#e0862b"/>
+  <text x="20" y="160" font-family="Arial, sans-serif" font-size="28">nmerge 2025</text>
+</svg>

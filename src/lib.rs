@@ -35,6 +35,8 @@ mod scroll;
 mod search;
 mod rules;
 pub mod settings;
+#[cfg(windows)]
+mod shell_menu;
 mod status;
 mod split;
 mod store;
