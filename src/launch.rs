@@ -213,7 +213,7 @@ impl App {
     /// 后来启动的那个在 `cwd` 里要求的事。它已经退出了，不用等它，也不能替它退出。
     pub fn launch_again(&self, mut launch: Launch, cwd: &Path) {
         let places = launch.paths.iter_mut().chain(&mut launch.output).chain(&mut launch.report);
-        places.for_each(|p| *p = cwd.join(&p));
+        places.filter(|p| !crate::web::is_url(&p.to_string_lossy())).for_each(|p| *p = cwd.join(&p));
         (launch.quiet, launch.exit_code, launch.close_if_same) = (false, false, None);
         self.launched.replace(false);
         self.launch(launch);
@@ -265,6 +265,7 @@ impl App {
             Some("text" | "table") => Some(Kind::Text),
             Some("binary") => Some(Kind::Binary),
             Some("image") => Some(Kind::Image),
+            Some("webpage") => Some(Kind::Web),
             _ => None,
         };
         let count = paths.len();
@@ -273,6 +274,7 @@ impl App {
             0 if launch.new => match kind {
                 Some(Kind::Binary) => self.new_binary(false),
                 Some(Kind::Image) => drop(self.new_image(false)),
+                Some(Kind::Web) => self.new_web(false),
                 _ => drop(self.new_text()),
             },
             0 | 1 => self.dropped(paths),

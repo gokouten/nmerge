@@ -32,6 +32,7 @@ use crate::{
     store::{Store, ViewOptions, side_name},
     table::TableSettings,
     ui::{colors::{ColorMode, Colors}, theme::{self, Palette}},
+    web::{Pages, WebSettings, is_url},
 };
 
 /// “标记”对话框里的内容。
@@ -111,6 +112,7 @@ pub struct Shared {
     pub table: Signal<TableSettings>,
     pub image: Signal<ImageSettings>,
     pub binary: Signal<BinarySettings>,
+    pub web: Signal<WebSettings>,
     pub output: Signal<OutputSettings>,
     pub general: Signal<GeneralSettings>,
     pub plugins: Signal<PluginSettings>,
@@ -133,6 +135,7 @@ pub enum Doc {
     Folder(Folder),
     Image(Images),
     Binary(Binaries),
+    Web(Pages),
 }
 
 /// 文件用哪种方式比较。
@@ -141,6 +144,7 @@ pub enum Kind {
     Text,
     Image,
     Binary,
+    Web,
 }
 
 /// 从哪个文件夹比较的哪个条目打开的；条目用左侧的相对路径表示。
@@ -155,7 +159,7 @@ impl Doc {
             Doc::Text(store) => store.has_changes(),
             Doc::Image(i) => i.files.has_changes(),
             Doc::Binary(b) => b.files.has_changes(),
-            Doc::Folder(_) => false,
+            Doc::Folder(_) | Doc::Web(_) => false,
         }
     }
 
@@ -164,7 +168,7 @@ impl Doc {
             Doc::Text(store) => store.origin.get(),
             Doc::Image(i) => i.files.origin.get(),
             Doc::Binary(b) => b.files.origin.get(),
-            Doc::Folder(_) => None,
+            Doc::Folder(_) | Doc::Web(_) => None,
         }
     }
 
@@ -180,6 +184,7 @@ impl Doc {
             }
             Doc::Image(i) => of(i.files),
             Doc::Binary(b) => of(b.files),
+            Doc::Web(w) => w.files(),
             Doc::Folder(folder) => {
                 let names = folder.root_names();
                 let path = |s: &Side| Some(PathBuf::from(&names[s.index()])).filter(|p| !p.as_os_str().is_empty());
@@ -218,6 +223,7 @@ impl Tab {
             Doc::Folder(folder) => folder.title(),
             Doc::Image(i) => self.titled(i.files.sides().iter().map(|s| i.files.slot(*s).name()).collect()),
             Doc::Binary(b) => self.titled(b.files.sides().iter().map(|s| b.files.slot(*s).name()).collect()),
+            Doc::Web(w) => self.titled(w.sides().iter().map(|s| w.slot(*s).name()).collect()),
         }
     }
 
@@ -238,6 +244,7 @@ impl Tab {
             }
             Doc::Image(i) => i.files.may_discard(i.files.sides()).await,
             Doc::Binary(b) => b.files.may_discard(b.files.sides()).await,
+            Doc::Web(_) => true,
         }
     }
 }
@@ -288,6 +295,7 @@ impl App {
             table: signal(TableSettings::default()),
             image: signal(ImageSettings::default()),
             binary: signal(BinarySettings::default()),
+            web: signal(WebSettings::default()),
             recent: signal(Vec::new()),
         };
         settings::keep(shared, fresh, file);
@@ -361,6 +369,11 @@ impl App {
         self.add(move || Binaries::new(app, three), Doc::Binary);
     }
 
+    pub fn new_web(&self, three: bool) {
+        let app = *self;
+        self.add(move || Pages::new(app, three), Doc::Web);
+    }
+
     /// 这几个文件平常用哪种方式比较：先看名字，再看里面有没有空字节。
     fn kind_of(&self, given: &Given) -> Kind {
         let paths: Vec<&PathBuf> = given.iter().filter_map(|g| g.0.as_ref()).collect();
@@ -395,6 +408,7 @@ impl App {
             }
             Kind::Image => fill(self.put_tab(instead, move || Images::new(app, three), Doc::Image).files, given, origin),
             Kind::Binary => fill(self.put_tab(instead, move || Binaries::new(app, three), Doc::Binary).files, given, origin),
+            Kind::Web => self.put_tab(instead, move || Pages::new(app, three), Doc::Web).load_all(given),
         }
     }
 
@@ -454,7 +468,7 @@ impl App {
                 Doc::Text(store) => store.say(say),
                 Doc::Image(i) => i.files.say(say),
                 Doc::Binary(b) => b.files.say(say),
-                Doc::Folder(_) => {}
+                Doc::Folder(_) | Doc::Web(_) => {}
             };
         };
         let app = *self;
@@ -513,6 +527,9 @@ impl App {
     /// 每项是路径和是否只读。
     /// 压缩包先解开，再当文件夹比较。
     pub fn compare(&self, all: Vec<(PathBuf, bool)>) {
+        if all.iter().any(|(p, _)| is_url(&p.to_string_lossy())) {
+            return self.show_files(Kind::Web, all.into_iter().map(|(p, lock)| (Some(p), lock)).collect(), None, None);
+        }
         let archives = all.iter().filter(|(p, _)| is_archive(p) && p.is_file()).count();
         if archives > 0 && archives + all.iter().filter(|(p, _)| p.is_dir()).count() == all.len() {
             return self.start(self.compare_archives(all));
@@ -532,14 +549,13 @@ impl App {
 
     async fn compare_archives(self, all: Vec<(PathBuf, bool)>) {
         let unpacked = blocking(move || {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
             let (mut roots, mut archives) = (Vec::new(), Vec::new());
             for (path, read_only) in all {
                 if path.is_dir() {
                     roots.push((path, read_only));
                     continue;
                 }
-                let folder = unpacked_root().join(NEXT.fetch_add(1, Relaxed).to_string());
+                let folder = scratch();
                 let path = std::path::absolute(&path).unwrap_or(path);
                 unpack(&path, &folder).map_err(|e| format!("{}\n{e}", path.display()))?;
                 // 改了也写不回压缩包，所以只读。
@@ -658,7 +674,7 @@ impl App {
                 Doc::Text(store) => store.reload_changed(),
                 Doc::Image(i) => i.files.reload_changed(),
                 Doc::Binary(b) => b.files.reload_changed(),
-                Doc::Folder(_) => {}
+                Doc::Folder(_) | Doc::Web(_) => {}
             }
         }
     }
@@ -667,7 +683,7 @@ impl App {
     pub fn open_recent(&self, index: usize) {
         let Some(paths) = self.shared.recent.with_untracked(|r| r.get(index).cloned()) else { return };
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-        match paths.iter().find(|p| !p.exists()) {
+        match paths.iter().find(|p| !p.exists() && !is_url(&p.to_string_lossy())) {
             Some(missing) => self.start(self.tell("已不存在", missing.display().to_string())),
             None => self.compare(paths.into_iter().map(|p| (p, false)).collect()),
         }
@@ -824,6 +840,12 @@ impl App {
 /// 退出前删掉临时文件。
 pub fn clean_up() {
     let _ = std::fs::remove_dir_all(unpacked_root());
+}
+
+/// 一个新的临时文件夹（还没有建），退出时删掉。
+pub fn scratch() -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    unpacked_root().join(NEXT.fetch_add(1, Relaxed).to_string())
 }
 
 fn unpacked_root() -> &'static Path {

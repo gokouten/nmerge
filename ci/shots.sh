@@ -27,6 +27,7 @@ shot three $s/左/a.rs $s/base.rs $s/右/a.rs
 shot folder $s/左 $s/右
 shot image $s/左/图.png $s/右/图.png
 shot binary $s/左/数据.bin $s/右/数据.bin
+shot web -t webpage $s/左/页.html $s/右/页.html
 # 像用户那样双击打开。直接运行里面的程序时，系统不看 Info.plist。
 if [ -d nmerge.app ]; then
     open -n nmerge.app

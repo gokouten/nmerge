@@ -112,6 +112,7 @@ pub fn toolbar(app: App) -> impl IntoElement {
         }),
         Some(Doc::Image(i)) => Some(Kind { three: i.files.three, from_folder: i.files.origin.with(|o| o.is_some()), ..OTHER }),
         Some(Doc::Binary(b)) => Some(Kind { three: b.files.three, from_folder: b.files.origin.with(|o| o.is_some()), ..OTHER }),
+        Some(Doc::Web(w)) => Some(Kind { three: w.three, ..OTHER }),
         None => Some(Kind { text: true, ..OTHER }),
     });
     dynamic(move || {

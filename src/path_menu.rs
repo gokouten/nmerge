@@ -74,6 +74,7 @@ impl Doc {
             Doc::Text(store) => store.sides(),
             Doc::Image(i) => i.files.sides(),
             Doc::Binary(b) => b.files.sides(),
+            Doc::Web(w) => w.sides(),
             Doc::Folder(folder) => folder.sides(),
         }
     }
@@ -84,6 +85,7 @@ impl Doc {
             Doc::Text(store) => store.pane(side).title(),
             Doc::Image(i) => i.files.slot(side).title(),
             Doc::Binary(b) => b.files.slot(side).title(),
+            Doc::Web(w) => w.slot(side).shown_title(),
             Doc::Folder(folder) => folder.shown_title(side),
         }
     }
@@ -94,6 +96,7 @@ impl Doc {
             Doc::Text(store) => store.pane(side).caption.set(caption),
             Doc::Image(i) => i.files.slot(side).caption.set(caption),
             Doc::Binary(b) => b.files.slot(side).caption.set(caption),
+            Doc::Web(w) => w.slot(side).caption.set(caption),
             Doc::Folder(folder) => folder.captions.update(|c| c[side.index()] = caption),
         }
     }
@@ -107,6 +110,7 @@ impl Doc {
             Doc::Text(store) => store.dropped(side, vec![path]),
             Doc::Image(i) => into(i.files, side, path),
             Doc::Binary(b) => into(b.files, side, path),
+            Doc::Web(w) => w.load(side, &path.display().to_string()),
             Doc::Folder(folder) => folder.change_root(side, path),
         }
     }

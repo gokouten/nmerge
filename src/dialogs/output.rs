@@ -66,7 +66,7 @@ fn pairs(app: App) -> Chosen {
             }
             (all, _) => Chosen::All(all),
         },
-        Some(Doc::Image(_) | Doc::Binary(_)) | None => Chosen::All(Vec::new()),
+        Some(Doc::Image(_) | Doc::Binary(_) | Doc::Web(_)) | None => Chosen::All(Vec::new()),
     })
 }
 

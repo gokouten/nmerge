@@ -1,5 +1,7 @@
 //! 命令：菜单、工具栏和快捷键共用的一份定义。
 
+use std::path::PathBuf;
+
 use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace, is_archive};
 use nsh_base::editor::EditorCommand;
 use nsh_core::{
@@ -11,6 +13,7 @@ use nsh_core::{
 
 use crate::{
     binary::HexCommand,
+    web::WebCommand,
     frames::Arrange,
     app::{App, Doc, Kind},
     dialogs,
@@ -144,6 +147,7 @@ pub enum Command {
     /// 关掉现在的比较，按图像或二进制打开同样的文件。
     AsImage,
     AsBinary,
+    AsWeb,
     /// 把正在比较的压缩包解开来比较。
     AsArchive,
     /// 把正在比较的文件打成压缩包。
@@ -152,6 +156,7 @@ pub enum Command {
     NewTable(bool),
     NewImage(bool),
     NewBinary(bool),
+    NewWeb(bool),
     NewFolder(bool),
     Plugin(PluginCommand),
     TableHeaders,
@@ -209,6 +214,7 @@ pub enum Command {
     Image(ImageCommand),
     /// 二进制比较里成段修改字节。
     Hex(HexCommand),
+    Web(WebCommand),
     /// 只有文件夹对比才有的命令。
     Folder(FolderCommand),
 }
@@ -358,7 +364,7 @@ impl Command {
     /// 菜单里显示的快捷键：第一个。
     pub fn shortcut(self, app: App) -> Option<&'static str> {
         let own: &[&[(&'static str, Command)]] = match app.doc() {
-            Some(Doc::Text(_) | Doc::Image(_) | Doc::Binary(_)) => &[IN_TEXT],
+            Some(Doc::Text(_) | Doc::Image(_) | Doc::Binary(_) | Doc::Web(_)) => &[IN_TEXT],
             Some(Doc::Folder(_)) => &[IN_FOLDER, IN_LIST],
             None => &[],
         };
@@ -372,7 +378,7 @@ impl Command {
         }
         match self {
             Plugin(command) => command.enabled(app),
-            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
+            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewWeb(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs | Arrange(_) => app.doc().is_some(),
@@ -380,18 +386,21 @@ impl Command {
             SaveProject => app.doc().is_some_and(|d| d.files().iter().all(|(path, _)| path.is_some())),
             SwitchTab(_) => app.tabs.with(|t| t.len() > 1),
             // 没有存过盘的内容换不了。
-            AsText | AsImage | AsBinary if self.kind() != app.doc().map(|d| kind(&d)) => app.doc().is_some_and(|d| {
-                !matches!(d, Doc::Folder(_)) && d.files().iter().any(|(path, _)| path.is_some())
+            AsText | AsImage | AsBinary | AsWeb if self.kind() != app.doc().map(|d| kind(&d)) => app.doc().is_some_and(|d| {
+                // 网上的网页没有文件，要从“比较”菜单里换。
+                let some = |path: &Option<PathBuf>| path.as_ref().is_some_and(|p| !matches!(d, Doc::Web(_)) || p.is_file());
+                !matches!(d, Doc::Folder(_)) && d.files().iter().any(|(path, _)| some(path))
             }),
             AsArchive => app.doc().is_some_and(|d| {
                 !matches!(d, Doc::Folder(_)) && d.files().iter().all(|(path, _)| path.as_ref().is_some_and(|p| is_archive(p)))
             }),
             GenerateArchive => app.doc().is_some_and(|d| d.files().iter().any(|(path, _)| path.is_some())),
             _ => match app.doc() {
-                Some(Doc::Text(store)) => !matches!(self, Folder(_) | Image(_) | Hex(_) | AsImage | AsBinary) && self.enabled_in_text(&store),
+                Some(Doc::Text(store)) => !matches!(self, Folder(_) | Image(_) | Hex(_) | Web(_) | AsImage | AsBinary | AsWeb) && self.enabled_in_text(&store),
                 Some(Doc::Folder(folder)) => folder.enabled(self),
                 Some(Doc::Image(images)) => images.enabled(self),
                 Some(Doc::Binary(binaries)) => binaries.enabled(self),
+                Some(Doc::Web(pages)) => pages.enabled(self),
                 None => false,
             },
         }
@@ -413,6 +422,7 @@ impl Command {
                 Some(Doc::Folder(folder)) => folder.checked(self),
                 Some(Doc::Image(images)) => images.checked(self),
                 Some(Doc::Binary(binaries)) => binaries.checked(self),
+                Some(Doc::Web(pages)) => pages.checked(self),
                 None => None,
             },
         }
@@ -433,9 +443,10 @@ impl Command {
             NewTable(three) => app.new_table(three),
             NewImage(three) => drop(app.new_image(three)),
             NewBinary(three) => app.new_binary(three),
+            NewWeb(three) => app.new_web(three),
             NewFolder(three) => app.new_folder(three),
             Plugin(command) => command.run(app),
-            AsText | AsImage | AsBinary if self.kind() != untracked(|| app.doc()).map(|d| kind(&d)) => {
+            AsText | AsImage | AsBinary | AsWeb if self.kind() != untracked(|| app.doc()).map(|d| kind(&d)) => {
                 if let Some(kind) = self.kind() {
                     app.show_as(kind);
                 }
@@ -474,6 +485,7 @@ impl Command {
                 Some(Doc::Folder(folder)) => folder.run(self),
                 Some(Doc::Image(images)) => images.run(self),
                 Some(Doc::Binary(binaries)) => binaries.run(self),
+                Some(Doc::Web(pages)) => pages.run(self),
                 None => {}
             },
         }
@@ -485,6 +497,7 @@ impl Command {
             AsText => Some(Kind::Text),
             AsImage => Some(Kind::Image),
             AsBinary => Some(Kind::Binary),
+            AsWeb => Some(Kind::Web),
             _ => None,
         }
     }
@@ -774,6 +787,7 @@ fn kind(doc: &Doc) -> Kind {
     match doc {
         Doc::Image(_) => Kind::Image,
         Doc::Binary(_) => Kind::Binary,
+        Doc::Web(_) => Kind::Web,
         Doc::Text(_) | Doc::Folder(_) => Kind::Text,
     }
 }
@@ -803,7 +817,7 @@ pub fn bind_shortcuts(app: App) {
         Some(Doc::Text(store)) => {
             (true, false, store.merging.get(), store.session.get().is_some_and(|s| s.focused.get()))
         }
-        Some(Doc::Image(_) | Doc::Binary(_)) => (true, false, false, false),
+        Some(Doc::Image(_) | Doc::Binary(_) | Doc::Web(_)) => (true, false, false, false),
         Some(Doc::Folder(folder)) => (false, !folder.typing.get() && folder.renaming.with(|r| r.is_none()), false, false),
         None => (false, false, false, false),
     });

@@ -187,6 +187,7 @@ impl App {
             Doc::Text(store) => store.report_text(),
             Doc::Image(images) => images.report().await,
             Doc::Binary(binaries) => binaries.report().await,
+            Doc::Web(_) => return false,
             Doc::Folder(_) => return false,
         };
         let has_file = !path.as_os_str().is_empty();

@@ -42,6 +42,7 @@ mod table;
 mod tabs;
 mod toolbar;
 mod ui;
+mod web;
 
 use app::{App as State, Doc};
 use store::Store;
@@ -121,6 +122,7 @@ fn content(app: State) -> impl IntoElement {
             Doc::Folder(folder) => folder::folder_view(folder).into_element(),
             Doc::Image(images) => image::image_view(images).into_element(),
             Doc::Binary(binaries) => binary::binary_view(binaries).into_element(),
+            Doc::Web(pages) => web::web_view(pages).into_element(),
         }))
         .child(when(move || app.tab().is_none(), move || tabs::empty(app)))
         .child(when(move || app.shared.view.with(|v| v.output_pane), move || log::log_pane(app)))

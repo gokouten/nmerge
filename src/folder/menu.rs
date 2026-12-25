@@ -48,7 +48,7 @@ fn file() -> Vec<Row> {
             Run("二进制(B)", NewBinary(three)),
             Run("图像(I)", NewImage(three)),
         ];
-        kinds.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(three))]);
+        kinds.extend([Run("网页(W)", NewWeb(three)), Run("文件夹(F)", NewFolder(three))]);
         kinds
     };
     let (new, new3) = (kinds(New, false), kinds(New3, true));
@@ -225,7 +225,7 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
             own("表格(A)", F::OpenAsTable),
             own("二进制(B)", F::OpenAs(Kind::Binary)),
             own("图像(I)", F::OpenAs(Kind::Image)),
-            Todo("网页(W)"),
+            own("网页(W)", F::OpenAs(Kind::Web)),
             own("压缩包(R)", F::OpenArchives),
         ]),
         Line,

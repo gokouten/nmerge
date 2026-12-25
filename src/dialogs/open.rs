@@ -10,6 +10,7 @@ use super::choose_plugin;
 use crate::{
     app::{App, Doc},
     general::{Complete, completions},
+    web::is_url,
     ui::{form::{X, Y, candidates, check, close, drop_button, field, group, label, open_dialog, push, typed_field, words}, theme},
 };
 
@@ -28,6 +29,11 @@ fn given(paths: &[String; 3]) -> &[String] {
 fn verdict(paths: &[String; 3]) -> Result<&'static str, &'static str> {
     let mut folders = 0;
     let paths = given(paths);
+    // 网址和网页文件可以放在一起。
+    let web = |p: &String| is_url(p);
+    if paths.iter().any(web) {
+        return if paths.iter().all(|p| web(p) || Path::new(p.trim()).is_file()) { Ok("网页已选好") } else { Err("网址只能和网址或网页文件比较") };
+    }
     for (path, wrong) in paths.iter().zip(["第一个路径不对", "第二个路径不对", "第三个路径不对"]) {
         let path = Path::new(path.trim());
         if path.as_os_str().is_empty() || !path.exists() {

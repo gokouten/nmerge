@@ -249,6 +249,7 @@ pub fn describe(shared: Shared) -> String {
         entries.push(("binary_row", b.row.to_string()));
         entries.push(("binary_big_endian", b.big_endian.to_string()));
     });
+    entries.extend(shared.web.with(|w| w.describe()));
     entries.iter().chain(&folder).chain(&table).chain(&image).map(|(name, value)| format!("{name}={value}\n")).collect()
 }
 
@@ -399,6 +400,9 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
     shared.folder.update(|f| f.restore(name, value));
     shared.table.update(|t| t.restore(name, value));
     shared.image.update(|i| i.restore(name, value));
+    if name.starts_with("web_") {
+        shared.web.update(|w| w.restore(name, value));
+    }
     shared.binary.update(|b| match name {
         "binary_patterns" => b.patterns = value.to_owned(),
         "binary_row" => b.row = value.parse().ok().filter(|n| (1..=64).contains(n)).unwrap_or(b.row),

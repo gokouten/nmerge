@@ -44,9 +44,9 @@ const M: Side = Side::Middle;
 
 fn file() -> Vec<Row> {
     let mut new = vec![Run("文本(T)", New), Run("表格(T)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
-    new.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(false))]);
+    new.extend([Run("网页(W)", NewWeb(false)), Run("文件夹(F)", NewFolder(false))]);
     let mut new3 = vec![Run("文本(T)", New3), Run("表格(T)", NewTable(true)), Run("二进制(B)", NewBinary(true)), Run("图像(I)", NewImage(true))];
-    new3.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(true))]);
+    new3.extend([Run("网页(W)", NewWeb(true)), Run("文件夹(F)", NewFolder(true))]);
     vec![
         More("新建(N)", new),
         More("新建(3 个窗格)", new3),
@@ -89,7 +89,7 @@ fn file() -> Vec<Row> {
         Run("文件编码(F)...", Encoding),
         More("重新比较为(M)", {
             let mut kinds = vec![Run("文本(T)", AsText), Run("表格(A)", AsTable), Run("二进制(B)", AsBinary), Run("图像(I)", AsImage)];
-            kinds.extend([Todo("网页(W)"), Run("压缩包(R)", AsArchive)]);
+            kinds.extend([Run("网页(W)", AsWeb), Run("压缩包(R)", AsArchive)]);
             kinds
         }),
         Line,
@@ -299,6 +299,7 @@ pub fn bar(app: App) -> Vec<Row> {
         Some(Doc::Text(store)) => store.three,
         Some(Doc::Image(i)) => i.files.three,
         Some(Doc::Binary(b)) => b.files.three,
+        Some(Doc::Web(w)) => w.three,
         _ => false,
     };
     vec![
@@ -664,7 +665,7 @@ pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
     let rows = match of {
         New => {
             let mut rows = vec![Run("文本(T)", New), Run("表格(A)", NewTable(false)), Run("二进制(B)", NewBinary(false)), Run("图像(I)", NewImage(false))];
-            rows.extend([Todo("网页(W)"), Run("文件夹(F)", NewFolder(false))]);
+            rows.extend([Run("网页(W)", NewWeb(false)), Run("文件夹(F)", NewFolder(false))]);
             rows
         }
         Open => vec![

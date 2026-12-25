@@ -9,6 +9,7 @@ $cases = [ordered]@{
     folder = @("$s/左", "$s/右")
     image  = @("$s/左/图.png", "$s/右/图.png")
     binary = @("$s/左/数据.bin", "$s/右/数据.bin")
+    web    = @("-t", "webpage", "$s/左/页.html", "$s/右/页.html")
 }
 New-Item -ItemType Directory -Force shots | Out-Null
 $failed = $false
