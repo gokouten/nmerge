@@ -18,6 +18,21 @@ fn page_files_open_as_pages_or_as_text() {
 }
 
 #[test]
+fn files_picked_in_the_options_open_as_pages() {
+    let mut t = start_args("web-picked", &[], &FILES);
+    t.see("有 1 处差异");
+    t.choose(&["编辑(E)", "选项(O)..."]);
+    t.app.press("role:button[网页]").unwrap();
+    t.app.type_text("按网页比较的文件", r"\.html$").unwrap();
+    t.app.press("role:button[确定]").unwrap();
+    // 打开对话框里已经填好这两个文件。
+    t.keys(&["mod+o"]);
+    t.see("文件已选好");
+    t.app.press("role:button[比较]").unwrap();
+    t.see("浏览器标识：");
+}
+
+#[test]
 fn the_page_size_is_checked_and_an_empty_page_opens_nothing() {
     let mut t = common::open("web-size", "a\n", "b\n");
     t.choose(&["文件(F)", "新建(N)", "网页(W)"]);

@@ -383,6 +383,8 @@ impl App {
             Kind::Text
         } else if self.shared.image.with_untracked(|s| names().all(|n| s.takes(&n))) {
             Kind::Image
+        } else if self.shared.web.with_untracked(|s| paths.iter().all(|p| s.takes(&p.to_string_lossy()))) {
+            Kind::Web
         } else if self.shared.binary.with_untracked(|s| names().any(|n| s.takes(&n))) || paths.iter().any(|p| is_binary(p)) {
             Kind::Binary
         } else {

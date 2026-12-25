@@ -13,6 +13,7 @@ nsh-base = "0.11.0"
 nmerge-core = { path = "crates/nmerge-core" }
 env_logger = "0.11"
 log = "0.4"
+regex = "1"
 # 把框选的图像放进剪贴板。
 base64 = "0.23"
 # 把修改时间换成本地时间。

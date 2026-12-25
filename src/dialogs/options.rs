@@ -13,6 +13,7 @@ use crate::{
     general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     image::{ImageSettings, OCR_RESULTS, OcrResult, chosen, named},
+    web::WebSettings,
     settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
     store::ViewOptions,
     table::TableSettings,
@@ -32,6 +33,7 @@ enum Page {
     Table,
     Binary,
     Image,
+    Web,
     Editor,
     Merge,
     Schemes,
@@ -42,13 +44,14 @@ enum Page {
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 13] = [
+const PAGES: [(Page, &str, f32); 14] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
     (Page::Table, "表格", 14.0),
     (Page::Binary, "二进制", 14.0),
     (Page::Image, "图像", 14.0),
+    (Page::Web, "网页", 14.0),
     (Page::Editor, "编辑器", 0.0),
     (Page::Merge, "比较/合并", 14.0),
     (Page::Schemes, "颜色", 0.0),
@@ -85,6 +88,9 @@ struct Draft {
     image_patterns: Signal<String>,
     image_in_folders: Signal<bool>,
     image_ocr: Signal<OcrResult>,
+    web_include: Signal<String>,
+    web_exclude: Signal<String>,
+    web_apart: Signal<bool>,
 }
 
 /// “表格”一页，每个输入框一个。
@@ -166,6 +172,9 @@ pub fn options(shared: Shared) {
             image_patterns: signal(shared.image.with_untracked(|i| i.patterns.clone())),
             image_in_folders: signal(shared.image.with_untracked(|i| i.in_folders)),
             image_ocr: signal(shared.image.with_untracked(|i| i.ocr)),
+            web_include: signal(shared.web.with_untracked(|w| w.include.clone())),
+            web_exclude: signal(shared.web.with_untracked(|w| w.exclude.clone())),
+            web_apart: signal(shared.web.with_untracked(|w| w.apart)),
             marks: signal(match shared.options.with_untracked(|o| o.inline_level) {
                 InlineLevel::WordAndMarks(marks) => marks.to_string(),
                 _ => Marks::default().to_string(),
@@ -210,6 +219,11 @@ pub fn options(shared: Shared) {
                     i.in_folders = draft.image_in_folders.get_untracked();
                     i.ocr = draft.image_ocr.get_untracked();
                 });
+                shared.web.update(|w| {
+                    w.include = draft.web_include.get_untracked().trim().to_owned();
+                    w.exclude = draft.web_exclude.get_untracked().trim().to_owned();
+                    w.apart = draft.web_apart.get_untracked();
+                });
                 shared.colors.set(colors);
                 shared.codepage.set(draft.codepage.get_untracked());
                 shared.general.set(draft.general.get_untracked());
@@ -250,6 +264,7 @@ pub fn options(shared: Shared) {
                     Page::Table => table(draft.table),
                     Page::Binary => binary(draft),
                     Page::Image => image(draft),
+                    Page::Web => web(draft),
                     Page::Editor => editor(draft),
                     Page::Merge => merge(draft),
                     Page::Schemes => schemes(draft),
@@ -766,6 +781,24 @@ fn image(d: Draft) -> Vec<AnyElement> {
             ocr.set(chosen(OCR_RESULTS, v, ocr.get_untracked()));
         })
         .into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, reset).into_element(),
+    ]
+}
+
+fn web(d: Draft) -> Vec<AnyElement> {
+    let (include, exclude, apart) = (d.web_include, d.web_exclude, d.web_apart);
+    let reset = move || {
+        let old = WebSettings::default();
+        include.set(old.include);
+        exclude.set(old.exclude);
+        apart.set(old.apart);
+    };
+    vec![
+        label((7.0, 6.0, 309.0, 10.0), "哪些文件打开时按网页比较（正则表达式）：").into_element(),
+        field((7.0, 18.0, 310.0, 14.0), "按网页比较的文件", include, false, || {}).into_element(),
+        label((7.0, 32.0, 309.0, 10.0), "其中哪些不要（正则表达式）：").into_element(),
+        field((7.0, 44.0, 310.0, 14.0), "不按网页比较的文件", exclude, false, || {}).into_element(),
+        check((7.0, 88.0, 310.0, 10.0), "每个窗格各存各的数据", move || apart.get(), move |on| apart.set(on)).into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, reset).into_element(),
     ]
 }

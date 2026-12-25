@@ -1,5 +1,7 @@
 //! 网页比较的设置。
 
+use regex::RegexBuilder;
+
 use crate::settings::pick;
 
 /// 哪些动作几栏一起做。
@@ -38,6 +40,9 @@ pub struct WebSettings {
     pub together: [bool; 4],
     /// 每栏各用各的数据，关掉就没有了。
     pub apart: bool,
+    /// 名字符合前一个、不符合后一个正则表达式的文件，打开时就按网页比较；前一个空着就都不。
+    pub include: String,
+    pub exclude: String,
 }
 
 impl Default for WebSettings {
@@ -52,6 +57,8 @@ impl Default for WebSettings {
             sync: true,
             together: [true; 4],
             apart: false,
+            include: String::new(),
+            exclude: String::new(),
         }
     }
 }
@@ -59,6 +66,15 @@ impl Default for WebSettings {
 impl WebSettings {
     pub fn does(&self, what: Together) -> bool {
         self.sync && self.together[what as usize]
+    }
+
+    /// 这个文件打开时是不是按网页比较。写错的表达式谁也不认。
+    pub fn takes(&self, path: &str) -> bool {
+        let fits = |pattern: &str| {
+            let made = (!pattern.is_empty()).then(|| RegexBuilder::new(pattern).case_insensitive(true).build().ok()).flatten();
+            made.is_some_and(|r| r.is_match(path))
+        };
+        fits(&self.include) && !fits(&self.exclude)
     }
 
     pub fn describe(&self) -> Vec<(&'static str, String)> {
@@ -72,6 +88,8 @@ impl WebSettings {
             ("web_sync", self.sync.to_string()),
             ("web_together", chosen.join(",")),
             ("web_apart", self.apart.to_string()),
+            ("web_include", self.include.clone()),
+            ("web_exclude", self.exclude.clone()),
         ]
     }
 
@@ -95,6 +113,8 @@ impl WebSettings {
                 }
             }
             "web_apart" => self.apart = on,
+            "web_include" => self.include = value.to_owned(),
+            "web_exclude" => self.exclude = value.to_owned(),
             _ => {}
         }
     }
@@ -123,11 +143,15 @@ mod tests {
             agent: "a=b".to_owned(),
             together: [true, false, false, true],
             apart: true,
+            include: r"\.html?$".to_owned(),
+            exclude: "template".to_owned(),
             ..WebSettings::default()
         };
         let mut new = WebSettings::default();
         old.describe().iter().for_each(|(name, value)| new.restore(name, value));
         assert_eq!(new, old);
+        assert!(new.takes("/a/B.HTM") && !new.takes("/a/template.html") && !new.takes("/a/b.txt"));
+        assert!(!WebSettings::default().takes("/a/b.html"));
         assert_eq!((zoom("150%"), zoom("9"), side("0")), (Some(150), None, None));
     }
 }
