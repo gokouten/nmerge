@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace, is_archive};
+use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace, is_archive, lang::Lang};
 use nsh_base::editor::EditorCommand;
 use nsh_core::{
     element::{desktop::{on_quit_request, quit}, os},
@@ -197,6 +197,8 @@ pub enum Command {
     MergeMode,
     /// 用浏览器打开项目里的一页。
     Website(&'static str),
+    /// 界面语言；`None` 跟随系统。
+    Interface(Option<Lang>),
     /// 把版本、系统和设置写进新的一页，报告问题时用。
     ShowConfiguration,
     About,
@@ -382,7 +384,7 @@ impl Command {
         match self {
             Plugin(command) => command.enabled(app),
             ForgetRecent => app.shared.recent.with(|r| !r.is_empty()) || app.shared.projects.with(|p| !p.is_empty()),
-            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewWeb(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | RecentProject(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
+            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewWeb(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | RecentProject(_) | SelectFont | DefaultFont | Website(_) | Interface(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs | Arrange(_) => app.doc().is_some(),
@@ -419,6 +421,7 @@ impl Command {
             TabBar => shown(|v| v.tab_bar),
             MenuBar => shown(|v| v.menu_bar),
             OutputPane => shown(|v| v.output_pane),
+            Interface(language) => Some(app.shared.general.with(|g| g.language == language)),
             SplitVertically => shown(|v| !v.stacked),
             Plugin(command) => command.checked(app),
             _ => match app.doc() {
@@ -478,6 +481,7 @@ impl Command {
                 view(&|v| v.base_size = theme::FONT_SIZE);
             }
             Website(page) => app.visit(page),
+            Interface(language) => app.shared.general.update(|g| g.language = language),
             ShowConfiguration => app.show_configuration(),
             About => dialogs::about(),
             Toolbar(size) => view(&|v| v.toolbar = size),

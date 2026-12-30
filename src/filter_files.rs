@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use nmerge_core::FilterFile;
 
 use crate::{app::Shared, settings};
+use nmerge_core::lang::tr;
 
 /// 新建过滤器时先写好的内容。
 const TEMPLATE: &str = "## nmerge 的过滤器。## 开头是注释。
@@ -57,16 +58,16 @@ pub fn create(folder: &Path, name: &str) -> Result<PathBuf, String> {
     // 名字里不能当文件名的字符换掉；方括号会和 `[F:名字]` 混在一起。
     let name: String = name.trim().chars().map(|c| if c.is_control() || r#"\/:*?"<>|[]"#.contains(c) { '_' } else { c }).collect();
     if name.is_empty() || name.chars().all(|c| c == '.') {
-        return Err("请写一个名字。".to_owned());
+        return Err(tr("请写一个名字。").to_owned());
     }
     let path = folder.join(format!("{name}.flt"));
-    let text = TEMPLATE.replace("{name}", &name);
+    let text = tr(TEMPLATE).replace("{name}", &name);
     let put = || {
         use std::io::Write;
         std::fs::create_dir_all(folder)?;
         std::fs::File::create_new(&path)?.write_all(text.as_bytes())
     };
-    put().map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { "已经有同名的过滤器。".to_owned() } else { format!("{}\n{e}", path.display()) })?;
+    put().map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { tr("已经有同名的过滤器。").to_owned() } else { format!("{}\n{e}", path.display()) })?;
     Ok(path)
 }
 

@@ -21,6 +21,7 @@ use crate::{
     files::{Content, Files},
     ui::theme::{FONT_SIZE, LINE_HEIGHT},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 二进制比较的设置，会保存。
 #[derive(Clone, PartialEq, Debug)]
@@ -253,7 +254,7 @@ impl Binaries {
     fn typed(&self, text: &str) {
         let side = self.files.active.get_untracked();
         if self.files.slot(side).read_only.get_untracked() {
-            return self.files.say("这一栏是只读的");
+            return self.files.say(tr("这一栏是只读的"));
         }
         let (caret, inserting) = (self.caret.get_untracked(), self.inserting.get_untracked());
         if self.in_text.get_untracked() {
@@ -291,7 +292,7 @@ impl Binaries {
         self.app.start(async move {
             let text = clipboard_text().await;
             let new = if this.in_text.get_untracked() { Some(text.into_bytes()) } else { parse_hex(&text) };
-            let Some(new) = new else { return this.files.say("剪贴板里不是十六进制数") };
+            let Some(new) = new else { return this.files.say(tr("剪贴板里不是十六进制数")) };
             let caret = this.caret.get_untracked();
             let end = if this.inserting.get_untracked() { caret } else { caret + new.len() };
             this.replace(untracked(|| this.selection()).unwrap_or(caret..end), &new);
@@ -302,7 +303,7 @@ impl Binaries {
     fn find(&self, forward: bool) -> bool {
         let query = self.query.get_untracked();
         let Some(what) = bytes_of(&query).filter(|w| !w.is_empty()) else {
-            self.files.say("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\"");
+            self.files.say(tr("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\""));
             return false;
         };
         let bytes = untracked(|| self.bytes(self.files.active.get()));
@@ -316,9 +317,9 @@ impl Binaries {
                 self.move_to(at, false);
                 self.move_to(at + what.len() - 1, true);
                 self.anchor.set(Some(at));
-                self.files.say("找到了");
+                self.files.say(tr("找到了"));
             }
-            None => self.files.say("没有找到"),
+            None => self.files.say(tr("没有找到")),
         }
         found.is_some()
     }
@@ -373,7 +374,7 @@ impl Binaries {
         if count > 0 {
             self.replace(range, &done);
         }
-        self.files.say(format!("替换了 {count} 处"));
+        self.files.say(fill!("替换了 {count} 处", count));
     }
 
     /// 找什么、换成什么；换成空的就是删掉。
@@ -381,7 +382,7 @@ impl Binaries {
         let what = bytes_of(&self.query.get_untracked()).filter(|w| !w.is_empty());
         let both = what.zip(bytes_of(&self.replacement.get_untracked()));
         if both.is_none() {
-            self.files.say("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\"");
+            self.files.say(tr("请填十六进制数，如 0D 0A，或引号里的文字，如 \"abc\""));
         }
         both
     }
@@ -420,7 +421,7 @@ impl Binaries {
                     out.push_str("</tr>\n");
                     written += 1;
                     if written == MOST {
-                        out.push_str(&format!("<tr class=\"gap\"><td colspan=\"{}\">…… 后面的省略 ……</td></tr>\n", sides.len()));
+                        out.push_str(&format!("<tr class=\"gap\"><td colspan=\"{}\">{}</td></tr>\n", sides.len(), tr("…… 后面的省略 ……")));
                         break 'all;
                     }
                 }
@@ -430,14 +431,16 @@ impl Binaries {
         let (count, rows) = made.await.unwrap_or_default();
         let heads: String = names.iter().map(|n| format!("<th>{}</th>", html_escape(n))).collect();
         format!(
-            "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 二进制比较报告</title>\n<style>\n\
+            "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{}</title>\n<style>\n\
              body{{font:13px sans-serif;margin:12px}}table{{border-collapse:collapse}}\n\
              th{{background:#99b4d1;text-align:left;padding:3px 6px;font-weight:normal;word-break:break-all}}\n\
              td{{padding:0 8px;font:12px 'Courier New',Menlo,monospace;white-space:pre}}\n\
              .w{{background:#efcb05}}.gap td{{background:#e8e8e8;text-align:center;color:#606060}}\n\
              *{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}\n</style></head><body>\n\
              <p>{}</p>\n<table>\n<tr>{heads}</tr>\n{rows}</table>\n</body></html>\n",
-            if count == 0 { "完全相同".to_owned() } else { format!("有 {count} 处差异") },
+            nmerge_core::lang::current().code(),
+            tr("nmerge 二进制比较报告"),
+            if count == 0 { tr("完全相同").to_owned() } else { fill!("有 {count} 处差异", count) },
         )
     }
 

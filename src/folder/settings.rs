@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use nmerge_core::{Condition, Filter, FilterFile, FolderOptions, Item, Method, Options, RenameKey, Renames, Side, Status};
 
+use nmerge_core::lang::tr;
+
 use super::columns;
 
 /// 比较后自动展开哪些子文件夹。
@@ -210,7 +212,7 @@ impl FolderSettings {
     }
 
     pub fn method_name(&self) -> &'static str {
-        METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| m.2)
+        METHODS.iter().find(|m| m.0 == self.method).map_or("", |m| tr(m.2))
     }
 
     /// 交给引擎的部分。内容怎样算相同，与文本对比用同一份选项。

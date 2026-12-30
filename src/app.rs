@@ -35,6 +35,7 @@ use crate::{
     ui::{colors::{ColorMode, Colors}, theme::{self, Palette}},
     web::{Pages, WebSettings, is_url},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// “标记”对话框里的内容。
 #[derive(Clone, PartialEq, Debug)]
@@ -307,7 +308,9 @@ impl App {
             projects: signal(Vec::new()),
         };
         crate::keys::remember(shared.keys);
+        let keeps = !fresh && file.is_none();
         settings::keep(shared, fresh, file);
+        crate::lang::follow(shared.general, keeps);
         // 读文件的地方很多，由引擎统一记着。
         effect(move || shared.codepage.with(|c| TextFile::read_unknown_as(c.ready())));
         effect(move || {
@@ -448,7 +451,7 @@ impl App {
     fn log_comparing<'a>(&self, paths: impl Iterator<Item = &'a Path>) {
         let names: Vec<String> = paths.map(|p| p.display().to_string()).collect();
         if names.len() > 1 {
-            self.log(format!("比较 {}", names.join(" 和 ")));
+            self.log(fill!("比较 {0}", [names.join(tr(" 和 "))]));
         }
     }
 
@@ -482,7 +485,7 @@ impl App {
         let Some(tab) = untracked(|| self.tab()) else { return };
         let Some((folder, path)) = untracked(|| tab.doc.origin()) else { return };
         let Some(next) = folder.neighbour(&path, to) else {
-            let say = "没有别的文件了";
+            let say = tr("没有别的文件了");
             return match tab.doc {
                 Doc::Text(store) => store.say(say),
                 Doc::Image(i) => i.files.say(say),
@@ -518,7 +521,7 @@ impl App {
         };
         match failed {
             None => true,
-            Some(e) => self.ask("备份没有做成", format!("{}\n{e}", path.display()), "仍然保存").await,
+            Some(e) => self.ask(tr("备份没有做成"), format!("{}\n{e}", path.display()), tr("仍然保存")).await,
         }
     }
 
@@ -562,7 +565,7 @@ impl App {
             self.log_comparing(all.iter().map(|(p, _)| &**p));
             self.add(move || Folder::new(app, all, Vec::new()), Doc::Folder);
         } else {
-            self.start(self.tell("无法比较", "文件和文件夹不能互相比较。".to_owned()));
+            self.start(self.tell(tr("无法比较"), tr("文件和文件夹不能互相比较。").to_owned()));
         }
     }
 
@@ -588,8 +591,8 @@ impl App {
                 self.log_comparing(archives.iter().map(|(_, p)| &**p));
                 self.add(move || Folder::new(self, roots, archives), Doc::Folder);
             }
-            Ok(Err(e)) => self.tell("无法解开压缩包", e).await,
-            Err(e) => self.tell("无法解开压缩包", e.to_string()).await,
+            Ok(Err(e)) => self.tell(tr("无法解开压缩包"), e).await,
+            Err(e) => self.tell(tr("无法解开压缩包"), e.to_string()).await,
         }
     }
 
@@ -644,10 +647,10 @@ impl App {
     pub fn open_conflict(&self) {
         let app = *self;
         self.start(async move {
-            match file_dialog().title("打开带冲突的文件").open_file().await {
+            match file_dialog().title(tr("打开带冲突的文件")).open_file().await {
                 Ok(Some(path)) => app.show_conflict(path).await,
                 Ok(None) => {}
-                Err(e) => app.tell("无法打开对话框", e).await,
+                Err(e) => app.tell(tr("无法打开对话框"), e).await,
             }
         });
     }
@@ -657,11 +660,11 @@ impl App {
         let from = path.clone();
         let (file, stamp) = match blocking(move || TextFile::load(&from)).await {
             Ok(Ok(read)) => read,
-            Ok(Err(e)) => return self.tell("无法打开文件", format!("{}\n{e}", path.display())).await,
-            Err(e) => return self.tell("无法打开文件", e.to_string()).await,
+            Ok(Err(e)) => return self.tell(tr("无法打开文件"), format!("{}\n{e}", path.display())).await,
+            Err(e) => return self.tell(tr("无法打开文件"), e.to_string()).await,
         };
         let Some(parts) = conflicts(&file.text) else {
-            return self.tell("没有冲突", format!("{}\n里面没有完整的冲突标记。", path.display())).await;
+            return self.tell(tr("没有冲突"), fill!("{0}\n里面没有完整的冲突标记。", [path.display()])).await;
         };
         let store = if parts.base.is_some() { self.new_three() } else { self.new_text() };
         store.put_conflict(path, stamp, file, parts);
@@ -679,7 +682,7 @@ impl App {
             if text.is_empty() && let Some(picture) = clipboard_picture().await {
                 app.new_image(false).fill(Side::Left, picture);
             } else if text.is_empty() {
-                app.tell("打开剪贴板", "剪贴板里没有文字、图像或文件。".to_owned()).await;
+                app.tell(tr("打开剪贴板"), tr("剪贴板里没有文字、图像或文件。").to_owned()).await;
             } else {
                 app.new_text().fill(Side::Left, &text);
             }
@@ -703,7 +706,7 @@ impl App {
         let Some(paths) = self.shared.recent.with_untracked(|r| r.get(index).cloned()) else { return };
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
         match paths.iter().find(|p| !p.exists() && !is_url(&p.to_string_lossy())) {
-            Some(missing) => self.start(self.tell("已不存在", missing.display().to_string())),
+            Some(missing) => self.start(self.tell(tr("已不存在"), missing.display().to_string())),
             None => self.compare(paths.into_iter().map(|p| (p, false)).collect()),
         }
     }
@@ -770,7 +773,7 @@ impl App {
         count < 2
             || !self.shared.general.with_untracked(|g| g.ask_many)
             || self.launch.with(|l| l.quiet)
-            || self.ask("关闭多个标签", format!("要关掉全部 {count} 个标签吗？"), "关闭").await
+            || self.ask(tr("关闭多个标签"), fill!("要关掉全部 {count} 个标签吗？", count), tr("关闭")).await
     }
 
     /// 逐个关闭。用户取消时停下，返回 `false`。
@@ -852,12 +855,12 @@ impl App {
             eprintln!("{title}\n{body}");
             self.exit(2);
         }
-        self.answer(alert_dialog().title(title).description(body).cancel("ok", "确定")).await;
+        self.answer(alert_dialog().title(title).description(body).cancel("ok", tr("确定"))).await;
     }
 
     /// 问要不要继续；`go` 是继续的按钮。
     pub async fn ask(self, title: &'static str, body: String, go: &'static str) -> bool {
-        let dialog = alert_dialog().title(title).description(body).action("go", go).cancel("cancel", "取消");
+        let dialog = alert_dialog().title(title).description(body).action("go", go).cancel("cancel", tr("取消"));
         self.answer(dialog).await.as_deref() == Some("go")
     }
 

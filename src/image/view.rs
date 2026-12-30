@@ -9,6 +9,7 @@ use crate::{
     status::cell,
     ui::{scrollbar::{THICK, scrollbar, wheel}, theme},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 没有图的地方。
 const EMPTY: u32 = 0xa0_a0a0;
@@ -214,7 +215,7 @@ fn body(images: Images, side: Side, layers: Layers) -> impl IntoElement {
         .relative()
         .overflow_hidden()
         .bg(theme::BEHIND)
-        .label("图像")
+        .label(move || tr("图像"))
         .cursor(cursor)
         .on_layout(move |b: &Bounds<Points>| {
             images.viewport.set((b.size.width.0, b.size.height.0));
@@ -345,17 +346,17 @@ fn status(images: Images, side: Side) -> SharedString {
         };
         let mut parts = Vec::new();
         if let Some((x, y, own)) = of(side) {
-            parts.push(format!("({x}, {y})  颜色 {:?}", own));
+            parts.push(fill!("({x}, {y})  颜色 {0}", x, y, [format!("{own:?}")]));
             if let Some((.., near)) = of(c.comparison.neighbour(side)) {
-                parts.push(format!("相差 {:.0}", distance(own, near)));
+                parts.push(fill!("相差 {0}", [distance(own, near).round()]));
             }
         }
         let pages = images.page_count(side);
         if pages > 1 {
-            parts.push(format!("第 {}/{pages} 页", images.page_of(side) + 1));
+            parts.push(fill!("第 {0}/{pages} 页", pages, [images.page_of(side) + 1]));
         }
         parts.push(format!("{zoom}%"));
-        parts.push(format!("{}×{} 像素，{depth} 位", picture.width, picture.height));
+        parts.push(fill!("{0}×{1} 像素，{depth} 位", depth, [picture.width, picture.height]));
         SharedString::from(parts.join("  "))
     })
 }

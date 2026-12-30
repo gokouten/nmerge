@@ -9,6 +9,7 @@ use crate::{
     app::{App, Tab},
     ui::theme,
 };
+use nmerge_core::lang::tr;
 
 const TITLE: f32 = 24.0;
 /// 层叠时每个比前一个往右下挪多少，占标题栏高的倍数。
@@ -160,7 +161,7 @@ fn frame(app: App, tab: Tab, body: fn(Tab) -> AnyElement) -> impl IntoElement {
                 p[2] = (p[2] + dx).max(LEAST);
                 p[3] = (p[3] + dy).max(LEAST);
             });
-            drag.absolute().right_0().bottom_0().size(px(12.0)).cursor(Cursor::NwseResize).label("改变大小")
+            drag.absolute().right_0().bottom_0().size(px(12.0)).cursor(Cursor::NwseResize).label(tr("改变大小"))
         }))
 }
 
@@ -213,8 +214,8 @@ fn title(app: App, tab: Tab) -> impl IntoElement {
                 text(move || SharedString::from(tab.title())).text_size(theme::UI_TEXT).number_of_lines(1).text_color(theme::TEXT),
             ),
         )
-        .child(small("放大", "□", |app, id| app.enlarge(id)))
-        .child(small("关闭窗口", "×", |app, id| app.close(id)))
+        .child(small(tr("放大"), "□", |app, id| app.enlarge(id)))
+        .child(small(tr("关闭窗口"), "×", |app, id| app.close(id)))
 }
 
 #[cfg(test)]

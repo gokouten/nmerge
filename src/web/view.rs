@@ -12,6 +12,7 @@ use crate::{
     status::{cell, divider, row, summary},
     ui::{form::words, scrollbar::scrollbar, theme},
 };
+use nmerge_core::lang::{fill, tr};
 
 pub fn web_view(pages: Pages) -> impl IntoElement {
     let mut all = Vec::new();
@@ -39,10 +40,10 @@ pub fn web_view(pages: Pages) -> impl IntoElement {
     }
     let count = move || {
         if !pages.all_read() {
-            return "正在等网页打开".into();
+            return tr("正在等网页打开").into();
         }
         let current = pages.current.get().and_then(|i| pages.compared.with(|c| c.0.ordinal(i)));
-        SharedString::from(summary(current, pages.differences(), "文字完全相同"))
+        SharedString::from(summary(current, pages.differences(), tr("文字完全相同")))
     };
     view()
         .flex_1()
@@ -65,19 +66,19 @@ pub fn web_view(pages: Pages) -> impl IntoElement {
 fn status(pages: Pages, side: Side) -> SharedString {
     let slot = pages.slot(side);
     let title = slot.title.get();
-    SharedString::from(if slot.loading.get() { format!("正在打开……  {title}") } else { title })
+    SharedString::from(if slot.loading.get() { fill!("正在打开……  {title}", title) } else { title })
 }
 
 /// 小按钮，字或符号。
 fn small(name: &'static str, shown: &'static str, enabled: impl Fn() -> bool + 'static, on_press: impl Fn() + 'static) -> AnyElement {
     button()
-        .accessibility_label(name)
+        .accessibility_label(crate::lang::spoken(name))
         .h(px(20.0))
         .px(px(6.0))
         .justify_center()
         .hover(|s| s.bg(theme::CHROME_HOVER))
         .on_press(on_press)
-        .child(words(shown).opacity(move || if enabled() { 1.0 } else { 0.4_f32 }))
+        .child(words(move || tr(shown)).opacity(move || if enabled() { 1.0 } else { 0.4_f32 }))
         .into_element()
 }
 
@@ -85,7 +86,7 @@ fn small(name: &'static str, shown: &'static str, enabled: impl Fn() -> bool + '
 fn entry(name: &'static str, width: Option<f32>, value: Signal<String>, done: impl Fn(&str) + Clone + 'static) -> AnyElement {
     let leave = done.clone();
     let field = input()
-        .label(name)
+        .label(move || tr(name))
         .value(move || value.get())
         .on_change(move |v: &str| value.set(v.to_owned()))
         .submit_behavior(SubmitBehavior::Submit)
@@ -128,7 +129,7 @@ fn tick(title: &'static str, on: impl Fn() -> bool + Copy + 'static, command: W,
                 .border_color(theme::BOX)
                 .child(text(move || if on() { "✓" } else { "" }).text_size(px(10.0)).text_color(theme::TEXT)),
         )
-        .child(words(title))
+        .child(words(move || tr(title)))
         .into_element()
 }
 
@@ -155,12 +156,12 @@ fn bar(pages: Pages) -> impl IntoElement {
             Some(n) => web.update(|w| w.height = n),
             None => height.set(web.with_untracked(|w| w.height.to_string())),
         }),
-        words("缩放：").into_element(),
+        words(|| tr("缩放：")).into_element(),
         entry("缩放", Some(48.0), zoom, move |v| match zoom_of(v) {
             Some(n) => web.update(|w| w.zoom = n),
             None => zoom.set(web.with_untracked(|w| format!("{}%", w.zoom))),
         }),
-        words("浏览器标识：").into_element(),
+        words(|| tr("浏览器标识：")).into_element(),
         entry("浏览器标识", Some(160.0), agent, move |v| {
             let v = v.trim().to_owned();
             if web.with_untracked(|w| w.agent != v) {
@@ -233,8 +234,8 @@ fn body(pages: Pages, side: Side) -> impl IntoElement {
                 pages.moved(side, now);
                 drop(set_timeout(SETTLE, move || pages.collect(side)));
             })
-            .on_error(move |e: &str| pages.say(format!("网页打不开：{e}")))
-            .on_unavailable(move |e: &str| pages.say(format!("这台电脑上没有能显示网页的组件：{e}")))
+            .on_error(move |e: &str| pages.say(fill!("网页打不开：{e}", e)))
+            .on_unavailable(move |e: &str| pages.say(fill!("这台电脑上没有能显示网页的组件：{e}", e)))
             .flex_1();
         let page = if agent.is_empty() { page } else { page.user_agent(agent) };
         // 不适应窗格时，网页比窗格大的部分滚动着看。换来换去网页不用重做。

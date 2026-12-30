@@ -3,6 +3,7 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use super::{bytes_of, parse_hex, parse_offset};
+use nmerge_core::lang::{fill, tr};
 
 /// 一种编码。前四种不带参数，后三种要。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,27 +23,27 @@ impl Codec {
     pub fn title(self) -> &'static str {
         match self {
             Codec::Base64 => "Base64",
-            Codec::Digits => "十六进制文字",
-            Codec::Percent => "网址里的百分号",
-            Codec::Rot13 => "ROT13：字母挪 13 位",
-            Codec::Xor => "异或，参数是密钥，如 0F 3C",
-            Codec::Add => "每个字节加一个数，参数是这个数",
-            Codec::Rotate => "每个字节循环左移，参数是移几位",
+            Codec::Digits => tr("十六进制文字"),
+            Codec::Percent => tr("网址里的百分号"),
+            Codec::Rot13 => tr("ROT13：字母挪 13 位"),
+            Codec::Xor => tr("异或，参数是密钥，如 0F 3C"),
+            Codec::Add => tr("每个字节加一个数，参数是这个数"),
+            Codec::Rotate => tr("每个字节循环左移，参数是移几位"),
         }
     }
 
     pub fn run(self, bytes: &[u8], argument: &str, decode: bool) -> Result<Vec<u8>, &'static str> {
-        let number = || argument.trim().parse::<i64>().ok().or_else(|| parse_offset(argument).map(|n| n as i64)).ok_or("参数要填一个数");
+        let number = || argument.trim().parse::<i64>().ok().or_else(|| parse_offset(argument).map(|n| n as i64)).ok_or(tr("参数要填一个数"));
         let each = |f: &dyn Fn(u8) -> u8| Ok(bytes.iter().map(|b| f(*b)).collect());
         match self {
             Codec::Base64 if decode => {
                 let packed: Vec<u8> = bytes.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
-                STANDARD.decode(packed).map_err(|_| "选中的不是 Base64")
+                STANDARD.decode(packed).map_err(|_| tr("选中的不是 Base64"))
             }
             Codec::Base64 => Ok(STANDARD.encode(bytes).into_bytes()),
-            Codec::Digits if decode => std::str::from_utf8(bytes).ok().and_then(parse_hex).ok_or("选中的不是十六进制文字"),
+            Codec::Digits if decode => std::str::from_utf8(bytes).ok().and_then(parse_hex).ok_or(tr("选中的不是十六进制文字")),
             Codec::Digits => Ok(bytes.iter().flat_map(|b| format!("{b:02X}").into_bytes()).collect()),
-            Codec::Percent if decode => unescaped(bytes).ok_or("百分号后面不是十六进制数"),
+            Codec::Percent if decode => unescaped(bytes).ok_or(tr("百分号后面不是十六进制数")),
             Codec::Percent => Ok(bytes.iter().flat_map(|b| escaped(*b)).collect()),
             Codec::Rot13 => each(&|b| match b {
                 b'a'..=b'z' => (b - b'a' + 13) % 26 + b'a',
@@ -50,7 +51,7 @@ impl Codec {
                 _ => b,
             }),
             Codec::Xor => {
-                let key = bytes_of(argument).filter(|k| !k.is_empty()).ok_or("参数要填密钥，如 0F 3C 或 \"abc\"")?;
+                let key = bytes_of(argument).filter(|k| !k.is_empty()).ok_or(tr("参数要填密钥，如 0F 3C 或 \"abc\""))?;
                 Ok(bytes.iter().zip(key.iter().cycle()).map(|(b, k)| b ^ k).collect())
             }
             Codec::Add => {
@@ -102,7 +103,7 @@ pub fn undump(text: &str) -> Option<Vec<u8>> {
 pub fn template(source: &str, bytes: &[u8], start: usize, big: bool) -> Result<Vec<String>, String> {
     let (mut out, mut at) = (Vec::new(), 0);
     for sentence in without_comments(source).split(';').map(str::trim).filter(|s| !s.is_empty()) {
-        let wrong = || format!("看不懂这一句：{sentence}");
+        let wrong = || fill!("看不懂这一句：{sentence}", sentence);
         let (head, count) = match sentence.split_once('[') {
             Some((head, rest)) => (head, Some(rest.trim().strip_suffix(']').and_then(parse_offset).ok_or_else(wrong)?)),
             None => (sentence, None),
@@ -121,13 +122,13 @@ pub fn template(source: &str, bytes: &[u8], start: usize, big: bool) -> Result<V
             "int64" | "longlong" => (8, |v| (v as i64).to_string()),
             "float" => (4, |v| f32::from_bits(v as u32).to_string()),
             "double" => (8, |v| f64::from_bits(v).to_string()),
-            _ => return Err(format!("不认识的类型：{kind}")),
+            _ => return Err(fill!("不认识的类型：{kind}", kind)),
         };
         let mut values = Vec::new();
         let place = start + at;
         for _ in 0..count.unwrap_or(1) {
             let Some(part) = bytes.get(at..at + size) else {
-                out.push(format!("{place:08X}  {name}：文件到这里就结束了"));
+                out.push(format!("{place:08X}  {}", fill!("{name}：文件到这里就结束了", name)));
                 return Ok(out);
             };
             let add = |all: u64, b: &u8| all << 8 | u64::from(*b);
@@ -135,10 +136,10 @@ pub fn template(source: &str, bytes: &[u8], start: usize, big: bool) -> Result<V
             at += size;
         }
         // 一串字符连起来写。
-        let shown = if kind == "char" { format!("\"{}\"", values.concat()) } else { values.join("，") };
+        let shown = if kind == "char" { format!("\"{}\"", values.concat()) } else { values.join(tr("，")) };
         out.push(format!("{place:08X}  {name} = {shown}"));
     }
-    if out.is_empty() { Err("模板里没有变量".to_owned()) } else { Ok(out) }
+    if out.is_empty() { Err(tr("模板里没有变量").to_owned()) } else { Ok(out) }
 }
 
 fn char_shown(byte: u8) -> String {

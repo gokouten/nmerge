@@ -13,6 +13,7 @@ use crate::{
     command::Command,
     menu::{Entry, Row, bar, entries},
 };
+use nmerge_core::lang::tr;
 
 /// Windows 和 Linux 的菜单栏自己画。
 ///
@@ -26,7 +27,7 @@ pub fn menu_bar(app: App) -> impl IntoElement {
         bar(app).iter().filter_map(|r| if let Row::More(title, _) = r { Some(*title) } else { None }).collect()
     };
     toolbar()
-        .accessibility_label("菜单栏")
+        .accessibility_label(move || Some(SharedString::from(tr("菜单栏"))))
         .h(px(22.0))
         .flex_row()
         .child(each(titles, |t| *t, move |title, _| {
@@ -43,7 +44,7 @@ pub fn menu_bar(app: App) -> impl IntoElement {
                 .trigger(
                     view()
                         .app_class("px-2 h-[22px] justify-center text-xs text-black dark:text-[#e4e4e4] hover:bg-[#d8e6f2] dark:hover:bg-[#3a4654] aria-expanded:bg-[#c0dcf3] dark:aria-expanded:bg-[#2f5276]")
-                        .child(text(title)),
+                        .child(text(move || tr(title))),
                 )
                 .child(dynamic(rows))
         }))

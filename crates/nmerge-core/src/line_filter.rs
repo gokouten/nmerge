@@ -9,6 +9,7 @@ use crate::{
     Comparison, Eol, Eols, Side,
     condition::{Condition, Subject, Value},
 };
+use crate::lang::fill;
 
 const OF_LINES: &[&str] = &[
     "Line", "Length", "WordCount", "LineNumber", "Different", "Identical", "Trivial", "Exists", "Missing", "Moved",
@@ -67,7 +68,7 @@ impl LineFilter {
                 Rule::Condition(Condition::parse(condition, OF_LINES)?)
             } else if let Some(pattern) = bare.strip_prefix('/').and_then(|p| p.strip_suffix('/')).filter(|p| !p.is_empty()) {
                 let made = RegexBuilder::new(pattern).case_insensitive(true).build();
-                Rule::Regex(made.map_err(|_| format!("正则表达式不对：{pattern}"))?)
+                Rule::Regex(made.map_err(|_| fill!("正则表达式不对：{pattern}", pattern))?)
             } else {
                 Rule::Words(bare.to_lowercase())
             };
@@ -121,7 +122,7 @@ fn refine(part: &str) -> Result<Option<Refine>, String> {
     let kinds: [(&str, fn(usize) -> Refine); 4] =
         [("context:", Refine::Context), ("first:", Refine::First), ("last:", Refine::Last), ("after:", Refine::After)];
     let Some((count, make)) = kinds.iter().find_map(|(name, make)| Some((part.strip_prefix(name)?, make))) else { return Ok(None) };
-    count.trim().parse().map(|n| Some(make(n))).map_err(|_| format!("“{part}”后面要写数字"))
+    count.trim().parse().map(|n| Some(make(n))).map_err(|_| fill!("“{part}”后面要写数字", part))
 }
 
 impl Refine {

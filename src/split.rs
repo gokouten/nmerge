@@ -11,6 +11,7 @@ use crate::{
     store::{Store, side_name},
     ui::theme,
 };
+use nmerge_core::lang::fill;
 
 /// 换行符标记只标在看得见的地方上下这么多行里。
 const AROUND: u32 = 100;
@@ -45,7 +46,7 @@ pub fn below(store: Store) -> impl IntoElement {
                 .h(px(5.0))
                 .bg(theme::CHROME)
                 .cursor(Cursor::RowResize)
-                .label("上下两排的分隔条")
+                .label(|| nmerge_core::lang::tr("上下两排的分隔条"))
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {
                     start.replace((e.page.y.0, store.split_share.get_untracked()));
@@ -103,7 +104,7 @@ fn lower(store: Store, side: Side, leader: Stored<Option<(Side, Instant)>>) -> i
         .child(
             editing(store, side, nearby)
                 .component_ref(&pane.lower)
-                .accessibility_label(format!("下面的{}", side_name(side)))
+                .accessibility_label(move || Some(SharedString::from(fill!("下面的{0}", [side_name(side)]))))
                 .on_change(move |text: &SharedString| {
                     // 改动转给上面的编辑器，撤销记录只在它那里。
                     let before = pane.text.get_untracked();

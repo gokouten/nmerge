@@ -13,6 +13,7 @@ use crate::{
         theme,
     },
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 新标记依次用这些颜色。
 const COLORS: [u32; 6] = [0xffff66, 0x99ff99, 0x99ffff, 0xff99ff, 0xffcc66, 0xccccff];
@@ -81,15 +82,15 @@ pub fn markers(store: Store) {
             rows(draft, chosen).into_element(),
             push((240.0, 15.0, 50.0, 14.0), "新建", false, add).into_element(),
             push((240.0, 30.0, 50.0, 14.0), "删除", false, remove).into_element(),
-            label((7.0, 87.0, 88.0, 12.0), "查找内容：").into_element(),
+            label((7.0, 87.0, 88.0, 12.0), tr("查找内容：")).into_element(),
             field((98.0, 86.0, 140.0, 13.0), "查找内容", text, true, ok).into_element(),
-            label((7.0, 102.0, 88.0, 12.0), "背景颜色：").into_element(),
-            swatch((98.0, 101.0, 140.0, 13.0), "背景颜色", move || draft.with(|d| d.list.get(chosen.get()).map_or(0xffffff, |m| m.color)), move |c| edit(&|m| m.color = c))
+            label((7.0, 102.0, 88.0, 12.0), tr("背景颜色：")).into_element(),
+            swatch((98.0, 101.0, 140.0, 13.0), tr("背景颜色"), move || draft.with(|d| d.list.get(chosen.get()).map_or(0xffffff, |m| m.color)), move |c| edit(&|m| m.color = c))
                 .into_element(),
             check((7.0, 116.0, 170.0, 10.0), "全字匹配", move || at(|m| m.whole_word), move |v| edit(&|m| m.whole_word = v)).into_element(),
             check((7.0, 126.0, 170.0, 10.0), "区分大小写", move || at(|m| m.match_case), move |v| edit(&|m| m.match_case = v)).into_element(),
             check((7.0, 136.0, 170.0, 10.0), "正则表达式", move || at(|m| m.regex), move |v| edit(&|m| m.regex = v)).into_element(),
-            label((7.0, 155.0, 128.0, 12.0), move || if wrong() { "正则表达式有误" } else { "" }).into_element(),
+            label((7.0, 155.0, 128.0, 12.0), move || if wrong() { tr("正则表达式有误") } else { "" }).into_element(),
             push((138.0, 154.0, 50.0, 14.0), "确定", true, ok).into_element(),
             push((189.0, 154.0, 50.0, 14.0), "应用", false, apply).into_element(),
             push((240.0, 154.0, 50.0, 14.0), "取消", false, close).into_element(),
@@ -116,7 +117,7 @@ fn rows(draft: Signal<Markers>, chosen: Signal<usize>) -> impl IntoElement {
             .bg(move || if chosen.get() == i { theme::CHROME_PRESSED } else { theme::EDITOR })
             .child(
                 checkbox()
-                    .accessibility_label(move || Some(SharedString::from(format!("启用 {}", name()))))
+                    .accessibility_label(move || Some(SharedString::from(fill!("启用 {0}", [name()]))))
                     .checked(on)
                     .on_change(move |v: &bool| {
                         let v = *v;

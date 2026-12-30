@@ -12,6 +12,7 @@ use crate::{
     settings,
     dialogs::character,
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 命令行要求的事。各栏一份的按画面从左到右，见 [`Launch::place`]。
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -238,7 +239,7 @@ impl App {
             settings::restore(self.shared, name, value);
         }
         if !launch.unused.is_empty() {
-            self.log(format!("命令行里这些没有用上：{}", launch.unused.join("  ")));
+            self.log(fill!("命令行里这些没有用上：{0}", [launch.unused.join("  ")]));
         }
         self.shared.folder.update(|f| {
             f.filter = launch.filter.clone().unwrap_or(std::mem::take(&mut f.filter));
@@ -356,7 +357,7 @@ impl App {
         }
         if same && let Some(say) = launch.close_if_same {
             if say {
-                self.tell("比较完了", "内容完全相同。".to_owned()).await;
+                self.tell(tr("比较完了"), tr("内容完全相同。").to_owned()).await;
             }
             self.leave(quit);
         }

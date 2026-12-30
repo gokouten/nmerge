@@ -11,6 +11,7 @@ use super::{
     Run,
 };
 use crate::TextFile;
+use crate::lang::{fill, tr};
 
 /// 解开以后最多要这么多，免得一个小文件占满内存。
 const LIMIT: u64 = 256 << 20;
@@ -90,7 +91,7 @@ fn json(text: &str) -> Result<String, String> {
             }
             '}' | ']' => {
                 if open.pop() != Some(c) {
-                    return Err(format!("不是正确的 JSON：多了一个 {c}"));
+                    return Err(fill!("不是正确的 JSON：多了一个 {c}", c));
                 }
                 line(&mut out, open.len());
                 out.push(c);
@@ -104,7 +105,7 @@ fn json(text: &str) -> Result<String, String> {
                 out.push(c);
                 loop {
                     match all.next() {
-                        None => return Err("不是正确的 JSON：引号没有成对".to_owned()),
+                        None => return Err(tr("不是正确的 JSON：引号没有成对").to_owned()),
                         Some('\\') => {
                             out.push('\\');
                             out.extend(all.next());
@@ -128,7 +129,7 @@ fn json(text: &str) -> Result<String, String> {
         }
     }
     match open.pop() {
-        Some(end) => Err(format!("不是正确的 JSON：少了一个 {end}")),
+        Some(end) => Err(fill!("不是正确的 JSON：少了一个 {end}", end)),
         None => Ok(out.trim_end().to_owned() + "\n"),
     }
 }
@@ -138,7 +139,7 @@ fn xml(text: &str) -> Result<String, String> {
     let mut after_reference = false;
     let mut writer = Writer::new_with_indent(Vec::new(), ' ', 2);
     loop {
-        match reader.read_event().map_err(|e| format!("不是正确的 XML：{e}"))? {
+        match reader.read_event().map_err(|e| fill!("不是正确的 XML：{e}", e))? {
             Event::Eof => break,
             // 标签之间的空白是原来的排版，不要；`&amp; &lt;` 中间的要。
             Event::Text(text) if text.as_ref().trim().is_empty() && !(after_reference && !text.as_ref().contains('\n')) => {}
@@ -155,7 +156,7 @@ fn xml(text: &str) -> Result<String, String> {
 type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
 fn office(bytes: &[u8]) -> Result<String, String> {
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| "不是新格式的 Office 文档。".to_owned())?;
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| tr("不是新格式的 Office 文档。").to_owned())?;
     let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
     let has = |name: &str| names.iter().any(|n| n == name);
     if has("word/document.xml") {
@@ -172,19 +173,19 @@ fn office(bytes: &[u8]) -> Result<String, String> {
     let mut slides: Vec<(u32, &String)> = names.iter().filter_map(|n| Some((number(n)?, n))).collect();
     slides.sort();
     if slides.is_empty() {
-        return Err("里面没有认得的内容。".to_owned());
+        return Err(tr("里面没有认得的内容。").to_owned());
     }
     let mut out = String::new();
     for (n, name) in slides {
-        out += &format!("[第 {n} 页]\n{}", paragraphs(&part(&mut zip, name)?)?);
+        out += &fill!("[第 {n} 页]\n{0}", n, [paragraphs(&part(&mut zip, name)?)?]);
     }
     Ok(out)
 }
 
 fn part(zip: &mut Zip, name: &str) -> Result<String, String> {
     let mut text = String::new();
-    let file = zip.by_name(name).map_err(|e| format!("{name}：{e}"))?;
-    file.take(LIMIT).read_to_string(&mut text).map_err(|e| format!("{name}：{e}"))?;
+    let file = zip.by_name(name).map_err(|e| fill!("{name}：{e}", name, e))?;
+    file.take(LIMIT).read_to_string(&mut text).map_err(|e| fill!("{name}：{e}", name, e))?;
     Ok(text)
 }
 

@@ -12,6 +12,7 @@ use crate::{
     store::side_name,
     ui::tool_button::ToolSize,
 };
+use nmerge_core::lang::{fill, tr};
 
 const L: Side = Side::Left;
 const M: Side = Side::Middle;
@@ -166,23 +167,23 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     };
     let sides = folder.sides();
     let key = |side: Side| match side {
-        Side::Left => "左侧(L)",
-        Side::Middle => "中间(M)",
-        Side::Right => "右侧(R)",
+        Side::Left => tr("左侧(L)"),
+        Side::Middle => tr("中间(M)"),
+        Side::Right => tr("右侧(R)"),
     };
-    let every = if folder.three { "全部(A)" } else { "两侧(B)" };
+    let every = if folder.three { tr("全部(A)") } else { tr("两侧(B)") };
     // 从每一侧到别的各侧，再到另选的文件夹，一侧一组。
     let transfer = |title: &str, make: fn(Side, Target) -> F| {
         let mut menu = Vec::new();
         for &from in sides {
             for &to in sides.iter().filter(|to| **to != from) {
-                let label = format!("{}到{}", side_name(from), side_name(to));
+                let label = fill!("{0}到{1}", [side_name(from), side_name(to)]);
                 menu.push(numbered(&label, counts.copies(from, to), make(from, Target::Side(to))));
             }
         }
         menu.push(MenuItem::separator());
         for &from in sides {
-            menu.push(numbered(&format!("{}到...", side_name(from)), counts.exists[from.index()], make(from, Target::Elsewhere)));
+            menu.push(numbered(&fill!("{0}到...", [side_name(from)]), counts.exists[from.index()], make(from, Target::Elsewhere)));
         }
         MenuItem::submenu(title, menu)
     };
@@ -201,20 +202,20 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     delete.push(numbered(every, both, F::DeleteAll));
     let crosswise = sides.iter().map(|&s| {
         own(match s {
-            Side::Left => "左侧的两个条目互相比较",
-            Side::Middle => "中间的两个条目互相比较",
-            Side::Right => "右侧的两个条目互相比较",
+            Side::Left => tr("左侧的两个条目互相比较"),
+            Side::Middle => tr("中间的两个条目互相比较"),
+            Side::Right => tr("右侧的两个条目互相比较"),
         }, F::Crosswise(s))
     });
     let crosswise = crosswise.collect();
     let mut packs: Vec<Row> = sides.iter().map(|&s| {
         own(match s {
-            Side::Left => "左侧(L)...",
-            Side::Middle => "中间(M)...",
-            Side::Right => "右侧(R)...",
+            Side::Left => tr("左侧(L)..."),
+            Side::Middle => tr("中间(M)..."),
+            Side::Right => tr("右侧(R)..."),
         }, F::Pack(Pack::Side(s)))
     }).collect();
-    packs.push(own(if folder.three { "全部(A)..." } else { "两侧(B)..." }, F::Pack(Pack::Every)));
+    packs.push(own(if folder.three { tr("全部(A)...") } else { tr("两侧(B)...") }, F::Pack(Pack::Every)));
     packs.push(own("只要不同的(D)...", F::Pack(Pack::Different)));
     let mut menu = rows(vec![
         own("比较(C)", F::Open),
@@ -231,18 +232,18 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         ]),
         Line,
     ]);
-    menu.push(transfer("复制(Y)", F::Copy));
-    menu.push(transfer("移动(M)", F::Move));
-    menu.push(MenuItem::submenu("删除(D)", delete));
+    menu.push(transfer(tr("复制(Y)"), F::Copy));
+    menu.push(transfer(tr("移动(M)"), F::Move));
+    menu.push(MenuItem::submenu(tr("删除(D)"), delete));
     let mut paths: Vec<Row> = sides.iter().map(|&s| own(key(s), F::CopyPaths(s))).collect();
     paths.push(own(every, F::CopyAllPaths));
     let mut files: Vec<MenuItem> = sides.iter().map(|&s| numbered(key(s), counts.exists[s.index()], F::CopyFiles(s))).collect();
     files.push(rows(vec![own(every, F::CopyAllFiles)]).remove(0));
     let open = |&side: &Side| {
         let title = match side {
-            Side::Left => "打开左侧(L)",
-            Side::Middle => "打开中间",
-            Side::Right => "打开右侧(R)",
+            Side::Left => tr("打开左侧(L)"),
+            Side::Middle => tr("打开中间"),
+            Side::Right => tr("打开右侧(R)"),
         };
         More(title, outside(side))
     };
@@ -257,7 +258,7 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
         More("复制路径(P)", paths),
         own("复制文件名(F)", F::CopyNames),
     ]));
-    menu.push(MenuItem::submenu("复制条目", files));
+    menu.push(MenuItem::submenu(tr("复制条目"), files));
     menu.extend(rows(vec![
         own("复制整行的各列", F::CopyColumns),
         Line,
@@ -268,9 +269,9 @@ pub fn context(folder: Folder) -> Vec<MenuItem> {
     ]));
     let system = |&side: &Side| {
         own(match side {
-            Side::Left => "左侧的系统右键菜单",
-            Side::Middle => "中间的系统右键菜单",
-            Side::Right => "右侧的系统右键菜单",
+            Side::Left => tr("左侧的系统右键菜单"),
+            Side::Middle => tr("中间的系统右键菜单"),
+            Side::Right => tr("右侧的系统右键菜单"),
         }, F::SystemMenu(side))
     };
     menu.extend(rows(sides.iter().map(system).collect()));

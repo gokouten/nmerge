@@ -28,6 +28,7 @@ use crate::{
     table::{Grid, Layout},
     ui::{theme::{self, Palette}, tool_button::ToolSize},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 两路对比的两栏。文本和文件夹对比用各自的 `sides()`，它们可能是三栏。
 pub const SIDES: [Side; 2] = [Side::Left, Side::Right];
@@ -36,9 +37,9 @@ const EVERY: [Side; 3] = [Side::Left, Side::Right, Side::Middle];
 
 pub fn side_name(side: Side) -> &'static str {
     match side {
-        Side::Left => "左侧",
-        Side::Right => "右侧",
-        Side::Middle => "中间",
+        Side::Left => tr("左侧"),
+        Side::Right => tr("右侧"),
+        Side::Middle => tr("中间"),
     }
 }
 
@@ -145,7 +146,7 @@ impl Pane {
         }
         self.document.with(|d| match &d.path {
             Some(p) => p.display().to_string(),
-            None => d.label.clone().unwrap_or_else(|| "未命名".to_owned()),
+            None => d.label.clone().unwrap_or_else(|| tr("未命名").to_owned()),
         })
     }
 
@@ -153,7 +154,7 @@ impl Pane {
     pub fn name(&self) -> String {
         self.document.with(|d| {
             let file = d.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
-            file.or_else(|| d.label.clone()).unwrap_or_else(|| "未命名".to_owned())
+            file.or_else(|| d.label.clone()).unwrap_or_else(|| tr("未命名").to_owned())
         })
     }
 }
@@ -442,7 +443,7 @@ impl Store {
             sync: signal(Vec::new()),
             session: signal(None),
             result_height: signal(200.0),
-            message: signal(SharedString::from("就绪")),
+            message: signal(SharedString::default()),
             history: History::new(),
             find: Find::new(),
             font: app.shared.font,
@@ -545,7 +546,7 @@ impl Store {
     fn recompare(&self, source: Source) {
         // 合并时对比结果是固定的，差异的序号不能变。
         if self.session_now().is_some() {
-            return self.say("比较的设置在合并结束后生效");
+            return self.say(tr("比较的设置在合并结束后生效"));
         }
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
@@ -710,7 +711,7 @@ impl Store {
         }
         let chosen = self.chosen(&compared);
         if chosen.is_empty() {
-            self.say("先选中一处差异");
+            self.say(tr("先选中一处差异"));
             return;
         }
         if self.copy_chosen(&compared, &chosen, from, to) && advance {
@@ -723,7 +724,7 @@ impl Store {
         let compared = self.fresh();
         let copied = self.selected(true).and_then(|s| self.copy_selected(&compared, s, Unit::Line, from, to));
         if copied.is_none() {
-            self.say("选中的行里没有差异");
+            self.say(tr("选中的行里没有差异"));
         }
     }
 
@@ -741,7 +742,7 @@ impl Store {
         let lines = texts.each_ref().map(|t| &t[..]);
         let part = copy_part(&compared.comparison, &lines, &compared.source.options, selected, unit, from, to)?;
         if self.hides(compared, &self.chosen(compared)) {
-            self.say("差异里有藏起来的行，先清掉过滤条件再复制");
+            self.say(tr("差异里有藏起来的行，先清掉过滤条件再复制"));
             return Some(false);
         }
         let Some(edits) = self.rewrite_copied(part.edits) else { return Some(false) };
@@ -762,7 +763,7 @@ impl Store {
 
     fn copy_chosen(&self, compared: &Compared, chosen: &[usize], from: Side, to: Side) -> bool {
         if self.hides(compared, chosen) {
-            self.say("差异里有藏起来的行，先清掉过滤条件再复制");
+            self.say(tr("差异里有藏起来的行，先清掉过滤条件再复制"));
             return false;
         }
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
@@ -785,8 +786,8 @@ impl Store {
         }
         // 分清是谁改的，靠中间还是共同祖先；改过以后就分不清了，再合并会把合并好的又换回去。
         if self.pane(to).modified.get_untracked() {
-            let place = if to == Side::Middle { "中间" } else { "这一栏" };
-            return self.say(format!("{place}已经改过，要重新自动合并请先撤销或重新加载"));
+            let place = if to == Side::Middle { tr("中间") } else { tr("这一栏") };
+            return self.say(fill!("{place}已经改过，要重新自动合并请先撤销或重新加载", place));
         }
         let compared = self.fresh();
         let texts = compared.source.texts.each_ref().map(|t| lines_of(t));
@@ -800,7 +801,7 @@ impl Store {
         }
         // 合并过的地方仍是差异（中间和没改的那一侧不同），冲突另外数。
         let conflicts = compared.comparison.hunks.iter().filter(|h| conflict(h)).count();
-        self.say(format!("自动合并了 {} 处，还有 {conflicts} 处冲突", taken.len()));
+        self.say(fill!("自动合并了 {0} 处，还有 {conflicts} 处冲突", conflicts, [taken.len()]));
         let first = self.fresh().comparison.next(None, conflict);
         if let Some(i) = first {
             self.go_to(i);
@@ -862,7 +863,7 @@ impl Store {
     pub(crate) fn apply(&self, side: Side, edits: Vec<Edit>) -> bool {
         let pane = self.pane(side);
         if pane.read_only.get_untracked() {
-            self.say(format!("{}是只读的", side_name(side)));
+            self.say(fill!("{0}是只读的", [side_name(side)]));
             return false;
         }
         let Some(api) = pane.api() else { return false };
@@ -938,7 +939,7 @@ impl Store {
 
     pub fn load(&self, files: Vec<(Side, PathBuf)>) {
         let this = *self;
-        this.say("正在打开文件");
+        this.say(tr("正在打开文件"));
         let paths: Vec<&Path> = files.iter().map(|f| f.1.as_path()).collect();
         if let Some(known) = self.app.known_choices(&paths) {
             self.choices.set(known);
@@ -970,7 +971,7 @@ impl Store {
             });
             let read = match reads.await {
                 Ok(read) => read,
-                Err(e) => return this.fail("无法打开文件", e.to_string()).await,
+                Err(e) => return this.fail(tr("无法打开文件"), e.to_string()).await,
             };
             let mut failed = Vec::new();
             for (side, result, path) in read {
@@ -984,12 +985,12 @@ impl Store {
             this.guess_table();
             this.focus();
             if failed.is_empty() {
-                this.say("就绪");
+                this.say("");
                 this.opened().await;
                 let same = this.fresh().comparison.significant() == 0;
                 this.app.finished(same, Doc::Text(this)).await;
             } else {
-                this.fail("无法打开文件", failed.join("\n")).await;
+                this.fail(tr("无法打开文件"), failed.join("\n")).await;
             }
         });
     }
@@ -1013,10 +1014,10 @@ impl Store {
             return;
         }
         let dialog = alert_dialog()
-            .title("几个文件的换行符不同")
-            .description("每一行都会算作差异。这次比较要忽略换行符的不同吗？")
-            .action("ignore", "忽略")
-            .cancel("compare", "不忽略");
+            .title(tr("几个文件的换行符不同"))
+            .description(tr("每一行都会算作差异。这次比较要忽略换行符的不同吗？"))
+            .action("ignore", tr("忽略"))
+            .cancel("compare", tr("不忽略"));
         let answer = self.app.answer(dialog).await;
         if answer.as_deref() == Some("ignore") {
             self.options.update(|o| o.ignore_eol = true);
@@ -1037,7 +1038,7 @@ impl Store {
                     Ok((file, stamp)) => {
                         this.put(side, Document::opened(path, file, stamp));
                     }
-                    Err(e) => return this.fail("无法打开文件", format!("{}\n{e}", path.display())).await,
+                    Err(e) => return this.fail(tr("无法打开文件"), format!("{}\n{e}", path.display())).await,
                 }
             }
             this.change_file(side, |file| file.set_encoding(&save, bom));
@@ -1075,11 +1076,11 @@ impl Store {
                 if !this.may_discard(&[side]).await {
                     return;
                 }
-                let picked = file_dialog().title(format!("打开{}文件", side_name(side))).open_file().await;
+                let picked = file_dialog().title(fill!("打开{0}文件", [side_name(side)])).open_file().await;
                 match picked {
                     Ok(Some(path)) => this.load(vec![(side, path)]),
                     Ok(None) => return,
-                    Err(e) => return this.fail("无法打开对话框", e).await,
+                    Err(e) => return this.fail(tr("无法打开对话框"), e).await,
                 }
             }
         });
@@ -1137,8 +1138,8 @@ impl Store {
         self.start(async move {
             for (side, path) in changed {
                 let ask = this.view.with_untracked(|v| v.reload == Reload::Ask) || this.pane(side).modified.get_untracked();
-                let body = format!("{}\n别的程序刚改过这个文件。", path.display());
-                if !ask || this.confirm("重新加载文件？", body, "重新加载").await {
+                let body = fill!("{0}\n别的程序刚改过这个文件。", [path.display()]);
+                if !ask || this.confirm(tr("重新加载文件？"), body, tr("重新加载")).await {
                     this.load(vec![(side, path)]);
                 }
             }
@@ -1154,13 +1155,13 @@ impl Store {
 
     /// 把冲突文件拆成的几份放进各栏。结果另外拼一份时三栏都只看不改，结果写回原来的文件。
     pub fn put_conflict(&self, path: PathBuf, stamp: Stamp, file: TextFile, parts: Conflicts) {
-        let named = |kind: &str, name: &str| Some(if name.is_empty() { kind.to_owned() } else { format!("{kind}：{name}") });
+        let named = |kind: &str, name: &str| Some(if name.is_empty() { kind.to_owned() } else { fill!("{kind}：{name}", kind, name) });
         let part = |text: String, label| {
             let mut own = file.clone();
             own.text = text;
             Document { path: None, label, file: Arc::new(own), stamp: None, unpacked: false }
         };
-        let locked = [(Side::Left, "对方的", Some(parts.theirs)), (Side::Middle, "共同祖先", parts.base)];
+        let locked = [(Side::Left, tr("对方的"), Some(parts.theirs)), (Side::Middle, tr("共同祖先"), parts.base)];
         for (side, kind, one) in locked {
             if let Some((name, text)) = one {
                 self.pane(side).lock.set(true);
@@ -1169,7 +1170,7 @@ impl Store {
         }
         if self.view.with_untracked(|v| v.merge_apart) {
             let (name, text) = parts.ours;
-            self.put(Side::Right, part(text, named("自己的", &name)));
+            self.put(Side::Right, part(text, named(tr("自己的"), &name)));
             if self.begin_merge(Some(path)).is_some() {
                 self.next_conflict(true);
             }
@@ -1230,19 +1231,19 @@ impl Store {
             Some(path) => {
                 let changed = document.stamp.is_some() && Stamp::of(&path).ok() != document.stamp;
                 if changed && !self.confirm(
-                    "文件已被其他程序修改",
-                    format!("{}\n继续保存会覆盖那些修改。", path.display()),
-                    "仍然覆盖",
+                    tr("文件已被其他程序修改"),
+                    fill!("{0}\n继续保存会覆盖那些修改。", [path.display()]),
+                    tr("仍然覆盖"),
                 ).await {
                     return false;
                 }
                 path
             }
-            None => match file_dialog().title("另存为").file_name(pane.name()).save_file().await {
+            None => match file_dialog().title(tr("另存为")).file_name(pane.name()).save_file().await {
                 Ok(Some(path)) => path,
                 Ok(None) => return false,
                 Err(e) => {
-                    self.fail("无法打开对话框", e).await;
+                    self.fail(tr("无法打开对话框"), e).await;
                     return false;
                 }
             },
@@ -1275,14 +1276,14 @@ impl Store {
         });
         let why = match written.await {
             Ok(Ok(done)) => {
-                self.say(format!("已保存 {}", path.display()));
-                self.app.log(format!("文件已保存：{}", path.display()));
+                self.say(fill!("已保存 {0}", [path.display()]));
+                self.app.log(fill!("文件已保存：{0}", [path.display()]));
                 return Some(done);
             }
             Ok(Err(e)) => format!("{}\n{e}", path.display()),
             Err(e) => e.to_string(),
         };
-        self.fail("保存失败", why).await;
+        self.fail(tr("保存失败"), why).await;
         None
     }
 
@@ -1314,7 +1315,7 @@ impl Store {
             .map(|l| format!("{}\n", lines[l as usize]))
             .collect();
         if chosen.is_empty() {
-            self.say("先选中一处差异");
+            self.say(tr("先选中一处差异"));
         } else {
             let _ = set_clipboard_text(text);
         }
@@ -1328,7 +1329,7 @@ impl Store {
         self.start(async move {
             let answer = if folder { reveal_path(path) } else { open_path(path) }.await;
             if let Err(e) = answer {
-                this.fail("无法打开", e).await;
+                this.fail(tr("无法打开"), e).await;
             }
         });
     }
@@ -1359,11 +1360,11 @@ impl Store {
         }
         let names: Vec<String> = modified.iter().map(|s| untracked(|| self.pane(*s).title())).collect();
         let dialog = alert_dialog()
-            .title("保存修改？")
+            .title(tr("保存修改？"))
             .description(names.join("\n"))
-            .action("save", "保存")
-            .destructive("discard", "不保存")
-            .cancel("cancel", "取消");
+            .action("save", tr("保存"))
+            .destructive("discard", tr("不保存"))
+            .cancel("cancel", tr("取消"));
         let answer = self.app.answer(dialog).await;
         match answer.as_deref() {
             Some("save") => self.save_all(&modified).await,
@@ -1377,7 +1378,7 @@ impl Store {
             .title(title.to_owned())
             .description(body)
             .destructive("go", go.to_owned())
-            .cancel("cancel", "取消");
+            .cancel("cancel", tr("取消"));
         let answer = self.app.answer(dialog).await;
         answer.as_deref() == Some("go")
     }

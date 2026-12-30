@@ -5,6 +5,7 @@ use std::fmt::Write;
 use crate::{
     CommentStyle, Comparison, Context, Options, Side, TextFile, lines_of,
     compare::Hunk,
+    lang::{self, fill, tr},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -194,8 +195,13 @@ pub fn html_escape(text: &str) -> String {
 /// `hunk_context` 是差异前后带几行，`None` 全部。
 pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_context: Option<u32>) -> String {
     let lines: Vec<(Side, Vec<&str>)> = panes.iter().map(|(side, _, text)| (*side, lines_of(text))).collect();
-    let mut out = String::from(
-        "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 文件比较报告</title>\n<style>\n\
+    let mut out = format!(
+        "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{}</title>\n",
+        lang::current().code(),
+        tr("nmerge 文件比较报告"),
+    );
+    out.push_str(
+        "<style>\n\
          body{font:13px sans-serif;margin:12px}table{border-collapse:collapse;width:100%;table-layout:fixed}\n\
          th{background:#99b4d1;text-align:left;padding:3px 6px;font-weight:normal;word-break:break-all}\n\
          td{vertical-align:top;padding:0 4px;font:12px 'Courier New',Menlo,monospace;white-space:pre-wrap;word-break:break-all}\n\
@@ -246,7 +252,8 @@ pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_c
             return;
         }
         (0..head).for_each(|i| row(out, i));
-        let _ = writeln!(out, "<tr class=\"gap\"><td colspan=\"{}\">…… 省略 {} 行 ……</td></tr>", 2 * lines.len(), count - head - tail);
+        let left_out = fill!("…… 省略 {0} 行 ……", [count - head - tail]);
+        let _ = writeln!(out, "<tr class=\"gap\"><td colspan=\"{}\">{left_out}</td></tr>", 2 * lines.len());
         (count - tail..count).for_each(|i| row(out, i));
     };
     let mut starts = vec![0; lines.len()];
@@ -265,7 +272,8 @@ pub fn html_report(panes: &[(Side, &str, &str)], comparison: &Comparison, hunk_c
     }
     let rest = lines[0].1.len() as u32 - starts[0];
     same(&mut out, &starts, rest, comparison.hunks.is_empty(), true);
-    let _ = writeln!(out, "</table>\n<p>共 {} 处差异。由 nmerge 生成。</p></body></html>", comparison.significant());
+    let end = fill!("共 {0} 处差异。由 nmerge 生成。", [comparison.significant()]);
+    let _ = writeln!(out, "</table>\n<p>{end}</p></body></html>");
     out
 }
 

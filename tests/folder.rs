@@ -38,6 +38,7 @@ fn start(name: &str, folders: &[(&str, &[(&str, &str)])]) -> Case {
         put(&dir.join(folder), files);
     }
     let files = folders.iter().map(|(n, _)| dir.join(n).display().to_string()).collect::<Vec<_>>();
+    nsh_app_nmerge::lang::pretend(nmerge_core::lang::Lang::Chinese);
     let root = Root::new::<Workspace>(move || WorkspaceProps { files: files.clone().into() });
     let mut config = EngineConfig::new(root);
     config.environment.os = Os::Linux;

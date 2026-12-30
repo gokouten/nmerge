@@ -5,12 +5,18 @@ use nsh_base::button;
 use nsh_core::{element::desktop::popup_menu, prelude::*};
 
 use crate::{command::Command, dialogs, menu, store::Store, ui::theme};
+use nmerge_core::lang::{fill, tr};
 
 pub fn cell(content: impl IntoReactive<SharedString>) -> Text {
     text(content)
         .text_size(theme::UI_TEXT)
         .number_of_lines(1)
         .text_color(theme::TEXT)
+}
+
+/// 状态栏上最近的一句话；没有话说时是“就绪”。
+pub fn said(message: Signal<SharedString>) -> Text {
+    cell(move || message.with(|m| if m.is_empty() { SharedString::from(tr("就绪")) } else { m.clone() }))
 }
 
 pub fn divider() -> impl IntoElement {
@@ -43,12 +49,12 @@ pub fn pane_status(store: Store, side: Side) -> impl IntoElement {
         let (line, column) = pane.caret.get();
         pane.text.with(|t| {
             let width = t.split('\n').nth(line as usize).map_or(0, |l| l.encode_utf16().count());
-            SharedString::from(format!("行：{}  列：{}/{}", line + 1, column + 1, width + 1))
+            SharedString::from(fill!("行：{0}  列：{1}/{2}", [line + 1, column + 1, width + 1]))
         })
     };
     let eol = move || {
         pane.document.with(|d| {
-            SharedString::from(if d.file.is_mixed_eol() { "混合" } else { eol_name(d.file.eol()) })
+            SharedString::from(if d.file.is_mixed_eol() { tr("混合") } else { eol_name(d.file.eol()) })
         })
     };
     let kind = move || {
@@ -57,7 +63,7 @@ pub fn pane_status(store: Store, side: Side) -> impl IntoElement {
         }
         pane.document.with(|d| {
             let extension = d.path.as_ref().and_then(|p| p.extension());
-            SharedString::from(extension.map_or("纯文本".to_owned(), |e| e.to_string_lossy().to_uppercase()))
+            SharedString::from(extension.map_or(tr("纯文本").to_owned(), |e| e.to_string_lossy().to_uppercase()))
         })
     };
     row()
@@ -81,7 +87,7 @@ pub fn pane_status(store: Store, side: Side) -> impl IntoElement {
         .child(divider())
         .child(press(
             "只读",
-            cell(move || SharedString::from(if pane.read_only.get() { "只读" } else { "" })).w(px(28.0)),
+            cell(move || SharedString::from(if pane.read_only.get() { tr("只读") } else { "" })).w(px(28.0)),
             move || Command::ReadOnly(side).run(store.app),
         ))
 }
@@ -89,7 +95,7 @@ pub fn pane_status(store: Store, side: Side) -> impl IntoElement {
 /// 可以点的一格。
 pub fn press(label: &'static str, content: Text, on_press: impl Fn() + 'static) -> impl IntoElement {
     button()
-        .accessibility_label(label)
+        .accessibility_label(crate::lang::spoken(label))
         .h(px(18.0))
         .justify_center()
         .hover(|s| s.bg(theme::CHROME_HOVER))
@@ -100,8 +106,8 @@ pub fn press(label: &'static str, content: Text, on_press: impl Fn() + 'static) 
 /// 差异计数；`current` 从 1 数起。
 pub fn summary(current: Option<usize>, total: usize, none: &str) -> String {
     match current {
-        Some(n) => format!("第 {n} 处差异（共 {total} 处）"),
-        None if total > 0 => format!("有 {total} 处差异"),
+        Some(n) => fill!("第 {n} 处差异（共 {total} 处）", n, total),
+        None if total > 0 => fill!("有 {total} 处差异", total),
         None => none.to_owned(),
     }
 }
@@ -112,12 +118,12 @@ pub fn main_status(store: Store) -> impl IntoElement {
         let current = store.current.get();
         let text = store.compared.with(|c| {
             let current = current.and_then(|i| c.comparison.ordinal(i));
-            let none = if store.encodings_differ() { "文本相同，编码不同" } else { "完全相同" };
+            let none = if store.encodings_differ() { tr("文本相同，编码不同") } else { tr("完全相同") };
             summary(current, c.comparison.significant(), none)
         });
         SharedString::from(text)
     };
     row()
-        .child(cell(store.message).flex_1())
-        .child(cell(move || if store.merging.get() { "合并模式" } else { "" })).child(divider()).child(cell(count))
+        .child(said(store.message).flex_1())
+        .child(cell(move || if store.merging.get() { tr("合并模式") } else { "" })).child(divider()).child(cell(count))
 }

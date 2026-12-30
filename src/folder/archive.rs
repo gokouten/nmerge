@@ -7,6 +7,7 @@ use nsh_core::prelude::*;
 
 use super::Folder;
 use crate::store::side_name;
+use nmerge_core::lang::tr;
 
 /// 哪些东西放进压缩包。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,12 +49,12 @@ impl Folder {
         let this = *self;
         self.start(async move {
             if items.is_empty() {
-                return this.message.set("没有可以打包的条目".into());
+                return this.message.set(tr("没有可以打包的条目").into());
             }
             this.message.set(match this.app.save_archive(items).await {
                 None => return,
-                Some(true) => "压缩包已经做好".into(),
-                Some(false) => "压缩包没有做成".into(),
+                Some(true) => tr("压缩包已经做好").into(),
+                Some(false) => tr("压缩包没有做成").into(),
             });
         });
     }
@@ -62,11 +63,11 @@ impl Folder {
 impl crate::app::App {
     /// 问存到哪里，打成压缩包。用户取消时是 `None`；没做成时已经说过原因。
     pub async fn save_archive(self, items: Vec<(String, PathBuf)>) -> Option<bool> {
-        let picked = file_dialog().title("生成压缩包").file_name("nmerge.zip").save_file().await;
+        let picked = file_dialog().title(tr("生成压缩包")).file_name("nmerge.zip").save_file().await;
         let mut to = match picked {
             Ok(picked) => picked?,
             Err(e) => {
-                self.tell("无法打开对话框", e).await;
+                self.tell(tr("无法打开对话框"), e).await;
                 return Some(false);
             }
         };
@@ -78,7 +79,7 @@ impl crate::app::App {
             Ok(Err(e)) => e.to_string(),
             Err(e) => e.to_string(),
         };
-        self.tell("压缩包没有做成", failed).await;
+        self.tell(tr("压缩包没有做成"), failed).await;
         Some(false)
     }
 }

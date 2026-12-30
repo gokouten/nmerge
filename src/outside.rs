@@ -10,27 +10,34 @@ use nmerge_core::Side;
 use nsh_core::prelude::*;
 
 use crate::{app::App, settings};
+use nmerge_core::lang::{self, Lang, fill, tr};
 
 /// 项目的网页。
 const HOME: &str = "https://github.com/gokouten/nmerge";
 
 impl App {
     pub fn visit(&self, page: &str) {
+        // 帮助是项目的首页，换成界面语言写的那一份。
+        let page = match lang::current() {
+            Lang::English => page.to_owned(),
+            lang if page == "#readme" => format!("/blob/main/docs/readme/README.{}.md", lang.code()),
+            _ => page.to_owned(),
+        };
         let (app, url) = (*self, format!("{HOME}{page}"));
         self.start(async move {
             if !open_url(url.clone()).await {
-                app.tell("没有打开浏览器", url).await;
+                app.tell(tr("没有打开浏览器"), url).await;
             }
         });
     }
 
     pub fn show_configuration(&self) {
-        let mut text = format!(
-            "nmerge {}\n系统：{} {}\n设置文件夹：{}\n\n",
-            env!("CARGO_PKG_VERSION"),
+        let mut text = fill!(
+            "nmerge {0}\n系统：{1} {2}\n设置文件夹：{3}\n\n",
+            [env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
             std::env::consts::ARCH,
-            settings::folder().display(),
+            settings::folder().display()],
         );
         text.push_str(&untracked(|| settings::describe(self.shared)));
         self.new_text().fill(Side::Left, &text);
@@ -45,7 +52,7 @@ impl App {
             launch(&command, path, line).map_err(|e| format!("{command}\n{e}"))
         };
         if let Err(e) = answer {
-            self.tell("无法打开外部编辑器", e).await;
+            self.tell(tr("无法打开外部编辑器"), e).await;
         }
     }
 
@@ -54,10 +61,10 @@ impl App {
         let started = if cfg!(windows) {
             start(Command::new("rundll32.exe").arg("shell32.dll,OpenAs_RunDLL").arg(&path))
         } else {
-            let program = match file_dialog().title("用哪个程序打开").open_file().await {
+            let program = match file_dialog().title(tr("用哪个程序打开")).open_file().await {
                 Ok(Some(program)) => program,
                 Ok(None) => return,
-                Err(e) => return self.tell("无法打开对话框", e).await,
+                Err(e) => return self.tell(tr("无法打开对话框"), e).await,
             };
             // macOS 的程序是一个 `.app` 文件夹，要交给 `open`。
             if cfg!(target_os = "macos") {
@@ -67,7 +74,7 @@ impl App {
             }
         };
         if let Err(e) = started {
-            self.tell("无法用这个程序打开", format!("{}\n{e}", path.display())).await;
+            self.tell(tr("无法用这个程序打开"), format!("{}\n{e}", path.display())).await;
         }
     }
 
@@ -75,7 +82,7 @@ impl App {
     pub async fn system_menu(self, paths: Vec<PathBuf>) {
         #[cfg(windows)]
         if let Err(e) = blocking(move || crate::shell_menu::show(paths)).await.map_err(|e| e.to_string()).and_then(|r| r) {
-            self.tell("无法打开系统的右键菜单", e).await;
+            self.tell(tr("无法打开系统的右键菜单"), e).await;
         }
         #[cfg(not(windows))]
         let _ = paths;
@@ -89,7 +96,7 @@ impl App {
             Err(e) => Some(e.to_string()),
         };
         if let Some(e) = failed {
-            self.tell("无法复制到剪贴板", e).await;
+            self.tell(tr("无法复制到剪贴板"), e).await;
         }
     }
 }
@@ -152,13 +159,13 @@ fn put_on_clipboard(paths: &[PathBuf]) -> io::Result<()> {
 
 #[cfg(target_os = "macos")]
 fn put_on_clipboard(paths: &[PathBuf]) -> io::Result<()> {
-    let script = "ObjC.import('AppKit');
+    const SCRIPT: &str = "ObjC.import('AppKit');
         function run(files) {
             const board = $.NSPasteboard.generalPasteboard;
             board.clearContents;
-            if (!board.writeObjects($(files.map(f => $.NSURL.fileURLWithPath(f))))) throw new Error('剪贴板没有接受');
+            if (!board.writeObjects($(files.map(f => $.NSURL.fileURLWithPath(f))))) throw new Error('The clipboard refused the files');
         }";
-    finish(Command::new("osascript").args(["-l", "JavaScript", "-e", script]).args(paths))
+    finish(Command::new("osascript").args(["-l", "JavaScript", "-e", SCRIPT]).args(paths))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -182,13 +189,13 @@ fn put_on_clipboard(paths: &[PathBuf]) -> io::Result<()> {
         match spawned {
             Ok(mut child) => {
                 child.stdin.take().expect("上面接了管道").write_all(list.as_bytes())?;
-                return if child.wait()?.success() { Ok(()) } else { Err(io::Error::other(format!("{tool} 没有成功"))) };
+                return if child.wait()?.success() { Ok(()) } else { Err(io::Error::other(fill!("{tool} 没有成功", tool))) };
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::other("Linux 上需要先装 wl-clipboard（Wayland）或 xclip（X11）。"))
+    Err(io::Error::other(tr("Linux 上需要先装 wl-clipboard（Wayland）或 xclip（X11）。")))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

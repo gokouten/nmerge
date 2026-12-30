@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-nmerge"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 publish = false
 
@@ -14,6 +14,8 @@ nmerge-core = { path = "crates/nmerge-core" }
 env_logger = "0.11"
 log = "0.4"
 regex = "1"
+# 系统用的是哪种语言。
+sys-locale = "0.3"
 # 把框选的图像放进剪贴板。
 base64 = "0.23"
 # 把修改时间换成本地时间。

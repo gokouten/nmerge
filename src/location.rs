@@ -5,6 +5,7 @@ use nsh_base::editor::{EditorPosition, EditorSelection};
 use nsh_core::{element::desktop::popup_menu, prelude::*};
 
 use crate::{menu::location_context, store::Store, ui::theme::{self, Shade}};
+use nmerge_core::lang::tr;
 
 const WIDTH: f32 = 72.0;
 /// 竖条上下的留白。
@@ -34,13 +35,13 @@ pub fn location_pane(store: Store) -> impl IntoElement {
                 .px_1()
                 .justify_center()
                 .bg(theme::INACTIVE_HEADER)
-                .child(text("定位窗格").text_size(theme::UI_TEXT).text_color(theme::TEXT)),
+                .child(text(|| tr("定位窗格")).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
         .child(
             view()
                 .element_ref(&this)
                 .flex_1()
-                .label("定位窗格")
+                .label(move || tr("定位窗格"))
                 .on_layout(move |b: &Bounds<Points>| height.set(b.size.height.0))
                 .claim_touches(TouchClaim::on_start())
                 .on_responder_grant(move |e: &ResponderEvent| {

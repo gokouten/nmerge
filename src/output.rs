@@ -16,6 +16,7 @@ use crate::{
     folder::columns,
     store::Store,
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 补丁文件的格式。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -177,10 +178,10 @@ impl App {
         let app = self;
         let path = PathBuf::from(to.trim());
         if to.trim().is_empty() && !settings.report_clipboard {
-            app.tell("文件比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
+            app.tell(tr("文件比较报告"), tr("请填写报告文件，或选择复制到剪贴板。").to_owned()).await;
             return false;
         }
-        if path.is_file() && !settings.overwrite && !app.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+        if path.is_file() && !settings.overwrite && !app.ask(tr("已有同名的报告，要覆盖它吗？"), path.display().to_string(), tr("覆盖")).await {
             return false;
         }
         let text = match doc {
@@ -192,7 +193,7 @@ impl App {
         };
         let has_file = !path.as_os_str().is_empty();
         if has_file && let Err(e) = put(&path, &text, false) {
-            app.tell("报告没有写成", format!("{}\n{e}", path.display())).await;
+            app.tell(tr("报告没有写成"), format!("{}\n{e}", path.display())).await;
             return false;
         }
         if settings.report_clipboard {
@@ -208,16 +209,16 @@ impl App {
     pub async fn write_patch(self, pairs: Vec<[Option<PathBuf>; 2]>, to: String, settings: OutputSettings) -> bool {
         let path = PathBuf::from(to.trim());
         if to.trim().is_empty() && !settings.clipboard {
-            self.tell("补丁生成器", "请填写结果文件，或选择复制到剪贴板。".to_owned()).await;
+            self.tell(tr("补丁生成器"), tr("请填写结果文件，或选择复制到剪贴板。").to_owned()).await;
             return false;
         }
         if !to.trim().is_empty() {
             if !path.is_absolute() {
-                self.tell("补丁生成器", format!("请写完整路径，现在写的是：{}", path.display())).await;
+                self.tell(tr("补丁生成器"), fill!("请写完整路径，现在写的是：{0}", [path.display()])).await;
                 return false;
             }
             let ask = path.exists() && !settings.append;
-            if ask && !self.ask("已有同名的补丁文件，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+            if ask && !self.ask(tr("已有同名的补丁文件，要覆盖它吗？"), path.display().to_string(), tr("覆盖")).await {
                 return false;
             }
         }
@@ -234,16 +235,16 @@ impl App {
         let text = match made {
             Ok(Ok(text)) => text,
             Ok(Err(e)) => {
-                self.tell("无法创建补丁", e).await;
+                self.tell(tr("无法创建补丁"), e).await;
                 return false;
             }
             Err(e) => {
-                self.tell("无法创建补丁", e.to_string()).await;
+                self.tell(tr("无法创建补丁"), e.to_string()).await;
                 return false;
             }
         };
         if text.is_empty() {
-            self.tell("补丁生成器", "所选的文件没有差异，补丁是空的。".to_owned()).await;
+            self.tell(tr("补丁生成器"), tr("所选的文件没有差异，补丁是空的。").to_owned()).await;
         }
         if settings.clipboard {
             let _ = set_clipboard_text(text);
@@ -258,10 +259,10 @@ impl App {
     pub async fn write_folder_report(self, result: std::rc::Rc<FolderComparison>, rows: Vec<usize>, to: String, settings: OutputSettings) -> bool {
         let path = PathBuf::from(to.trim());
         if to.trim().is_empty() && !settings.report_clipboard {
-            self.tell("文件夹比较报告", "请填写报告文件，或选择复制到剪贴板。".to_owned()).await;
+            self.tell(tr("文件夹比较报告"), tr("请填写报告文件，或选择复制到剪贴板。").to_owned()).await;
             return false;
         }
-        if path.is_file() && !settings.overwrite && !self.ask("已有同名的报告，要覆盖它吗？", path.display().to_string(), "覆盖").await {
+        if path.is_file() && !settings.overwrite && !self.ask(tr("已有同名的报告，要覆盖它吗？"), path.display().to_string(), tr("覆盖")).await {
             return false;
         }
         let has_file = !path.as_os_str().is_empty();
@@ -290,7 +291,7 @@ impl App {
         let shown = self.shared.folder.with_untracked(|s| s.shown_columns(result.sides().len() > 2));
         let text = folder_report(&result, &rows, settings.report_style, &shown, &links);
         if has_file && let Err(e) = put(&path, &text, false) {
-            self.tell("报告没有写成", format!("{}\n{e}", path.display())).await;
+            self.tell(tr("报告没有写成"), format!("{}\n{e}", path.display())).await;
             return false;
         }
         if settings.report_clipboard {
@@ -304,9 +305,9 @@ impl App {
 
     async fn finish_report(self, path: &Path, open: bool) {
         if !open {
-            self.tell("报告已写好", path.display().to_string()).await;
+            self.tell(tr("报告已写好"), path.display().to_string()).await;
         } else if let Err(e) = open_path(path.to_owned()).await {
-            self.tell("无法打开报告", e).await;
+            self.tell(tr("无法打开报告"), e).await;
         }
     }
 }
@@ -321,9 +322,9 @@ fn folder_report(
 ) -> String {
     let roots: Vec<String> = result.roots.iter().map(|r| r.display().to_string()).collect();
     let in_order: Vec<&str> = result.sides().iter().map(|s| roots[s.index()].as_str()).collect();
-    let title = format!("比较 {}", in_order.join(" 和 "));
+    let title = fill!("比较 {0}", [in_order.join(tr(" 和 "))]);
     let made = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    let titles: Vec<&str> = shown.iter().map(|c| c.title).collect();
+    let titles: Vec<String> = shown.iter().map(|c| c.title()).collect();
     let cells = rows.iter().map(|&i| {
         (i, shown.iter().map(|c| columns::cell(c.kind, &result.items[i], &roots)).collect::<Vec<String>>())
     });
@@ -337,7 +338,7 @@ fn folder_report(
                 cells.join(separator) + "\n"
             };
             let body: String = cells.map(|(_, c)| line(c.iter().map(String::as_str).collect())).collect();
-            format!("{title}\n{made}\n{}{body}", line(titles))
+            format!("{title}\n{made}\n{}{body}", line(titles.iter().map(String::as_str).collect()))
         }
         ReportStyle::Html => {
             let head: String = titles.iter().map(|t| format!("<th>{}</th>", html_escape(t))).collect();
@@ -417,7 +418,7 @@ impl Store {
                 Err(e) => Err(e.to_string()),
             };
             if let Err(e) = opened {
-                this.fail("无法打印", e).await;
+                this.fail(tr("无法打印"), e).await;
             }
         });
     }
@@ -442,7 +443,7 @@ impl Store {
         let text = |s: Side| self.pane(s).text.get_untracked();
         let (line, column) = self.pane(side).caret.get_untracked();
         let Some(name) = word_at(&text(side), line, column).map(str::to_owned) else {
-            return self.say("光标不在名字上");
+            return self.say(tr("光标不在名字上"));
         };
         let here = |s: Side| s == side;
         let found = std::iter::once(side).chain(self.sides().iter().copied().filter(|s| *s != side)).find_map(|s| {
@@ -451,7 +452,7 @@ impl Store {
             (!here(s) || place.0 != line).then_some((s, place))
         });
         let Some((to, (line, column))) = found else {
-            return self.say(format!("找不到“{name}”的定义"));
+            return self.say(fill!("找不到“{name}”的定义", name));
         };
         self.go_to_line(to, line);
         if let Some(api) = self.pane(to).api() {

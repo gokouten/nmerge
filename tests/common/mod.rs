@@ -54,6 +54,8 @@ fn launch(name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)], opened:
 }
 
 fn launch_on(os: Os, name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)], opened: usize) -> Case {
+    // 测试按中文找字；`tests/languages.rs` 会先定成别的。
+    nsh_app_nmerge::lang::pretend(nmerge_core::lang::Lang::Chinese);
     let dir = std::env::temp_dir().join(format!("nmerge-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {

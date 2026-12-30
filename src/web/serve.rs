@@ -11,6 +11,7 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Duration,
 };
+use nmerge_core::lang::tr;
 
 struct Server {
     port: u16,
@@ -150,7 +151,7 @@ fn answer(mut stream: TcpStream) -> std::io::Result<()> {
     let found = ours.and_then(|s| s.find(target)).and_then(|(_, p)| Some((kind(&p), std::fs::read(&p).ok()?)));
     let (status, (kind, body)) = match found {
         Some(found) => ("200 OK", found),
-        None => ("404 Not Found", ("text/plain", "没有这个文件".into())),
+        None => ("404 Not Found", ("text/plain", tr("没有这个文件").into())),
     };
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}{}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",

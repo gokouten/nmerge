@@ -8,10 +8,11 @@ use crate::{
     filter_bar::{self, ask_range, ask_text, range},
     store::{Compared, Store},
 };
+use nmerge_core::lang::{fill, tr};
 
 pub fn bar(store: Store) -> impl IntoElement {
     filter_bar::bar(
-        ("只显示符合的行", "文字、/正则/ 或 le: 条件"),
+        (tr("只显示符合的行"), tr("文字、/正则/ 或 le: 条件")),
         store.filter,
         store.typing,
         move |text| store.narrow(text),
@@ -33,14 +34,14 @@ fn add_menu(text: Signal<String>) -> Vec<MenuItem> {
     let ask = move |title: String, make: fn(&str, &str) -> String, of: String| {
         MenuItem::new(title).on_select(move || {
             let of = stored(of.clone());
-            ask_text("行里的文字", move |value| add(make(&of.get(), &value)));
+            ask_text(tr("行里的文字"), move |value| add(make(&of.get(), &value)));
         })
     };
     let compare = move |title: &str, of: &str, wrap: fn(&str) -> String| {
-        let signs = [("等于", "="), ("不等于", "!="), ("小于", "<"), ("小于等于", "<="), ("大于", ">"), ("大于等于", ">=")];
+        let signs = [(tr("等于"), "="), (tr("不等于"), "!="), (tr("小于"), "<"), (tr("小于等于"), "<="), (tr("大于"), ">"), (tr("大于等于"), ">=")];
         let one = |(name, sign): (&str, &str)| {
             let [left, right] = ["left", "right"].map(|side| wrap(&format!("{side}{of}")));
-            item(&format!("左侧{name}右侧"), format!("le:{left} {sign} {right}"))
+            item(&fill!("左侧{name}右侧", name), format!("le:{left} {sign} {right}"))
         };
         MenuItem::submenu(title.to_owned(), signs.map(one).into_iter().collect::<Vec<_>>())
     };
@@ -49,51 +50,51 @@ fn add_menu(text: Signal<String>) -> Vec<MenuItem> {
         MenuItem::submenu(title.to_owned(), names.iter().map(|(t, c)| item(t, format!("le:{c}"))).collect::<Vec<_>>())
     };
     let columns = (1..=10).map(|n| {
-        MenuItem::submenu(format!("第 {n} 列"), vec![
-            ask("有...".to_owned(), |of, v| format!("le:contains({of}, \"{v}\")"), format!("Column{n}")),
-            ask("没有...".to_owned(), |of, v| format!("!le:contains({of}, \"{v}\")"), format!("Column{n}")),
+        MenuItem::submenu(fill!("第 {n} 列", n), vec![
+            ask(tr("有...").to_owned(), |of, v| format!("le:contains({of}, \"{v}\")"), format!("Column{n}")),
+            ask(tr("没有...").to_owned(), |of, v| format!("!le:contains({of}, \"{v}\")"), format!("Column{n}")),
             MenuItem::separator(),
-            compare("左右的文字", &format!("Column{n}"), plain),
-            compare("左右的数字", &format!("Column{n}"), |c| format!("number({c})")),
-            compare("左右的日期", &format!("Column{n}"), |c| format!("date({c})")),
+            compare(tr("左右的文字"), &format!("Column{n}"), plain),
+            compare(tr("左右的数字"), &format!("Column{n}"), |c| format!("number({c})")),
+            compare(tr("左右的日期"), &format!("Column{n}"), |c| format!("date({c})")),
         ])
     });
     let mut lengths = Vec::new();
     for n in [10, 100, 1000] {
-        lengths.push(item(&format!("不到 {n} 个字"), format!("le:Length < {n}")));
-        lengths.push(item(&format!("{n} 个字以上"), format!("le:Length >= {n}")));
+        lengths.push(item(&fill!("不到 {n} 个字", n), format!("le:Length < {n}")));
+        lengths.push(item(&fill!("{n} 个字以上", n), format!("le:Length >= {n}")));
     }
-    lengths.push(range("自己填范围...", "le:", "Length", "", add));
-    let sides = [("左侧", "left"), ("中间", "middle"), ("右侧", "right")];
-    let missing: Vec<(String, String)> = sides.iter().map(|(t, p)| (format!("{t}没有的行"), format!("{p}Missing"))).collect();
-    let mut states = vec![("不同的", "Different"), ("相同的", "Identical"), ("被忽略的差异", "Trivial"), ("移动过的", "Moved"), ("有书签的", "Bookmarked")];
+    lengths.push(range(tr("自己填范围..."), "le:", "Length", "", add));
+    let sides = [(tr("左侧"), "left"), (tr("中间"), "middle"), (tr("右侧"), "right")];
+    let missing: Vec<(String, String)> = sides.iter().map(|(t, p)| (fill!("{t}没有的行", t), format!("{p}Missing"))).collect();
+    let mut states = vec![(tr("不同的"), "Different"), (tr("相同的"), "Identical"), (tr("被忽略的差异"), "Trivial"), (tr("移动过的"), "Moved"), (tr("有书签的"), "Bookmarked")];
     states.extend(missing.iter().map(|(t, c)| (t.as_str(), c.as_str())));
     let refine = |title: &str, all: &[(&str, &str)]| {
         MenuItem::submenu(title.to_owned(), all.iter().map(|(t, part)| item(t, (*part).to_owned())).collect::<Vec<_>>())
     };
     vec![
-        MenuItem::new("全部清掉").on_select(move || text.set(String::new())),
-        MenuItem::new("去掉最后一组").on_select(move || text.update(|t| t.truncate(t.rfind(" | ").unwrap_or(0)))),
+        MenuItem::new(tr("全部清掉")).on_select(move || text.set(String::new())),
+        MenuItem::new(tr("去掉最后一组")).on_select(move || text.update(|t| t.truncate(t.rfind(" | ").unwrap_or(0)))),
         MenuItem::separator(),
-        MenuItem::submenu("加行的条件", vec![
-            ask("有这些字...".to_owned(), |of, v| format!("le:contains({of}, \"{v}\")"), "Line".to_owned()),
-            ask("没有这些字...".to_owned(), |of, v| format!("!le:contains({of}, \"{v}\")"), "Line".to_owned()),
-            ask("符合正则...".to_owned(), |of, v| format!("le:matches({of}, \"{v}\")"), "Line".to_owned()),
-            MenuItem::submenu("行的长度", lengths),
-            range("词数...", "le:", "WordCount", "", add),
-            range("行号...", "le:", "LineNumber", "", add),
-            status("行的状态", &states),
-            status("换行符", &[("Windows (CRLF)", "EOL = \"CRLF\""), ("Unix (LF)", "EOL = \"LF\""), ("Mac (CR)", "EOL = \"CR\""), ("没有换行", "EOL = \"\"")]),
+        MenuItem::submenu(tr("加行的条件"), vec![
+            ask(tr("有这些字...").to_owned(), |of, v| format!("le:contains({of}, \"{v}\")"), "Line".to_owned()),
+            ask(tr("没有这些字...").to_owned(), |of, v| format!("!le:contains({of}, \"{v}\")"), "Line".to_owned()),
+            ask(tr("符合正则...").to_owned(), |of, v| format!("le:matches({of}, \"{v}\")"), "Line".to_owned()),
+            MenuItem::submenu(tr("行的长度"), lengths),
+            range(tr("词数..."), "le:", "WordCount", "", add),
+            range(tr("行号..."), "le:", "LineNumber", "", add),
+            status(tr("行的状态"), &states),
+            status(tr("换行符"), &[("Windows (CRLF)", "EOL = \"CRLF\""), ("Unix (LF)", "EOL = \"LF\""), ("Mac (CR)", "EOL = \"CR\""), (tr("没有换行"), "EOL = \"\"")]),
         ]),
-        MenuItem::submenu("加左右比较的条件", vec![
-            compare("行的文字", "Line", plain),
-            compare("行的长度", "Length", plain),
-            status("换行符", &[("相同", "leftEOL = rightEOL"), ("不同", "leftEOL != rightEOL")]),
+        MenuItem::submenu(tr("加左右比较的条件"), vec![
+            compare(tr("行的文字"), "Line", plain),
+            compare(tr("行的长度"), "Length", plain),
+            status(tr("换行符"), &[(tr("相同"), "leftEOL = rightEOL"), (tr("不同"), "leftEOL != rightEOL")]),
         ]),
-        MenuItem::submenu("表格的列", columns.collect::<Vec<_>>()),
+        MenuItem::submenu(tr("表格的列"), columns.collect::<Vec<_>>()),
         MenuItem::separator(),
-        refine("前后多显示", &[("1 行", "context:1"), ("3 行", "context:3"), ("5 行", "context:5"), ("7 行", "context:7")]),
-        refine("只要其中的", &[("第一个", "first:1"), ("最后一个", "last:1"), ("前 5 个", "first:5"), ("前 5 个以后的", "after:5")]),
+        refine(tr("前后多显示"), &[(tr("1 行"), "context:1"), (tr("3 行"), "context:3"), (tr("5 行"), "context:5"), (tr("7 行"), "context:7")]),
+        refine(tr("只要其中的"), &[(tr("第一个"), "first:1"), (tr("最后一个"), "last:1"), (tr("前 5 个"), "first:5"), (tr("前 5 个以后的"), "after:5")]),
     ]
 }
 
@@ -128,7 +129,7 @@ impl Store {
             let _ = this.narrow(if old.is_empty() { part } else { format!("{old} | {part}") });
         };
         match by {
-            ColumnKind::Text => ask_text("这一列里的文字", move |value| add(format!("le:contains({}, \"{value}\")", of.get()))),
+            ColumnKind::Text => ask_text(tr("这一列里的文字"), move |value| add(format!("le:contains({}, \"{value}\")", of.get()))),
             ColumnKind::Number => ask_range("le:", of.get(), "", add),
             ColumnKind::Date => ask_range("le:", of.get(), "\"", add),
         }

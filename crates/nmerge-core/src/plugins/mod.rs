@@ -15,6 +15,7 @@ use std::{
 };
 
 use crate::{Filter, Side, TextFile};
+use crate::lang::{fill, tr, tr_or};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PluginKind {
@@ -128,6 +129,17 @@ impl Default for Plugins {
     }
 }
 
+impl Plugin {
+    /// 显示用的名字。自带的跟着界面语言。
+    pub fn title(&self) -> &str {
+        tr_or(&self.title)
+    }
+
+    pub fn about(&self) -> &str {
+        tr_or(&self.about)
+    }
+}
+
 /// 自带插件的说明和做法。
 struct Own {
     name: &'static str,
@@ -208,7 +220,7 @@ impl Plugins {
             _ => out,
         };
         if kind.keeps_lines() && lines(&out) != lines(text) {
-            return Err(format!("“{pipeline}”改变了行数，不能用在这里。"));
+            return Err(fill!("“{pipeline}”改变了行数，不能用在这里。", pipeline));
         }
         Ok(out)
     }
@@ -225,12 +237,12 @@ impl Plugins {
     /// 流水线写得对不对：写法、名字、该写的参数。
     pub fn check(&self, kind: PluginKind, pipeline: &str) -> Result<(), String> {
         for (name, arguments) in parse(pipeline)? {
-            let plugin = self.find(&name).ok_or_else(|| format!("没有叫“{name}”的插件。"))?;
+            let plugin = self.find(&name).ok_or_else(|| fill!("没有叫“{name}”的插件。", name))?;
             if !plugin.kinds.contains(&kind) {
-                return Err(format!("“{}”不能用在这里。", plugin.title));
+                return Err(fill!("“{0}”不能用在这里。", [plugin.title()]));
             }
             if plugin.needs_arguments && arguments.is_empty() && plugin.arguments.trim().is_empty() {
-                return Err(format!("“{}”要写参数。{}", plugin.title, plugin.about));
+                return Err(fill!("“{0}”要写参数。{1}", [plugin.title(), plugin.about()]));
             }
         }
         Ok(())
@@ -238,10 +250,10 @@ impl Plugins {
 
     fn run(&self, kind: PluginKind, pipeline: &str, mut data: Data, depth: usize) -> Result<Data, String> {
         if depth > 8 {
-            return Err("插件互相调用，没有尽头。".to_owned());
+            return Err(tr("插件互相调用，没有尽头。").to_owned());
         }
         for (name, arguments) in parse(pipeline)? {
-            let plugin = self.find(&name).ok_or_else(|| format!("没有叫“{name}”的插件。"))?;
+            let plugin = self.find(&name).ok_or_else(|| fill!("没有叫“{name}”的插件。", name))?;
             let arguments = if arguments.is_empty() { split(&plugin.arguments)? } else { arguments };
             data = match &plugin.work {
                 Work::Own => {
@@ -251,9 +263,9 @@ impl Plugins {
                         (Run::Bytes(run), Data::Bytes(bytes)) => run(&bytes),
                         (Run::Bytes(run), Data::Text(text)) => run(text.as_bytes()),
                     };
-                    Data::Text(out.map_err(|e| format!("{}：{e}", plugin.title))?)
+                    Data::Text(out.map_err(|e| fill!("{0}：{e}", e, [plugin.title()]))?)
                 }
-                Work::Program(line) => program(line, &arguments, data).map_err(|e| format!("{}：{e}", plugin.title))?,
+                Work::Program(line) => program(line, &arguments, data).map_err(|e| fill!("{0}：{e}", e, [plugin.title()]))?,
                 Work::Pipeline(inner) => self.run(kind, &inner.replace("${*}", &join(&arguments)), data, depth + 1)?,
             };
         }
@@ -295,7 +307,7 @@ fn program(line: &str, arguments: &[String], data: Data) -> Result<Data, String>
         let word = word.replace("${SRC_FILE}", &from.0.to_string_lossy()).replace("${DST_FILE}", &to.0.to_string_lossy());
         words.push(word.replace("${*}", &arguments.join(" ")).into());
     }
-    let (first, rest) = words.split_first().ok_or("没有写命令行。")?;
+    let (first, rest) = words.split_first().ok_or(tr("没有写命令行。"))?;
     let mut command = Command::new(first);
     command.args(rest).stdin(Stdio::null());
     #[cfg(windows)]
@@ -304,13 +316,13 @@ fn program(line: &str, arguments: &[String], data: Data) -> Result<Data, String>
         // 不要闪出一个黑窗口。
         command.creation_flags(0x0800_0000);
     }
-    let output = command.output().map_err(|e| format!("无法运行 {}：{e}", first.to_string_lossy()))?;
+    let output = command.output().map_err(|e| fill!("无法运行 {0}：{e}", e, [first.to_string_lossy()]))?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("程序出错了（{}）\n{}", output.status, said.trim()));
+        return Err(fill!("程序出错了（{0}）\n{1}", [output.status, said.trim()]));
     }
     if line.contains("${DST_FILE}") {
-        return fs::read(&to.0).map(Data::Bytes).map_err(|e| format!("程序没有写出结果：{e}"));
+        return fs::read(&to.0).map(Data::Bytes).map_err(|e| fill!("程序没有写出结果：{e}", e));
     }
     Ok(Data::Bytes(output.stdout))
 }
@@ -336,7 +348,7 @@ fn split(line: &str) -> Result<Vec<String>, String> {
         }
     }
     if quoted {
-        return Err("双引号没有成对。".to_owned());
+        return Err(tr("双引号没有成对。").to_owned());
     }
     words.extend(word);
     Ok(words)
@@ -364,7 +376,7 @@ fn parse(pipeline: &str) -> Result<Vec<(String, Vec<String>)>, String> {
     stages
         .map(|stage| {
             let mut words = split(stage)?.into_iter();
-            let name = words.next().ok_or("流水线里有一段是空的。")?;
+            let name = words.next().ok_or(tr("流水线里有一段是空的。"))?;
             Ok((name, words.collect()))
         })
         .collect()

@@ -11,6 +11,7 @@ use std::{
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use imara_diff::{Algorithm, Diff, InternedInput};
 use regex::Regex;
+use crate::lang::{fill, tr};
 
 /// 一行末尾的换行符。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -179,7 +180,7 @@ impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LoadError::Io(e) => e.fmt(f),
-            LoadError::Binary => f.write_str("这是二进制文件，不能当文本打开"),
+            LoadError::Binary => f.write_str(tr("这是二进制文件，不能当文本打开")),
         }
     }
 }
@@ -188,8 +189,8 @@ impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SaveError::Io(e) => e.fmt(f),
-            SaveError::Unencodable(name) => write!(f, "文本中有 {name} 编码无法表示的字符，未保存"),
-            SaveError::Lossy => f.write_str("文件中有无法识别的字节，保存会损坏原内容，未保存"),
+            SaveError::Unencodable(name) => f.write_str(&fill!("文本中有 {name} 编码无法表示的字符，未保存", name)),
+            SaveError::Lossy => f.write_str(tr("文件中有无法识别的字节，保存会损坏原内容，未保存")),
         }
     }
 }
@@ -465,7 +466,7 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     };
     let existing = fs::metadata(&target).ok();
     if existing.as_ref().is_some_and(|m| m.permissions().readonly()) {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "文件是只读的"));
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, tr("文件是只读的")));
     }
     let temp = temp_beside(&target);
     let written = (|| {

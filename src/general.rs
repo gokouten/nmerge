@@ -6,6 +6,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+use nmerge_core::lang::Lang;
 use nsh_core::element::next_second_instance;
 
 use crate::{
@@ -55,16 +56,18 @@ pub struct GeneralSettings {
     pub complete: Complete,
     /// 打开对话框下面列出最近的比较。
     pub show_recent: bool,
+    /// 界面语言；`None` 跟随系统。
+    pub language: Option<Lang>,
 }
 
 impl Default for GeneralSettings {
     fn default() -> GeneralSettings {
-        GeneralSettings { verify: true, single: Single::Off, ask_many: false, open_first: false, close_open: true, complete: Complete::Files, show_recent: false }
+        GeneralSettings { verify: true, single: Single::Off, ask_many: false, open_first: false, close_open: true, complete: Complete::Files, show_recent: false, language: None }
     }
 }
 
 impl GeneralSettings {
-    pub fn describe(&self) -> [(&'static str, String); 7] {
+    pub fn describe(&self) -> [(&'static str, String); 8] {
         [
             ("open_verify", self.verify.to_string()),
             ("single_instance", name_in(&SINGLE, self.single).to_owned()),
@@ -73,6 +76,7 @@ impl GeneralSettings {
             ("open_closes", self.close_open.to_string()),
             ("open_completes", name_in(&COMPLETE, self.complete).to_owned()),
             ("open_shows_recent", self.show_recent.to_string()),
+            ("language", language_name(self.language).to_owned()),
         ]
     }
 
@@ -86,9 +90,15 @@ impl GeneralSettings {
             "open_closes" => self.close_open = on,
             "open_completes" => self.complete = pick(&COMPLETE, value, self.complete),
             "open_shows_recent" => self.show_recent = on,
+            "language" => self.language = Lang::from_code(value),
             _ => {}
         }
     }
+}
+
+/// 保存设置用的语言名字。
+pub fn language_name(language: Option<Lang>) -> &'static str {
+    language.map_or("system", Lang::code)
 }
 
 /// 要不要只开一个，得在界面启动以前知道，所以除了设置里那份，再单独记一个小文件。

@@ -7,6 +7,7 @@ use nsh_base::editor::{EditorPosition, EditorRange};
 use nsh_core::prelude::*;
 
 use crate::{store::Store, ui::theme};
+use nmerge_core::lang::tr;
 
 const HEIGHT: f32 = 18.0;
 /// 用这么多个字量出一个字的宽度，免得取整误差。
@@ -36,7 +37,7 @@ pub fn ruler(store: Store, side: Side) -> impl IntoElement {
         .h(px(HEIGHT))
         .overflow_hidden()
         .bg(theme::MARGIN)
-        .label("标尺")
+        .label(move || tr("标尺"))
         .on_layout(move |b: &Bounds<Points>| width.set(b.size.width.0))
         .child(
             text("0".repeat(SAMPLE))

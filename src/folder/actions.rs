@@ -11,6 +11,7 @@ use crate::{
     dialogs::{Transfer, confirm_transfer},
     store::side_name,
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 复制和移动的去处。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,7 +50,7 @@ impl Job {
     fn run(&self) -> Result<(), String> {
         // 备份不成就不覆盖。
         if let Job::Copy(from, to, Some(backup)) | Job::Move(from, to, Some(backup)) = self {
-            backup.make_all(from, to).map_err(|e| format!("备份没有做成\n{}\n{e}", to.display()))?;
+            backup.make_all(from, to).map_err(|e| fill!("备份没有做成\n{0}\n{e}", e, [to.display()]))?;
         }
         let (path, done): (_, io::Result<()>) = match self {
             Job::Copy(from, to, _) => (from, copy(from, to)),
@@ -127,11 +128,11 @@ impl Folder {
             let (to_name, to_root) = match target {
                 Target::Side(to) => (side_name(to).to_owned(), result.roots[to.index()].clone()),
                 Target::Elsewhere => {
-                    let title = format!("{}：放到哪个文件夹", side_name(from));
+                    let title = fill!("{0}：放到哪个文件夹", [side_name(from)]);
                     match file_dialog().title(title).open_folder().await {
-                        Ok(Some(folder)) => ("另一个文件夹".to_owned(), folder),
+                        Ok(Some(folder)) => (tr("另一个文件夹").to_owned(), folder),
                         Ok(None) => return,
-                        Err(e) => return this.fail("无法打开对话框", e).await,
+                        Err(e) => return this.fail(tr("无法打开对话框"), e).await,
                     }
                 }
             };
@@ -196,14 +197,14 @@ impl Folder {
             const LISTED: usize = 8;
             let mut lines: Vec<String> = paths.iter().take(LISTED).map(|p| p.display().to_string()).collect();
             if paths.len() > LISTED {
-                lines.push(format!("……共 {} 个", paths.len()));
+                lines.push(fill!("……共 {0} 个", [paths.len()]));
             }
-            lines.push(if recycle { "删除后可以从回收站找回。" } else { "会永久删除，不能找回。" }.to_owned());
+            lines.push(if recycle { tr("删除后可以从回收站找回。") } else { tr("会永久删除，不能找回。") }.to_owned());
             let dialog = alert_dialog()
-                .title(format!("删除这 {} 个条目？", items.len()))
+                .title(fill!("删除这 {0} 个条目？", [items.len()]))
                 .description(lines.join("\n"))
-                .destructive("delete", "删除")
-                .cancel("cancel", "取消");
+                .destructive("delete", tr("删除"))
+                .cancel("cancel", tr("取消"));
             let answer = this.app.answer(dialog).await;
             if answer.as_deref() != Some("delete") {
                 return;
@@ -217,18 +218,18 @@ impl Folder {
     async fn perform(&self, jobs: Vec<Job>, touched: Vec<Key>) {
         self.busy.set(true);
         let count = jobs.len();
-        self.message.set(format!("条目：{count}").into());
+        self.message.set(fill!("条目：{count}", count).into());
         let failed = blocking(move || jobs.iter().filter_map(|j| j.run().err()).collect::<Vec<_>>()).await;
         self.busy.set(false);
         // 失败的也可能做了一半，一样要重新看。
         self.update(touched);
         match failed {
             Ok(failed) if failed.is_empty() => {
-                self.message.set("已完成".into());
-                self.app.log(format!("文件操作已完成，共 {count} 项"));
+                self.message.set(tr("已完成").into());
+                self.app.log(fill!("文件操作已完成，共 {count} 项", count));
             }
-            Ok(failed) => self.fail("文件操作没有全部完成", failed.join("\n")).await,
-            Err(e) => self.fail("文件操作没有全部完成", e.to_string()).await,
+            Ok(failed) => self.fail(tr("文件操作没有全部完成"), failed.join("\n")).await,
+            Err(e) => self.fail(tr("文件操作没有全部完成"), e.to_string()).await,
         }
     }
 
@@ -247,7 +248,7 @@ impl Folder {
             let mut failed = Vec::new();
             for side in this.sides().iter().copied().filter(|s| result.items[item].exists(*s)) {
                 if this.read_only[side.index()].get_untracked() {
-                    failed.push(format!("{}是只读的", side_name(side)));
+                    failed.push(fill!("{0}是只读的", [side_name(side)]));
                 } else if let Err(e) = rename(&result.path(item, side), &name) {
                     failed.push(format!("{}\n{e}", result.path(item, side).display()));
                 }
@@ -255,7 +256,7 @@ impl Folder {
             // 新名字可能和别的条目配成一对，要从头列一遍。
             this.refresh();
             if !failed.is_empty() {
-                this.fail("无法改名", failed.join("\n")).await;
+                this.fail(tr("无法改名"), failed.join("\n")).await;
             }
         });
     }

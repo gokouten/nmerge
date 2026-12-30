@@ -3,6 +3,7 @@
 use nsh_core::prelude::*;
 
 use super::theme;
+use nmerge_core::lang::tr;
 
 pub const THICK: f32 = 14.0;
 /// 滑块至少这么长，不然按不住。
@@ -26,7 +27,7 @@ pub fn scrollbar(
     let base = view()
         .bg(theme::CHROME)
         .relative()
-        .label(if vertical { "垂直滚动条" } else { "水平滚动条" })
+        .label(move || if vertical { tr("垂直滚动条") } else { tr("水平滚动条") })
         .on_layout(move |b: &Bounds<Points>| length.set(if vertical { b.size.height.0 } else { b.size.width.0 }))
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(move |e: &ResponderEvent| {

@@ -13,9 +13,10 @@ use crate::{
     command::Command::{self, *},
     pane::{length, path_bar, splitter},
     path_menu::path_menu,
-    status::{cell, divider, press, row, summary},
+    status::{cell, divider, press, row, said, summary},
     store::{Reload, side_name, swap},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 一种文件的内容，和怎么比较它。
 pub trait Content: Default + Send + Sync + Sized + 'static {
@@ -98,13 +99,13 @@ impl<T: Content> Slot<T> {
         if let Some(caption) = self.caption.get() {
             return caption.to_string();
         }
-        self.path.with(|p| p.as_ref().map_or_else(|| "未命名".to_owned(), |p| p.display().to_string()))
+        self.path.with(|p| p.as_ref().map_or_else(|| tr("未命名").to_owned(), |p| p.display().to_string()))
     }
 
     pub fn name(&self) -> String {
         self.path.with(|p| match p.as_ref().and_then(|p| p.file_name()) {
             Some(name) => name.to_string_lossy().into_owned(),
-            None => "未命名".to_owned(),
+            None => tr("未命名").to_owned(),
         })
     }
 }
@@ -170,7 +171,7 @@ impl<T: Content> Files<T> {
             stale: stored(false),
             undo: signal(Vec::new()),
             redo: signal(Vec::new()),
-            message: signal(SharedString::from("就绪")),
+            message: signal(SharedString::default()),
             origin: signal(None),
             shares: signal(if three { [1.0 / 3.0; 3] } else { [0.5, 0.5, 0.0] }),
             length: signal(0.0),
@@ -295,7 +296,7 @@ impl<T: Content> Files<T> {
         });
         match found {
             Some(index) => self.go_to(index),
-            None => self.say(if forward { "后面没有差异了" } else { "前面没有差异了" }),
+            None => self.say(if forward { tr("后面没有差异了") } else { tr("前面没有差异了") }),
         }
     }
 
@@ -309,7 +310,7 @@ impl<T: Content> Files<T> {
     fn put_change(&self, side: Side, content: Held<T>) {
         let slot = self.slot(side);
         if slot.read_only.get_untracked() {
-            return self.say(format!("{}是只读的", side_name(side)));
+            return self.say(fill!("{0}是只读的", [side_name(side)]));
         }
         batch(|| {
             self.undo.update(|u| u.push((side, slot.content.get_untracked())));
@@ -366,7 +367,7 @@ impl<T: Content> Files<T> {
         if taken > 0 {
             self.put_change(Side::Middle, middle);
         }
-        self.say(format!("自动合并了 {taken} 处"));
+        self.say(fill!("自动合并了 {taken} 处", taken));
     }
 
     fn copy_current(&self, route: (Side, Side), advance: bool) {
@@ -381,7 +382,7 @@ impl<T: Content> Files<T> {
     /// 各栏一起打开；没有路径的一栏是空的。
     pub fn load(&self, all: Vec<(Side, Option<PathBuf>)>) {
         let this = *self;
-        this.say("正在打开文件");
+        this.say(tr("正在打开文件"));
         this.start(async move {
             let read = |(side, path): (Side, Option<PathBuf>)| {
                 let loaded = path.as_ref().map(|p| T::load(p));
@@ -389,7 +390,7 @@ impl<T: Content> Files<T> {
             };
             let all = match blocking(move || all.into_iter().map(read).collect::<Vec<_>>()).await {
                 Ok(all) => all,
-                Err(e) => return this.fail("无法打开文件", e.to_string()).await,
+                Err(e) => return this.fail(tr("无法打开文件"), e.to_string()).await,
             };
             let mut failed = Vec::new();
             batch(|| {
@@ -402,9 +403,9 @@ impl<T: Content> Files<T> {
                 }
             });
             if !failed.is_empty() {
-                return this.fail("无法打开文件", failed.join("\n")).await;
+                return this.fail(tr("无法打开文件"), failed.join("\n")).await;
             }
-            this.say("就绪");
+            this.say("");
             let paths: Option<Vec<String>> =
                 this.sides().iter().map(|s| Some(this.slot(*s).path.get_untracked()?.display().to_string())).collect();
             if let Some(paths) = paths {
@@ -443,10 +444,10 @@ impl<T: Content> Files<T> {
             if !this.may_discard(&[side]).await {
                 return;
             }
-            match file_dialog().title(format!("打开{}文件", side_name(side))).open_file().await {
+            match file_dialog().title(fill!("打开{0}文件", [side_name(side)])).open_file().await {
                 Ok(Some(path)) => this.load(vec![(side, Some(path))]),
                 Ok(None) => {}
-                Err(e) => this.fail("无法打开对话框", e).await,
+                Err(e) => this.fail(tr("无法打开对话框"), e).await,
             }
         });
     }
@@ -496,8 +497,8 @@ impl<T: Content> Files<T> {
             for (side, path) in changed {
                 let modified = untracked(|| this.slot(side).is_modified());
                 let ask = modified || this.app.shared.view.with_untracked(|v| v.reload == Reload::Ask);
-                let body = format!("{}\n别的程序刚改过这个文件。", path.as_deref().unwrap_or(Path::new("")).display());
-                if !ask || this.app.ask("重新加载文件？", body, "重新加载").await {
+                let body = fill!("{0}\n别的程序刚改过这个文件。", [path.as_deref().unwrap_or(Path::new("")).display()]);
+                if !ask || this.app.ask(tr("重新加载文件？"), body, tr("重新加载")).await {
                     this.load(vec![(side, path)]);
                 }
             }
@@ -544,18 +545,18 @@ impl<T: Content> Files<T> {
         let old = slot.path.get_untracked();
         let path = match old.clone().filter(|_| !elsewhere) {
             Some(path) => {
-                let body = format!("{}\n继续保存会覆盖那些修改。", path.display());
+                let body = fill!("{0}\n继续保存会覆盖那些修改。", [path.display()]);
                 let changed = Stamp::of(&path).ok() != slot.stamp.get();
-                if changed && !self.app.ask("文件已被其他程序修改", body, "仍然覆盖").await {
+                if changed && !self.app.ask(tr("文件已被其他程序修改"), body, tr("仍然覆盖")).await {
                     return false;
                 }
                 path
             }
-            None => match file_dialog().title("另存为").file_name(untracked(|| slot.name())).save_file().await {
+            None => match file_dialog().title(tr("另存为")).file_name(untracked(|| slot.name())).save_file().await {
                 Ok(Some(path)) => path,
                 Ok(None) => return false,
                 Err(e) => {
-                    self.fail("无法打开对话框", e).await;
+                    self.fail(tr("无法打开对话框"), e).await;
                     return false;
                 }
             },
@@ -576,8 +577,8 @@ impl<T: Content> Files<T> {
         });
         let why = match written.await {
             Ok(Ok(stamp)) => {
-                self.say(format!("已保存 {}", path.display()));
-                self.app.log(format!("文件已保存：{}", path.display()));
+                self.say(fill!("已保存 {0}", [path.display()]));
+                self.app.log(fill!("文件已保存：{0}", [path.display()]));
                 batch(|| {
                     slot.path.set(Some(path));
                     slot.stamp.replace(Some(stamp));
@@ -591,7 +592,7 @@ impl<T: Content> Files<T> {
             Ok(Err(e)) => format!("{}\n{e}", path.display()),
             Err(e) => e.to_string(),
         };
-        self.fail("保存失败", why).await;
+        self.fail(tr("保存失败"), why).await;
         false
     }
 
@@ -607,11 +608,11 @@ impl<T: Content> Files<T> {
         }
         let names: Vec<String> = modified.iter().map(|s| untracked(|| self.slot(*s).title())).collect();
         let dialog = alert_dialog()
-            .title("保存修改？")
+            .title(tr("保存修改？"))
             .description(names.join("\n"))
-            .action("save", "保存")
-            .destructive("discard", "不保存")
-            .cancel("cancel", "取消");
+            .action("save", tr("保存"))
+            .destructive("discard", tr("不保存"))
+            .cancel("cancel", tr("取消"));
         match self.app.answer(dialog).await.as_deref() {
             Some("save") => self.save_all(&modified).await,
             Some("discard") => true,
@@ -707,7 +708,7 @@ impl<T: Content> Files<T> {
                 let this = *self;
                 self.start(async move {
                     if let Err(e) = if folder { reveal_path(path) } else { open_path(path) }.await {
-                        this.fail("无法打开", e).await;
+                        this.fail(tr("无法打开"), e).await;
                     }
                 });
             }
@@ -729,7 +730,7 @@ pub fn columns<T: Content>(
             all.push(splitter(files.app, files.shares, move || files.length.get_untracked(), left, side).into_element());
         }
         let slot = files.slot(side);
-        let locked = cell(move || SharedString::from(if slot.read_only.get() { "只读" } else { "" })).w(px(28.0));
+        let locked = cell(move || SharedString::from(if slot.read_only.get() { tr("只读") } else { "" })).w(px(28.0));
         all.push(
             view()
                 .flex_1()
@@ -774,9 +775,9 @@ pub fn columns<T: Content>(
 
 /// 窗口最下面的状态栏。
 pub fn main_status<T: Content>(files: Files<T>) -> impl IntoElement {
-    let count = move || SharedString::from(summary(files.current.get().map(|i| i + 1), files.differences(), "完全相同"));
+    let count = move || SharedString::from(summary(files.current.get().map(|i| i + 1), files.differences(), tr("完全相同")));
     when(
         move || files.app.shared.view.with(|v| v.status_bar),
-        move || row().child(cell(files.message).flex_1()).child(divider()).child(cell(count)),
+        move || row().child(said(files.message).flex_1()).child(divider()).child(cell(count)),
     )
 }

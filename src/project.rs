@@ -6,6 +6,7 @@ use nmerge_core::{Project, load_project, save_project};
 use nsh_core::prelude::*;
 
 use crate::{app::{App, Doc}, settings};
+use nmerge_core::lang::tr;
 
 impl App {
     pub fn open_project(&self) {
@@ -18,10 +19,10 @@ impl App {
     }
 
     pub async fn pick_project(self) -> Option<PathBuf> {
-        match file_dialog().title("打开项目").open_file().await {
+        match file_dialog().title(tr("打开项目")).open_file().await {
             Ok(picked) => picked,
             Err(e) => {
-                self.tell("无法打开对话框", e).await;
+                self.tell(tr("无法打开对话框"), e).await;
                 None
             }
         }
@@ -34,7 +35,7 @@ impl App {
             Ok(Err(e)) => e.to_string(),
             Err(e) => e.to_string(),
         };
-        self.tell("无法打开项目", format!("{}\n{failed}", path.display())).await;
+        self.tell(tr("无法打开项目"), format!("{}\n{failed}", path.display())).await;
         None
     }
 
@@ -44,7 +45,7 @@ impl App {
         settings::remember_project(self.shared, &std::path::absolute(&path).unwrap_or(path));
         for project in projects {
             if let Some((missing, _)) = project.paths.iter().find(|(p, _)| !p.exists()) {
-                self.tell("已不存在", missing.display().to_string()).await;
+                self.tell(tr("已不存在"), missing.display().to_string()).await;
                 continue;
             }
             // 与在“打开”窗口里填的一样，会留作以后的设置。
@@ -75,10 +76,10 @@ impl App {
 
     /// 问存到哪里，再写。
     pub async fn store_project(self, project: Project) {
-        let picked = match file_dialog().title("保存项目").file_name("nmerge.WinMerge").save_file().await {
+        let picked = match file_dialog().title(tr("保存项目")).file_name("nmerge.WinMerge").save_file().await {
             Ok(Some(path)) => path,
             Ok(None) => return,
-            Err(e) => return self.tell("无法打开对话框", e).await,
+            Err(e) => return self.tell(tr("无法打开对话框"), e).await,
         };
         let to = picked.clone();
         let failed = match blocking(move || save_project(&to, &[project])).await {
@@ -86,7 +87,7 @@ impl App {
             Err(e) => Some(e.to_string()),
         };
         if let Some(e) = failed {
-            self.tell("无法保存项目", format!("{}\n{e}", picked.display())).await;
+            self.tell(tr("无法保存项目"), format!("{}\n{e}", picked.display())).await;
         } else {
             settings::remember_project(self.shared, &picked);
         }

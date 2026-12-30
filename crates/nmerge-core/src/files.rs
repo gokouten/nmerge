@@ -4,6 +4,7 @@ use std::{
     fs, io,
     path::{Component, Path, PathBuf},
 };
+use crate::lang::{fill, tr};
 
 /// 复制文件或文件夹。目标的上级文件夹会自动创建，已有的同名文件被覆盖；
 /// 修改时间跟着来源，这样按日期比较时两侧相同。
@@ -54,13 +55,13 @@ pub fn remove(path: &Path, recycle: bool) -> io::Result<()> {
 /// 在原地改名。新名字不能带路径，也不能与现有的重名。
 pub fn rename(path: &Path, name: &str) -> io::Result<()> {
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "名字无效"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, tr("名字无效")));
     }
     let to = path.with_file_name(name);
     // 只改大小写时，不分大小写的磁盘会说目标已经存在，其实就是它自己。
     let same = fs::canonicalize(path).ok() == fs::canonicalize(&to).ok();
     if to.exists() && !same {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{name} 已经存在")));
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, fill!("{name} 已经存在", name)));
     }
     fs::rename(path, to)
 }

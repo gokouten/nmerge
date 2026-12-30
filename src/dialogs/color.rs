@@ -9,6 +9,7 @@ use crate::ui::{
     form::{Place, X, Y, close, field, label, open_dialog, push},
     theme,
 };
+use nmerge_core::lang::tr;
 
 /// 每行八个：深浅不同的八种色相，最后一行是黑白灰。
 const BASIC: [u32; 48] = [
@@ -47,7 +48,7 @@ fn color(start: u32, done: impl Fn(u32) + 'static) {
                 .into_element()
         });
         view().flex_1().children(cells).children([
-            label((127.0, 7.0, 56.0, 10.0), "十六进制：").into_element(),
+            label((127.0, 7.0, 56.0, 10.0), tr("十六进制：")).into_element(),
             field((127.0, 19.0, 56.0, 14.0), "十六进制", hex, true, ok.clone()).into_element(),
             view()
                 .absolute()

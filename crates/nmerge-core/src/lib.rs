@@ -16,6 +16,7 @@ mod filter;
 mod folder;
 mod image;
 mod inline;
+pub mod lang;
 mod line_filter;
 mod mark;
 mod merge;

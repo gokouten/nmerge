@@ -6,6 +6,7 @@ use std::{
 };
 
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+use crate::lang::tr;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -47,7 +48,7 @@ pub fn unpack(archive: &Path, folder: &Path) -> io::Result<()> {
 }
 
 fn unknown() -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, "不认识这种压缩包")
+    io::Error::new(io::ErrorKind::Unsupported, tr("不认识这种压缩包"))
 }
 
 fn unzip(file: fs::File, folder: &Path) -> io::Result<()> {

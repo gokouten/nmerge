@@ -33,6 +33,7 @@ mod pane;
 mod plugins;
 mod path_menu;
 mod project;
+pub mod lang;
 mod ruler;
 mod scroll;
 mod search;

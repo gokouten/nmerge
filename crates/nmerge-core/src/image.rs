@@ -11,6 +11,7 @@ use image::{AnimationDecoder, DynamicImage, ImageFormat, ImageReader, RgbaImage}
 use imara_diff::{Algorithm, Diff, InternedInput};
 
 use crate::{compare::{Odd, Side}, drawing::{Drawing, is_svg}, file::Stamp};
+use crate::lang::{fill, tr};
 
 /// 一页图像，每个像素依次是红、绿、蓝、不透明度。
 #[derive(Clone, PartialEq, Eq, Default)]
@@ -190,9 +191,9 @@ impl std::fmt::Display for ImageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ImageError::Io(e) => e.fmt(f),
-            ImageError::Decode(e) => write!(f, "这不是能识别的图像：{e}"),
-            ImageError::ReadOnly => f.write_str("这种图像格式只能查看，不能保存。请另存为 PNG、BMP 等格式。"),
-            ImageError::Pages => f.write_str("这个图像有好几页，保存会丢掉其他页。请另存为 PNG、BMP 等格式，只存这一页。"),
+            ImageError::Decode(e) => f.write_str(&fill!("这不是能识别的图像：{e}", e)),
+            ImageError::ReadOnly => f.write_str(tr("这种图像格式只能查看，不能保存。请另存为 PNG、BMP 等格式。")),
+            ImageError::Pages => f.write_str(tr("这个图像有好几页，保存会丢掉其他页。请另存为 PNG、BMP 等格式，只存这一页。")),
         }
     }
 }
@@ -245,7 +246,7 @@ impl ImageFile {
         {
             reader.set_format(format);
         }
-        let format = reader.format().ok_or_else(|| ImageError::Decode("未知的格式".to_owned()))?;
+        let format = reader.format().ok_or_else(|| ImageError::Decode(tr("未知的格式").to_owned()))?;
         let frames = match format {
             ImageFormat::Gif => Some(image::codecs::gif::GifDecoder::new(io::Cursor::new(bytes))?.into_frames()),
             ImageFormat::WebP => {

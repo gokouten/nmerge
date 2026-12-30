@@ -9,6 +9,7 @@ use super::{
     PluginKind::{Align, Edit, Prediff, Unpack},
     Run,
 };
+use crate::lang::{fill, tr};
 
 macro_rules! own {
     ($name:literal, $title:literal, $about:literal, $kinds:expr, $arguments:literal, $needs:literal, $run:expr) => {
@@ -85,18 +86,18 @@ fn whole<'a>(text: &'a str, change: impl FnOnce(&mut Vec<&'a str>)) -> String {
 }
 
 fn pattern(text: Option<&String>) -> Result<Regex, String> {
-    let text = text.filter(|t| !t.is_empty()).ok_or("要写一个正则表达式。")?;
-    Regex::new(text).map_err(|e| format!("正则表达式写错了：{e}"))
+    let text = text.filter(|t| !t.is_empty()).ok_or(tr("要写一个正则表达式。"))?;
+    Regex::new(text).map_err(|e| fill!("正则表达式写错了：{e}", e))
 }
 
 fn drop(text: &str, pattern: &str) -> Result<String, String> {
-    let pattern = Regex::new(pattern).map_err(|e| format!("正则表达式写错了：{e}"))?;
+    let pattern = Regex::new(pattern).map_err(|e| fill!("正则表达式写错了：{e}", e))?;
     Ok(each(text, |line| pattern.replace_all(line, "").into_owned()))
 }
 
 /// “1-5,10”这样的一串，从 1 数起；“10-”一直到末尾。
 fn numbers(text: Option<&String>) -> Result<Vec<RangeInclusive<usize>>, String> {
-    let wrong = || "要写第几个，例如 1-5,10。".to_owned();
+    let wrong = || tr("要写第几个，例如 1-5,10。").to_owned();
     let number = |t: &str| t.trim().parse::<usize>().ok().filter(|n| *n > 0).ok_or_else(wrong);
     let one = |part: &str| match part.split_once('-') {
         Some((from, "")) => Ok(number(from)?..=usize::MAX),
@@ -127,7 +128,7 @@ fn fields(text: &str, arguments: &[String]) -> Result<String, String> {
 }
 
 fn spaces(text: &str, arguments: &[String]) -> Result<String, String> {
-    let width: usize = arguments.first().map_or(Ok(4), |n| n.parse()).ok().filter(|n| (1..=64).contains(n)).ok_or("制表符的宽度要在 1 到 64 之间。")?;
+    let width: usize = arguments.first().map_or(Ok(4), |n| n.parse()).ok().filter(|n| (1..=64).contains(n)).ok_or(tr("制表符的宽度要在 1 到 64 之间。"))?;
     Ok(each(text, |line| {
         let mut out = String::with_capacity(line.len());
         let mut at = 0;

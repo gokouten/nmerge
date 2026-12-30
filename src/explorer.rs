@@ -119,6 +119,8 @@ mod registry {
         core::{HSTRING, PCWSTR, Result},
     };
 
+    use nmerge_core::lang::{fill, tr};
+
     use super::{COMPARE, FIRST, Listed, WITH};
 
     const CLASSES: &str = r"Software\Classes";
@@ -187,10 +189,10 @@ mod registry {
             }
         }
         if wanted.compare {
-            add(classes, 0, "用 nmerge 比较", COMPARE)?;
+            add(classes, 0, tr("用 nmerge 比较"), COMPARE)?;
         }
         if wanted.steps {
-            add(classes, 1, "nmerge：先选这个", FIRST)?;
+            add(classes, 1, tr("nmerge：先选这个"), FIRST)?;
         }
         Ok(())
     }
@@ -199,7 +201,7 @@ mod registry {
     pub fn offer(first: &Path) {
         let name = first.file_name().map_or_else(|| first.display().to_string(), |n| n.to_string_lossy().into_owned());
         // 菜单里 `&` 是下划线的意思。
-        let title = format!("nmerge：和“{}”比较", name.replace('&', "&&"));
+        let title = fill!("nmerge：和“{0}”比较", [name.replace('&', "&&")]);
         if let Err(e) = add(CLASSES, 2, &title, WITH) {
             log::error!("改不了右键菜单：{e}");
         }

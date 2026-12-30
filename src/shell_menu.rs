@@ -22,6 +22,7 @@ use windows::{
     },
     core::{HSTRING, Interface, PCSTR, PCWSTR, Result, w},
 };
+use nmerge_core::lang::tr;
 
 /// 菜单里的编号从这里开始；0 表示没有选。
 const FIRST: u32 = 1;
@@ -42,7 +43,7 @@ static WAITING: Mutex<Option<Request>> = Mutex::new(None);
 pub fn show(paths: Vec<PathBuf>) -> Answer {
     // 系统不给不同文件夹里的几个文件合成一个菜单。
     if paths.iter().any(|p| p.parent() != paths[0].parent()) {
-        return Err("选中的文件不在同一个文件夹里，系统没有它们共同的菜单。".to_owned());
+        return Err(tr("选中的文件不在同一个文件夹里，系统没有它们共同的菜单。").to_owned());
     }
     let window = window()?;
     let (answer, answered) = mpsc::channel();

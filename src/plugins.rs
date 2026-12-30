@@ -37,10 +37,10 @@ const KINDS: [(PluginKind, char); 4] =
 
 pub fn kind_name(kind: PluginKind) -> &'static str {
     match kind {
-        PluginKind::Unpack => "解包",
-        PluginKind::Prediff => "预比较",
-        PluginKind::Align => "对齐",
-        PluginKind::Edit => "编辑脚本",
+        PluginKind::Unpack => tr("解包"),
+        PluginKind::Prediff => tr("预比较"),
+        PluginKind::Align => tr("对齐"),
+        PluginKind::Edit => tr("编辑脚本"),
     }
 }
 
@@ -175,6 +175,7 @@ pub enum Pick {
 }
 
 use PluginCommand as P;
+use nmerge_core::lang::{fill, tr};
 
 /// 菜单里由现有的插件生成的一段。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -201,14 +202,14 @@ pub fn entries(listed: Listed, app: App) -> Vec<Entry> {
                 Listed::CopyScripts => P::CopyScript(Pick::One(i as u16)),
             };
             // 要写参数的，先问。
-            run(&if p.needs_arguments { format!("{}...", p.title) } else { p.title.clone() }, command)
+            run(&if p.needs_arguments { format!("{}...", p.title()) } else { p.title().to_owned() }, command)
         };
         let all = s.plugins.all.iter().enumerate().filter(|(_, p)| p.kinds.contains(&kind));
         // 适合这种文件的排在前面。
         let (fit, rest): (Vec<_>, Vec<_>) = all.partition(|(_, p)| Plugins::fits(p, &names));
         let mut out = match listed {
-            Listed::Choose(kind) => vec![run("不用", P::Choose(kind, Pick::Nothing)), run("看设置自动选", P::Choose(kind, Pick::Automatic)), Entry::Line],
-            Listed::CopyScripts => vec![run("不用", P::CopyScript(Pick::Nothing)), Entry::Line],
+            Listed::Choose(kind) => vec![run(tr("不用"), P::Choose(kind, Pick::Nothing)), run(tr("看设置自动选"), P::Choose(kind, Pick::Automatic)), Entry::Line],
+            Listed::CopyScripts => vec![run(tr("不用"), P::CopyScript(Pick::Nothing)), Entry::Line],
             Listed::Scripts => Vec::new(),
         };
         if !fit.is_empty() && listed != Listed::Scripts {
@@ -309,7 +310,7 @@ impl PluginCommand {
             P::Settings => dialogs::plugins(app),
             P::Reload => {
                 settings::reload_plugins(app.shared);
-                app.log("插件重新读过了".to_owned());
+                app.log(tr("插件重新读过了").to_owned());
             }
             P::Automatic(kind, on) => {
                 app.shared.plugins.update(|s| {
@@ -382,7 +383,7 @@ impl InUse {
         let mut trouble = None;
         let mut run = |kind, pipeline: &Option<String>| {
             let done = self.plugins.apply_all(kind, pipeline.as_ref()?, texts.each_ref().map(|t| t.as_ref()), sides);
-            done.map(Arc::new).map_err(|e| trouble = Some(format!("{}插件没有用上：{e}", kind_name(kind)))).ok()
+            done.map(Arc::new).map_err(|e| trouble = Some(fill!("{0}插件没有用上：{e}", e, [kind_name(kind)]))).ok()
         };
         let done = [run(PluginKind::Prediff, &self.prediff), run(PluginKind::Align, &self.align)];
         (done, trouble)
@@ -447,10 +448,10 @@ impl Store {
             });
             match work.await {
                 // 等的时候又改过字，位置就不对了。
-                Ok(Ok(_)) if pane.text.get_untracked() != before => this.say("文字刚才又改过，脚本没有用上"),
+                Ok(Ok(_)) if pane.text.get_untracked() != before => this.say(tr("文字刚才又改过，脚本没有用上")),
                 Ok(Ok(edits)) => drop(this.apply(side, edits)),
-                Ok(Err(e)) => this.fail("脚本没有完成", e).await,
-                Err(e) => this.fail("脚本没有完成", e.to_string()).await,
+                Ok(Err(e)) => this.fail(tr("脚本没有完成"), e).await,
+                Err(e) => this.fail(tr("脚本没有完成"), e.to_string()).await,
             }
         });
     }
@@ -465,7 +466,7 @@ impl Store {
             match plugins.apply(PluginKind::Edit, &pipeline, &edit.text) {
                 Ok(text) => edit.text = text,
                 Err(e) => {
-                    self.say(format!("用于复制的脚本出错了：{e}"));
+                    self.say(fill!("用于复制的脚本出错了：{e}", e));
                     return None;
                 }
             }

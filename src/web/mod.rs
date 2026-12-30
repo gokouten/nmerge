@@ -18,6 +18,7 @@ pub use settings::{Together, WebSettings};
 pub use view::web_view;
 
 use crate::{app::{App, Shot}, ui::theme::Shade};
+use nmerge_core::lang::tr;
 
 const PAGE: &str = include_str!("page.js");
 /// 什么也没有的网页。
@@ -72,7 +73,7 @@ impl Slot {
     pub fn shown_title(&self) -> String {
         match (self.caption.get(), self.url.get()) {
             (Some(caption), _) => caption.to_string(),
-            (_, url) if url == BLANK => "未命名".to_owned(),
+            (_, url) if url == BLANK => tr("未命名").to_owned(),
             (_, url) => url,
         }
     }
@@ -107,7 +108,7 @@ impl Pages {
             length: signal(0.0),
             compared: signal(Shot(Default::default())),
             current: signal(None),
-            message: signal("就绪".into()),
+            message: signal(SharedString::default()),
             shift: (signal(0.0), signal(0.0)),
             round: signal(0),
         };
@@ -314,7 +315,7 @@ impl Pages {
     // 在差异之间跳转
 
     fn go_to(&self, hunk: Option<usize>) {
-        let Some(i) = hunk else { return self.say("没有别的差异了") };
+        let Some(i) = hunk else { return self.say(tr("没有别的差异了")) };
         self.current.set(Some(i));
         let compared = self.compared.get_untracked().0;
         for side in self.sides() {
@@ -323,7 +324,7 @@ impl Pages {
             let line = if range.is_empty() { range.start.saturating_sub(1) } else { range.start };
             self.tell(*side, format!("show({line})"));
         }
-        self.say("就绪");
+        self.say("");
     }
 
     fn step(&self, forward: bool, keep: impl Fn(&Hunk) -> bool) {

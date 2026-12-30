@@ -11,6 +11,7 @@ use crate::{
     dialogs,
     files::{Content, Files},
 };
+use nmerge_core::lang::tr;
 
 /// “最近的”最多列几个。
 const MOST: usize = 15;
@@ -33,7 +34,7 @@ pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
     };
     let shown = title.clone();
     let edit_title = move || {
-        dialogs::one_line("编辑标题", "标题（空着就显示路径）：", shown.clone(), move |text| {
+        dialogs::one_line(tr("编辑标题"), tr("标题（空着就显示路径）："), shown.clone(), move |text| {
             let caption = Some(text.trim()).filter(|t| !t.is_empty()).map(|t| SharedString::from(t.to_owned()));
             doc.set_caption(side, caption);
             true
@@ -41,32 +42,32 @@ pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
     };
     let typed = path.as_ref().map_or_else(String::new, |p| p.display().to_string());
     let edit_path = move || {
-        dialogs::one_line("编辑路径", "打开这个路径：", typed.clone(), move |text| {
+        dialogs::one_line(tr("编辑路径"), tr("打开这个路径："), typed.clone(), move |text| {
             let path = PathBuf::from(text.trim());
             let right = if matches!(doc, Doc::Folder(_)) { path.is_dir() } else { path.is_file() };
             if right {
                 doc.open_path(side, path);
             } else {
-                app.start(app.tell("找不到", path.display().to_string()));
+                app.start(app.tell(tr("找不到"), path.display().to_string()));
             }
             right
         });
     };
     let folder = matches!(doc, Doc::Folder(_));
     let mut all = vec![
-        copy("复制(C)", Some(title)),
-        copy("复制完整路径(F)", path.as_ref().map(|p| p.display().to_string())),
-        copy("复制文件名(N)", path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned())),
+        copy(tr("复制(C)"), Some(title)),
+        copy(tr("复制完整路径(F)"), path.as_ref().map(|p| p.display().to_string())),
+        copy(tr("复制文件名(N)"), path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned())),
         MenuItem::separator(),
-        MenuItem::new("编辑标题(E)...").on_select(edit_title),
-        MenuItem::new("编辑路径(P)...").on_select(edit_path),
+        MenuItem::new(tr("编辑标题(E)...")).on_select(edit_title),
+        MenuItem::new(tr("编辑路径(P)...")).on_select(edit_path),
     ];
     if !folder {
         all.extend([
             MenuItem::separator(),
-            MenuItem::new("打开剪贴板(L)").on_select(move || OpenClipboard.run(app)),
-            MenuItem::new("打开(O)...").on_select(move || OpenSide(side).run(app)),
-            MenuItem::new("保存(S)").disabled(!untracked(|| SaveSide(side).enabled(app))).on_select(move || SaveSide(side).run(app)),
+            MenuItem::new(tr("打开剪贴板(L)")).on_select(move || OpenClipboard.run(app)),
+            MenuItem::new(tr("打开(O)...")).on_select(move || OpenSide(side).run(app)),
+            MenuItem::new(tr("保存(S)")).disabled(!untracked(|| SaveSide(side).enabled(app))).on_select(move || SaveSide(side).run(app)),
         ]);
     }
     // 最近用过的，点一个就在这一栏里打开，和 WinMerge 一样只写名字。
@@ -85,7 +86,7 @@ pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
             let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
             MenuItem::new(format!("{} {name}", i + 1)).on_select(move || doc.open_path(side, path.clone()))
         };
-        let label = if folder { "最近的文件夹(I)" } else { "最近的文件(I)" };
+        let label = if folder { tr("最近的文件夹(I)") } else { tr("最近的文件(I)") };
         all.extend([MenuItem::separator(), MenuItem::submenu(label, recent.into_iter().enumerate().map(item).collect::<Vec<_>>())]);
     }
     let _ = popup_menu(all);

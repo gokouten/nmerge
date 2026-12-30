@@ -6,6 +6,7 @@ use chrono::{DateTime, Datelike, Days, Duration, Local, NaiveDate, TimeZone};
 use regex::{Regex, RegexBuilder};
 
 use crate::{Info, Side, TextFile, files::totals, folder::name_of};
+use crate::lang::{fill, tr};
 
 /// 条件问的东西：一个条目，或对齐后的一行。
 pub(crate) trait Subject {
@@ -84,7 +85,7 @@ impl Condition {
         let expression = parser.binary(0)?;
         match parser.tokens.get(parser.at) {
             None => Ok(Condition(expression)),
-            Some(extra) => Err(format!("看不懂“{}”", extra.shown())),
+            Some(extra) => Err(fill!("看不懂“{0}”", [extra.shown()])),
         }
     }
 
@@ -131,11 +132,11 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                     break;
                 }
             }
-            rest = &rest[end.ok_or("引号没有配对")?..];
+            rest = &rest[end.ok_or(tr("引号没有配对"))?..];
             out.push(Token::Text(inside));
         } else if first.is_ascii_digit() {
             let digits = rest.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(rest.len());
-            let number: f64 = rest[..digits].parse().map_err(|_| format!("“{}”不是数字", &rest[..digits]))?;
+            let number: f64 = rest[..digits].parse().map_err(|_| fill!("“{0}”不是数字", [&rest[..digits]]))?;
             rest = &rest[digits..];
             let unit = rest.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(rest.len());
             let times = match rest[..unit].to_ascii_uppercase().as_str() {
@@ -144,7 +145,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
                 "M" | "MB" => 1024.0 * 1024.0,
                 "G" | "GB" => 1024.0 * 1024.0 * 1024.0,
                 "T" | "TB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
-                other => return Err(format!("不认识单位“{other}”")),
+                other => return Err(fill!("不认识单位“{other}”", other)),
             };
             rest = &rest[unit..];
             out.push(Token::Number(number * times));
@@ -153,7 +154,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
             out.push(Token::Word(rest[..end].to_owned()));
             rest = &rest[end..];
         } else {
-            let sign = SIGNS.iter().find(|s| rest.starts_with(**s)).ok_or_else(|| format!("看不懂“{first}”"))?;
+            let sign = SIGNS.iter().find(|s| rest.starts_with(**s)).ok_or_else(|| fill!("看不懂“{first}”", first))?;
             out.push(Token::Sign(sign));
             rest = &rest[sign.len()..];
         }
@@ -181,7 +182,7 @@ impl Parser<'_> {
     }
 
     fn expect(&mut self, sign: &str) -> Result<(), String> {
-        if self.take(sign) { Ok(()) } else { Err(format!("缺少“{sign}”")) }
+        if self.take(sign) { Ok(()) } else { Err(fill!("缺少“{sign}”", sign)) }
     }
 
     /// 下一个是不是这一级的运算符。级别从松到紧：或、且、比较、加减。
@@ -225,9 +226,9 @@ impl Parser<'_> {
         // 防止一长串括号把栈用完。
         const DEEPEST: usize = 300;
         if self.at > DEEPEST {
-            return Err("条件太长".to_owned());
+            return Err(tr("条件太长").to_owned());
         }
-        let word = match self.next().cloned().ok_or("条件没有写完")? {
+        let word = match self.next().cloned().ok_or(tr("条件没有写完"))? {
             Token::Number(n) => return Ok(Expression::Value(Value::Number(n))),
             Token::Text(t) => return Ok(Expression::Value(Value::Text(t))),
             Token::Sign("(") => {
@@ -235,7 +236,7 @@ impl Parser<'_> {
                 self.expect(")")?;
                 return Ok(inside);
             }
-            Token::Sign(s) => return Err(format!("“{s}”前面缺少内容")),
+            Token::Sign(s) => return Err(fill!("“{s}”前面缺少内容", s)),
             Token::Word(w) => w,
         };
         if word.eq_ignore_ascii_case("not") {
@@ -246,7 +247,7 @@ impl Parser<'_> {
         }
         if self.take("(") {
             let (name, count) =
-                FUNCTIONS.iter().find(|f| f.0.eq_ignore_ascii_case(&word)).ok_or_else(|| format!("没有函数“{word}”"))?;
+                FUNCTIONS.iter().find(|f| f.0.eq_ignore_ascii_case(&word)).ok_or_else(|| fill!("没有函数“{word}”", word))?;
             let mut arguments = Vec::new();
             while !self.take(")") {
                 if !arguments.is_empty() {
@@ -255,7 +256,7 @@ impl Parser<'_> {
                 arguments.push(self.binary(0)?);
             }
             if arguments.len() != *count {
-                return Err(format!("{name} 要 {count} 个参数"));
+                return Err(fill!("{name} 要 {count} 个参数", name, count));
             }
             return Ok(Expression::Call(name, arguments));
         }
@@ -270,7 +271,7 @@ impl Parser<'_> {
                 return Ok(Expression::Property(Some(side), name));
             }
         }
-        Err(format!("不认识“{word}”"))
+        Err(fill!("不认识“{word}”", word))
     }
 }
 

@@ -5,6 +5,7 @@ use crate::{
     store::Store,
     ui::form::{choice, close, field, group, label, open_dialog, push},
 };
+use nmerge_core::lang::tr;
 
 /// 转到某一行或某处差异。
 pub fn go_to(store: Store) {
@@ -32,7 +33,7 @@ pub fn go_to(store: Store) {
             close();
         };
         view().flex_1().children([
-            label((7.0, 9.0, 68.0, 10.0), "转到：").into_element(),
+            label((7.0, 9.0, 68.0, 10.0), tr("转到：")).into_element(),
             label((77.0, 9.0, 65.0, 10.0), move || SharedString::from(format!("1 - {}", last()))).into_element(),
             field((146.0, 7.0, 64.0, 14.0), "转到", value, true, go).into_element(),
             group((7.0, 27.0, 65.0, 45.0), "文件").into_element(),

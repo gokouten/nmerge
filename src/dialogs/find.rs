@@ -6,6 +6,7 @@ use crate::{
     store::Store,
     ui::form::{check, choice, close, field, group, label, open_dialog, push},
 };
+use nmerge_core::lang::tr;
 
 pub fn find(store: Store) {
     store.prefill_query();
@@ -18,7 +19,7 @@ pub fn find(store: Store) {
             }
         };
         view().flex_1().children([
-            label((7.0, 9.0, 70.0, 10.0), "查找内容：").into_element(),
+            label((7.0, 9.0, 70.0, 10.0), tr("查找内容：")).into_element(),
             field((80.0, 7.0, 170.0, 13.0), "查找内容", f.query, true, move || go(true)).into_element(),
             check((7.0, 24.0, 160.0, 10.0), "全字匹配", move || f.whole_word.get(), move |v| f.whole_word.set(v)).into_element(),
             check((7.0, 36.0, 160.0, 10.0), "区分大小写", move || f.match_case.get(), move |v| f.match_case.set(v)).into_element(),
@@ -47,9 +48,9 @@ pub fn replace(store: Store) {
             store.find_next(false);
         };
         view().flex_1().children([
-            label((7.0, 9.0, 70.0, 10.0), "查找内容：").into_element(),
+            label((7.0, 9.0, 70.0, 10.0), tr("查找内容：")).into_element(),
             field((80.0, 7.0, 180.0, 13.0), "查找内容", f.query, true, next).into_element(),
-            label((7.0, 24.0, 70.0, 10.0), "替换为：").into_element(),
+            label((7.0, 24.0, 70.0, 10.0), tr("替换为：")).into_element(),
             field((80.0, 22.0, 180.0, 13.0), "替换为", f.replacement, false, next).into_element(),
             check((7.0, 42.0, 160.0, 10.0), "全字匹配", move || f.whole_word.get(), move |v| f.whole_word.set(v)).into_element(),
             check((7.0, 54.0, 160.0, 10.0), "区分大小写", move || f.match_case.get(), move |v| f.match_case.set(v)).into_element(),

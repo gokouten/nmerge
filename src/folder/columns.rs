@@ -35,8 +35,8 @@ pub enum Kind {
 pub struct Column {
     /// 保存设置和认列用。
     pub key: &'static str,
-    pub title: &'static str,
-    pub about: &'static str,
+    title: &'static str,
+    about: &'static str,
     pub width: f32,
     /// 靠右对齐。
     pub right: bool,
@@ -46,6 +46,23 @@ pub struct Column {
 }
 
 impl Column {
+    /// 列标题。附加属性的由“哪一侧”和“哪个属性”拼成。
+    pub fn title(&self) -> String {
+        match self.kind {
+            Kind::Property(side, key) if key != VERSION => fill!("{0}{1}", [side_name(side), tr(self.title)]),
+            _ => tr(self.title).to_owned(),
+        }
+    }
+
+    pub fn about(&self) -> String {
+        match self.kind {
+            Kind::Property(side, key) if key != VERSION => {
+                fill!("{0}文件的{1}，比较时从文件里读出来。", [side_name(side), tr(self.title)])
+            }
+            _ => tr(self.about).to_owned(),
+        }
+    }
+
     /// 只在比较三个文件夹时才有。
     pub fn is_middle(&self) -> bool {
         self.key.starts_with("middle_")
@@ -59,6 +76,7 @@ const fn column(key: &'static str, title: &'static str, about: &'static str, wid
 }
 
 use Side::{Left as L, Middle as M, Right as R};
+use nmerge_core::lang::{fill, tr};
 
 pub static COLUMNS: [Column; 39] = [
     column("name", "文件名称", "条目的名称。", 220.0, Kind::Name),
@@ -107,9 +125,7 @@ static EXTRA: LazyLock<Vec<Column>> = LazyLock::new(|| {
     let sides = [("left", L), ("middle", M), ("right", R)];
     let all = PROPERTIES.iter().flat_map(|p| sides.map(|side| (p, side)));
     all.map(|(p, (name, side))| {
-        let title = format!("{}{}", side_name(side), p.title).leak();
-        let about = format!("{}文件的{}，比较时从文件里读出来。", side_name(side), p.title).leak();
-        column(format!("{name}_prop_{}", p.key).leak(), title, about, 120.0, Kind::Property(side, p.key))
+        column(format!("{name}_prop_{}", p.key).leak(), p.title, "", 120.0, Kind::Property(side, p.key))
     })
     .collect()
 });
@@ -189,34 +205,34 @@ pub fn result(item: &Item, roots: &[String]) -> String {
     };
     // 三个里有两个一样时说明是哪两个。
     let rest = match item.details.odd {
-        Some(Side::Left) => "（中间与右侧一致）",
-        Some(Side::Middle) => "（左侧与右侧一致）",
-        Some(Side::Right) => "（左侧与中间一致）",
+        Some(Side::Left) => tr("（中间与右侧一致）"),
+        Some(Side::Middle) => tr("（左侧与右侧一致）"),
+        Some(Side::Right) => tr("（左侧与中间一致）"),
         None => "",
     };
     let text = match &item.status {
         Status::Pending => String::new(),
-        Status::Identical if item.is_folder => "完全相同".to_owned(),
-        Status::Identical if item.details.binary => "二进制内容一致".to_owned(),
+        Status::Identical if item.is_folder => tr("完全相同").to_owned(),
+        Status::Identical if item.details.binary => tr("二进制内容一致").to_owned(),
         // 只看了日期、大小时，不知道是不是文本。
-        Status::Identical if item.details.eols == [const { None }; 3] && item.details.encodings == [const { None }; 3] => "完全相同".to_owned(),
-        Status::Identical => "文本内容一致".to_owned(),
-        Status::Different if item.is_folder => "文件夹不同".to_owned(),
-        Status::Different if item.details.binary => "二进制内容不一致".to_owned(),
-        Status::Different if item.details.encodings == [const { None }; 3] => "文件不同".to_owned(),
-        Status::Different => "文本内容不一致".to_owned(),
-        Status::Only(side) => format!("仅在{}：{}", side_name(*side), place(*side)),
-        Status::Missing(side) => format!("{}没有：{}", side_name(*side), place(*side)),
-        Status::Skipped if item.is_folder => "文件夹已跳过".to_owned(),
-        Status::Skipped => "文件已跳过".to_owned(),
-        Status::Aborted => "条目已取消".to_owned(),
-        Status::Failed(why) => format!("没能比较：{why}"),
+        Status::Identical if item.details.eols == [const { None }; 3] && item.details.encodings == [const { None }; 3] => tr("完全相同").to_owned(),
+        Status::Identical => tr("文本内容一致").to_owned(),
+        Status::Different if item.is_folder => tr("文件夹不同").to_owned(),
+        Status::Different if item.details.binary => tr("二进制内容不一致").to_owned(),
+        Status::Different if item.details.encodings == [const { None }; 3] => tr("文件不同").to_owned(),
+        Status::Different => tr("文本内容不一致").to_owned(),
+        Status::Only(side) => fill!("仅在{0}：{1}", [side_name(*side), place(*side)]),
+        Status::Missing(side) => fill!("{0}没有：{1}", [side_name(*side), place(*side)]),
+        Status::Skipped if item.is_folder => tr("文件夹已跳过").to_owned(),
+        Status::Skipped => tr("文件已跳过").to_owned(),
+        Status::Aborted => tr("条目已取消").to_owned(),
+        Status::Failed(why) => fill!("没能比较：{why}", why),
     };
     // 改过名的另一个在哪里。
     let there = Side::all(true).iter().find_map(|s| Some((*s, item.moved[s.index()].as_deref()?)));
     let moved = match there {
-        Some((side, path)) => format!("（{}改成了 {}）", side_name(side), super::shown_path(path)),
-        None if item.is_renamed() => "（改过名或移动过）".to_owned(),
+        Some((side, path)) => fill!("（{0}改成了 {1}）", [side_name(side), super::shown_path(path)]),
+        None if item.is_renamed() => tr("（改过名或移动过）").to_owned(),
         None => String::new(),
     };
     text + rest + &moved
@@ -225,16 +241,16 @@ pub fn result(item: &Item, roots: &[String]) -> String {
 fn short_result(status: &Status) -> &'static str {
     match status {
         Status::Pending | Status::Aborted => "",
-        Status::Identical => "完全相同",
-        Status::Different => "不同",
-        Status::Only(Side::Left) => "只存在左侧",
-        Status::Only(Side::Middle) => "只存在中间",
-        Status::Only(Side::Right) => "只存在右侧",
-        Status::Missing(Side::Left) => "左侧没有",
-        Status::Missing(Side::Middle) => "中间没有",
-        Status::Missing(Side::Right) => "右侧没有",
-        Status::Skipped => "已跳过",
-        Status::Failed(_) => "错误",
+        Status::Identical => tr("完全相同"),
+        Status::Different => tr("不同"),
+        Status::Only(Side::Left) => tr("只存在左侧"),
+        Status::Only(Side::Middle) => tr("只存在中间"),
+        Status::Only(Side::Right) => tr("只存在右侧"),
+        Status::Missing(Side::Left) => tr("左侧没有"),
+        Status::Missing(Side::Middle) => tr("中间没有"),
+        Status::Missing(Side::Right) => tr("右侧没有"),
+        Status::Skipped => tr("已跳过"),
+        Status::Failed(_) => tr("错误"),
     }
 }
 

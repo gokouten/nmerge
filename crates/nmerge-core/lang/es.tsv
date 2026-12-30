@@ -1,0 +1,1860 @@
+不认识这种压缩包	Tipo de archivo comprimido desconocido
+看不懂“{0}”	No se entiende «{0}»
+引号没有配对	Falta cerrar unas comillas
+“{0}”不是数字	«{0}» no es un número
+不认识单位“{other}”	Unidad desconocida «{other}»
+看不懂“{first}”	No se entiende «{first}»
+缺少“{sign}”	Falta «{sign}»
+条件太长	La condición es demasiado larga
+条件没有写完	La condición está incompleta
+“{s}”前面缺少内容	Falta algo antes de «{s}»
+没有函数“{word}”	No existe la función «{word}»
+{name} 要 {count} 个参数	{name} necesita {count} argumentos
+不认识“{word}”	Palabra desconocida «{word}»
+Unicode (UTF-16 小端)	Unicode (UTF-16 little endian)
+Unicode (UTF-16 大端)	Unicode (UTF-16 big endian)
+简体中文 (GBK / GB2312)	Chino simplificado (GBK / GB2312)
+简体中文 (GB18030)	Chino simplificado (GB18030)
+繁体中文 (Big5)	Chino tradicional (Big5)
+日文 (Shift_JIS)	Japonés (Shift_JIS)
+日文 (EUC-JP)	Japonés (EUC-JP)
+韩文 (EUC-KR)	Coreano (EUC-KR)
+西欧 (Windows-1252)	Europa occidental (Windows-1252)
+中欧 (Windows-1250)	Europa central (Windows-1250)
+西里尔文 (Windows-1251)	Cirílico (Windows-1251)
+西里尔文 (KOI8-R)	Cirílico (KOI8-R)
+希腊文 (Windows-1253)	Griego (Windows-1253)
+土耳其文 (Windows-1254)	Turco (Windows-1254)
+希伯来文 (Windows-1255)	Hebreo (Windows-1255)
+阿拉伯文 (Windows-1256)	Árabe (Windows-1256)
+越南文 (Windows-1258)	Vietnamita (Windows-1258)
+泰文 (Windows-874)	Tailandés (Windows-874)
+这是二进制文件，不能当文本打开	Es un archivo binario y no se puede abrir como texto
+文本中有 {name} 编码无法表示的字符，未保存	El texto tiene caracteres que {name} no admite; no se ha guardado
+文件中有无法识别的字节，保存会损坏原内容，未保存	El archivo tiene bytes ilegibles; guardarlo lo dañaría, así que no se ha guardado
+文件是只读的	El archivo es de solo lectura
+名字无效	El nombre no es válido
+{name} 已经存在	{name} ya existe
+正则表达式不对：{value}	Expresión regular incorrecta: {value}
+过滤器“{0}”里{error}	En el filtro «{0}»: {error}
+没有叫“{name}”的过滤器	No hay ningún filtro «{name}»
+混合	Mixto
+这不是能识别的图像：{e}	Imagen ilegible: {e}
+这种图像格式只能查看，不能保存。请另存为 PNG、BMP 等格式。	Este formato de imagen solo se puede ver. Guárdala como PNG, BMP o similar.
+这个图像有好几页，保存会丢掉其他页。请另存为 PNG、BMP 等格式，只存这一页。	La imagen tiene varias páginas y se perderían las demás. Guarda esta página como PNG, BMP o similar.
+未知的格式	Formato desconocido
+正则表达式不对：{pattern}	Expresión regular incorrecta: {pattern}
+“{part}”后面要写数字	Falta un número después de «{part}»
+nmerge 文件比较报告	Informe de comparación de archivos de nmerge
+…… 省略 {0} 行 ……	… {0} líneas omitidas …
+共 {0} 处差异。由 nmerge 生成。	Diferencias: {0}. Hecho con nmerge.
+“{pipeline}”改变了行数，不能用在这里。	«{pipeline}» cambia el número de líneas y no se puede usar aquí.
+没有叫“{name}”的插件。	No hay ningún complemento «{name}».
+“{0}”不能用在这里。	«{0}» no se puede usar aquí.
+“{0}”要写参数。{1}	«{0}» necesita argumentos. {1}
+插件互相调用，没有尽头。	Los complementos se llaman entre sí sin fin.
+{0}：{e}	{0}:{e}
+没有写命令行。	Falta la línea de comandos.
+无法运行 {0}：{e}	No se puede ejecutar {0}: {e}
+程序出错了（{0}）\n{1}	El programa ha fallado ({0})\n{1}
+程序没有写出结果：{e}	El programa no ha escrito ningún resultado: {e}
+双引号没有成对。	Las comillas no están emparejadas.
+流水线里有一段是空的。	Un paso de la cadena está vacío.
+不看某几列字符	Ignorar ciertas columnas de caracteres
+参数是第几个字符，例如 1-5,10。	El argumento son las posiciones, por ejemplo 1-5,10.
+不看某几个字段	Ignorar ciertos campos
+参数是第几个字段和分隔符，例如 1,3 ";"；分隔符不写就是逗号，tab 是制表符。	Argumentos: números de campo y separador, por ejemplo 1,3 ";". Por defecto la coma; tab es un tabulador.
+不看行首的行号	Ignorar números al inicio de línea
+行首的数字和后面的冒号、点、空白不参加比较。	No se comparan los dígitos iniciales ni los dos puntos, punto o espacio que los sigan.
+不看日期和时间	Ignorar fechas y horas
+像 2024-05-06、07:08:09.123 这样的部分不参加比较，看日志时有用。	No se comparan partes como 2024-05-06 o 07:08:09.123. Útil con registros.
+不看符合正则的部分	Ignorar texto según un patrón
+参数是正则表达式。	El argumento es una expresión regular.
+要写一个正则表达式。	Se necesita una expresión regular.
+变成大写	Mayúsculas
+变成小写	Minúsculas
+去掉行尾空白	Quitar espacios al final de línea
+制表符换成空格	Tabuladores a espacios
+参数是制表符多宽。	El argumento es el ancho del tabulador.
+按行从小到大排	Ordenar líneas (ascendente)
+按行从大到小排	Ordenar líneas (descendente)
+行的次序倒过来	Invertir el orden de las líneas
+去掉重复的行	Quitar líneas repetidas
+留下每种行的第一个。	Conserva la primera de cada línea.
+数每种行有几个	Contar cada línea
+每种行只留一个，前面写上有几个。	Conserva una de cada línea con su número delante.
+加上行号	Añadir números de línea
+参数是从几开始。	El argumento es el primer número.
+参数要是一个数。	El argumento debe ser un número.
+只留符合正则的行	Conservar líneas que coinciden
+去掉符合正则的行	Quitar líneas que coinciden
+替换	Reemplazar
+参数是找什么和换成什么；前面加 -r 按正则表达式。	Argumentos: qué buscar y con qué reemplazar; -r delante para una expresión regular.
+要写找什么和换成什么。	Escribe qué buscar y con qué reemplazar.
+只留某几个字段	Conservar ciertos campos
+参数是第几个字段和分隔符，按写的次序，例如 3,1 ";"。	Argumentos: números de campo en el orden deseado y separador, por ejemplo 3,1 ";".
+正则表达式写错了：{e}	Expresión regular incorrecta: {e}
+要写第几个，例如 1-5,10。	Escribe cuáles, por ejemplo 1-5,10.
+制表符的宽度要在 1 到 64 之间。	El ancho debe estar entre 1 y 64.
+整理 JSON	Ordenar JSON
+每个值占一行，按层次缩进。	Un valor por línea, con sangría por nivel.
+整理 XML	Ordenar XML
+每个标签占一行，按层次缩进。	Una etiqueta por línea, con sangría por nivel.
+取出 Office 文档的文字	Texto de documentos de Office
+Word 每段一行；Excel 每行一行，单元格用制表符隔开；PowerPoint 按页。也认 OpenDocument。	Word: un párrafo por línea; Excel: una fila por línea con tabuladores entre celdas; PowerPoint: por página. También OpenDocument.
+解开 gz	Descomprimir gz
+单个用 gzip 压缩的文件。	Un solo archivo comprimido con gzip.
+不是正确的 JSON：多了一个 {c}	JSON no válido: sobra un {c}
+不是正确的 JSON：引号没有成对	JSON no válido: falta cerrar unas comillas
+不是正确的 JSON：少了一个 {end}	JSON no válido: falta un {end}
+不是正确的 XML：{e}	XML no válido: {e}
+不是新格式的 Office 文档。	No es un documento de Office del formato nuevo.
+里面没有认得的内容。	No hay ningún contenido conocido.
+[第 {n} 页]\n{0}	[Página {n}]\n{0}
+{name}：{e}	{name}:{e}
+不是 UTF-8 编码的项目文件	El archivo de proyecto no está en UTF-8
+项目文件的格式不对：{e}	El archivo de proyecto no es correcto: {e}
+项目文件里没有要比较的路径	El archivo de proyecto no tiene rutas
+校验值	Sumas de comprobación
+程序文件	Programas
+图像	Imagen
+照片	Foto
+音频	Audio
+文档	Documento
+产品版本	Versión del producto
+产品名称	Nombre del producto
+文件说明	Descripción del archivo
+公司	Empresa
+版权	Copyright
+原始文件名	Nombre original
+图像尺寸	Tamaño de imagen
+图像宽度	Ancho de imagen
+图像高度	Alto de imagen
+拍摄时间	Fecha de captura
+相机厂商	Fabricante de la cámara
+相机型号	Modelo de cámara
+光圈	Apertura
+曝光时间	Tiempo de exposición
+感光度	Sensibilidad ISO
+焦距	Distancia focal
+曲名	Título de la canción
+演唱者	Artista
+专辑	Álbum
+流派	Género
+时长	Duración
+比特率	Tasa de bits
+采样频率	Frecuencia de muestreo
+声道数	Canales
+文档标题	Título del documento
+文档主题	Asunto del documento
+作者	Autor
+上次保存者	Guardado por última vez por
+文档创建时间	Creación del documento
+文档保存时间	Guardado del documento
+比较 {0}	Comparación: {0}
+ 和 	 y 
+没有别的文件了	No hay más archivos
+备份没有做成	No se ha podido hacer la copia
+仍然保存	Guardar igualmente
+无法比较	No se puede comparar
+文件和文件夹不能互相比较。	No se puede comparar un archivo con una carpeta.
+无法解开压缩包	No se puede descomprimir el archivo
+打开带冲突的文件	Abrir archivo con conflictos
+无法打开对话框	No se puede abrir el diálogo
+无法打开文件	No se puede abrir el archivo
+没有冲突	Sin conflictos
+{0}\n里面没有完整的冲突标记。	{0}\nNo contiene marcas de conflicto completas.
+打开剪贴板	Abrir portapapeles
+剪贴板里没有文字、图像或文件。	El portapapeles no tiene texto, imágenes ni archivos.
+已不存在	Ya no existe
+关闭多个标签	Cerrar varias pestañas
+要关掉全部 {count} 个标签吗？	¿Cerrar las {count} pestañas?
+关闭	Cerrar
+确定	Aceptar
+取消	Cancelar
+十六进制文字	Texto hexadecimal
+网址里的百分号	Signos % de direcciones web
+ROT13：字母挪 13 位	ROT13: letras movidas 13 puestos
+异或，参数是密钥，如 0F 3C	XOR; el argumento es la clave, por ejemplo 0F 3C
+每个字节加一个数，参数是这个数	Sumar a cada byte; el argumento es el número
+每个字节循环左移，参数是移几位	Rotar cada byte a la izquierda; el argumento es el número de bits
+参数要填一个数	El argumento debe ser un número
+选中的不是 Base64	La selección no es Base64
+选中的不是十六进制文字	La selección no es texto hexadecimal
+百分号后面不是十六进制数	Tras un % no hay dígitos hexadecimales
+参数要填密钥，如 0F 3C 或 "abc"	El argumento debe ser una clave, por ejemplo 0F 3C o "abc"
+看不懂这一句：{sentence}	No se entiende: {sentence}
+不认识的类型：{kind}	Tipo desconocido: {kind}
+{name}：文件到这里就结束了	{name}: el archivo termina aquí
+，	, 
+模板里没有变量	La plantilla no tiene variables
+填充选区(F)...	Rellenar selección...
+按位编辑(B)...	Editar bits...
+写入十进制数(D)...	Introducir número decimal...
+反转字节(R)...	Invertir bytes...
+移动或复制字节(M)...	Mover o copiar bytes...
+接在末尾(A)...	Añadir al final...
+带选项粘贴(P)...	Pegar con opciones...
+插入文件(I)...	Insertar archivo...
+把选区另存为(S)...	Guardar selección como...
+导出成文字(E)...	Exportar como texto...
+读回导出的文字(U)...	Leer texto exportado...
+编码和解码(C)...	Codificar y decodificar...
+套用模板(L)...	Aplicar plantilla...
+选一段(K)...	Seleccionar bloque...
+在十六进制和字符之间切换(H)	Alternar entre hexadecimal y caracteres
+插入时不盖掉原来的(N)	Insertar sin sobrescribir
+看看是什么数(V)...	Ver como números...
+显示设置(T)...	Ajustes de visualización...
+在光标处加上或去掉(T)	Añadir o quitar en el cursor
+添加(A)...	Añadir...
+全部书签(R)...	Todos los marcadores...
+去掉全部书签(C)	Borrar todos los marcadores
+下一个书签(N)	Marcador siguiente
+上一个书签(P)	Marcador anterior
+插入哪个文件	Archivo para insertar
+读不出 {0}：{e}	No se puede leer {0}: {e}
+存到哪里	Dónde guardar
+已写到 {0}	Escrito en {0}
+写不了 {0}：{e}	No se puede escribir {0}: {e}
+请填十六进制数，或引号里的文字	Escribe bytes hexadecimales o texto entre comillas
+位置不对，或者超出了文件	La posición no es correcta o está fuera del archivo
+请填数字	Escribe un número
+填充选区	Rellenar selección
+一共 {size} 个字节，填 {0} 遍，余 {1}	{size} bytes: {0} veces, sobran {1}
+直接写入	Sobrescribir
+按位或	OR bit a bit
+按位与	AND bit a bit
+按位异或	XOR bit a bit
+用什么填：	Rellenar con:
+用什么填	Rellenar con
+选区	Selección
+从：	Desde:
+从	Desde
+到：	Hasta:
+到	Hasta
+和原来的怎么合	Cómo combinar con los bytes anteriores
+按位编辑	Editar bits
+位置 {0} 的字节：	Byte en {0}:
+值：0x{0}，{v}，带符号 {1}	Valor: 0x{0}, {v}, con signo {1}
+写入十进制数	Introducir número decimal
+8 位	8 bits
+16 位	16 bits
+32 位	32 bits
+64 位	64 bits
+十进制数：	Número decimal:
+十进制数	Número decimal
+写到哪里：	Escribir en:
+写到哪里	Escribir en
+写几遍：	Veces:
+写几遍	Veces
+占多大	Tamaño
+这个数放不下	El número no cabe
+第一个字节的位置：	Primer byte en:
+第一个字节的位置	Primer byte en
+最后一个字节的位置：	Último byte en:
+最后一个字节的位置	Último byte en
+反转字节	Invertir bytes
+选一段	Seleccionar bloque
+移动或复制字节	Mover o copiar bytes
+移动	Mover
+复制	Copiar
+放到从哪里开始：	Poner en:
+放到从哪里开始	Poner en
+接在末尾	Añadir al final
+末尾加多少个零字节：	Bytes cero que añadir:
+末尾加多少个零字节	Bytes cero que añadir
+带选项粘贴	Pegar con opciones
+剪贴板里的文字：	Texto del portapapeles:
+剪贴板里的文字	Texto del portapapeles
+怎么粘贴	Cómo pegar
+改写	Sobrescribir
+插入	Insertar
+粘贴几遍：	Cuántas veces pegar:
+粘贴几遍	Cuántas veces pegar
+每两遍之间跳过几个字节：	Bytes que saltar entre copias:
+每两遍之间跳过几个字节	Bytes que saltar entre copias
+当作普通文字，不看成十六进制数	Tratar como texto, no como hexadecimal
+导出成文字	Exportar como texto
+导出到	Exportar a
+文件	Archivo
+剪贴板	Portapapeles
+写成什么样	Forma
+和画面上一样	Como en pantalla
+只要十六进制数	Solo dígitos hexadecimales
+看看是什么数	Ver como números
+从位置 {0} 开始的字节：	Bytes desde {0}:
+高位在前	Byte alto primero
+{name}：{value}	{name}:{value}
+显示设置	Ajustes de visualización
+每行多少个字节（1 到 64）：	Bytes por fila (1 a 64):
+每行多少个字节	Bytes por fila
+多字节的数：	Números de varios bytes:
+低位在前	Byte bajo primero
+请填 1 到 64	Escribe de 1 a 64
+查找	Buscar
+查找内容：	Buscar:
+查找内容	Buscar
+十六进制数，如 0D 0A；文字写在引号里，如 "abc"	Hexadecimal, como 0D 0A; texto entre comillas, como "abc"
+查找下一个	Siguiente
+查找上一个	Anterior
+查找内容（十六进制数，或引号里的文字）：	Buscar (hexadecimal o texto entre comillas):
+替换为（空着就是删掉）：	Reemplazar con (vacío borra):
+替换为	Reemplazar con
+后面的全部换	Reemplazar hacia delante
+前面的全部换	Reemplazar hacia atrás
+转到	Ir a
+第几个字节：	Número de byte:
+从 0 数起，十六进制写成 0x1F	Desde 0; hexadecimal como 0x1F
+{value}，带符号 {0}	{value}, con signo {0}
+8 位整数	Entero de 8 bits
+16 位整数	Entero de 16 bits
+32 位整数	Entero de 32 bits
+64 位整数	Entero de 64 bits
+32 位小数	Decimal de 32 bits
+64 位小数	Decimal de 64 bits
+字节不够	Faltan bytes
+这一栏是只读的	Este panel es de solo lectura
+剪贴板里不是十六进制数	El portapapeles no tiene bytes hexadecimales
+请填十六进制数，如 0D 0A，或引号里的文字，如 "abc"	Escribe hexadecimal como 0D 0A o texto entre comillas como "abc"
+找到了	Encontrado
+没有找到	No encontrado
+替换了 {count} 处	Reemplazos: {count}
+<tr class="gap"><td colspan="{}">……</td></tr>\n	<tr class="gap"><td colspan="{}">……</td></tr>\n
+…… 后面的省略 ……	… se omite el resto …
+nmerge 二进制比较报告	Informe de comparación binaria de nmerge
+完全相同	Idénticos
+有 {count} 处差异	Diferencias: {count}
+添加书签	Añadir marcador
+位置（十六进制写成 0x1F）：	Posición (hexadecimal como 0x1F):
+位置	Posición
+名字：	Nombre:
+名字	Nombre
+全部书签	Todos los marcadores
+删除	Eliminar
+编码和解码	Codificar y decodificar
+用哪一种（一共 {size} 个字节）：	Método ({size} bytes):
+参数：	Argumentos:
+参数	Argumentos
+编码	Codificar
+解码	Decodificar
+用哪个模板	Qué plantilla
+套用模板的结果	Resultado de la plantilla
+从位置 {0} 开始：	Desde la posición {0}:
+读哪个导出的文字	Qué texto exportado leer
+这个文件里不是导出的十六进制文字	El archivo no contiene texto hexadecimal exportado
+十六进制	Hexadecimal
+末尾	Final
+值 {0} ({v})	Valor {0} ({v})
+  选了 {0} 个字节	  Selección: {0} bytes
+  书签 {name}	  Marcador {name}
+位置 {0} ({caret})  {value}{chosen}{mark}  {mode}  共 {1} 字节	Posición {0} ({caret})  {value}{chosen}{mark}  {mode}  {1} bytes
+复制到左侧(L)	Copiar a la izquierda
+复制到中间	Copiar al centro
+复制到右侧(R)	Copiar a la derecha
+撤销(U)	Deshacer
+重作(R)	Rehacer
+剪切(T)	Cortar
+复制(C)	Copiar
+粘贴(P)	Pegar
+全选(A)	Seleccionar todo
+编辑字节(E)	Editar bytes
+书签(B)	Marcadores
+查找(I)...	Buscar...
+替换(E)...	Reemplazar...
+转到(G)...	Ir a...
+不限	Cualquiera
+简体中文	Chino simplificado
+繁体中文	Chino tradicional
+日文	Japonés
+韩文	Coreano
+俄文	Ruso
+希腊文	Griego
+土耳其文	Turco
+西欧文字	Europa occidental
+对比窗格	Panel de detalle
+选中的差异，{0}	Diferencia seleccionada, {0}
+关于 nmerge	Acerca de nmerge
+文件对比与合并工具，界面使用 NSH	Comparar y combinar archivos, hecho con NSH
+功能对标 WinMerge，代码和图标为本项目自有	Inspirado en WinMerge; código e iconos propios
+颜色	Colores
+十六进制：	Hexadecimal:
+选中了 {0} 个文件	Archivos seleccionados: {0}
+代码页	Página de códigos
+影响范围	Se aplica a
+左侧	Izquierda
+中间	Centro
+右侧	Derecha
+使用哪种编码	Qué codificación
+打开文件：	Al abrir:
+打开文件的代码页	Codificación al abrir
+保存文件：	Al guardar:
+保存文件的代码页	Codificación al guardar
+打开和保存用同一种编码	La misma para ambos
+所有文件	Todos los archivos
+不看版本控制的文件夹	Sin carpetas de control de versiones
+不看编译结果	Sin resultados de compilación
+C/C++ 源代码	Código C/C++
+网页	Página web
+文本和文档	Texto y documentos
+过滤器	Filtros
+通配符或过滤表达式	Comodines o expresión de filtro
+有错：{e}	Error: {e}
+正则表达式有误：{e}	Expresión regular incorrecta: {e}
+无法新建过滤器	No se puede crear el filtro
+安装过滤器文件（.flt）	Instalar archivo de filtro (.flt)
+已有同名的过滤器，要覆盖它吗？	Ya existe un filtro con ese nombre. ¿Sobrescribirlo?
+覆盖	Sobrescribir
+无法安装过滤器	No se puede instalar el filtro
+删除这份过滤器？	¿Eliminar este filtro?
+无法删除过滤器	No se puede eliminar el filtro
+掩码	Máscara
+预设的过滤器（用分号隔开；! 开头是排除；\ 结尾只管文件夹）	Filtros predefinidos (separados por ; — ! excluye, \ final: carpetas)
+测试...	Probar...
+安装...	Instalar...
+新建...	Nuevo...
+编辑...	Editar...
+删除...	Eliminar...
+文件过滤器	Filtros de archivos
+行过滤器	Filtros de líneas
+置换过滤器	Filtros de sustitución
+新建过滤器	Nuevo filtro
+过滤器的名字	Nombre del filtro
+测试过滤器	Probar filtro
+过滤器有错：{e}	Error en el filtro: {e}
+先填一个名字。	Escribe antes un nombre.
+{typed}：{0}	{typed}:{0}
+要	incluido
+不要	excluido
+正在测试：	En prueba:
+要试的名字：	Nombre de prueba:
+要试的名字	Nombre de prueba
+这是文件夹	Es una carpeta
+结果（大小、日期这类条件这里试不了）：	Resultado (tamaño, fecha, etc. no se prueban aquí):
+测试	Probar
+全字匹配	Palabra completa
+区分大小写	Distinguir mayúsculas
+正则表达式	Expresión regular
+到末尾就停下	Parar al final
+找到后不关闭这个窗口	Mantener abierta esta ventana
+标记所有	Marcar todo
+替换为：	Reemplazar con:
+替换范围	Reemplazar en
+选中内容	Selección
+整个文件	Todo el archivo
+全部替换	Reemplazar todo
+确认移动	Confirmar mover
+确认复制	Confirmar copia
+{act}这 {0} 个条目？	¿{act} {0} elementos?
+从{0}	De {0}
+来源	Origen
+到{0}	A {0}
+去处	Destino
+以后直接执行，不用问我	No volver a preguntar
+是	Sí
+否	No
+选择显示的列	Elegir columnas
+上移	Subir
+下移	Bajar
+默认	Predeterminado
+附加属性	Propiedades adicionales
+收起	Contraer
+展开	Expandir
+比较结果统计	Estadísticas de comparación
+{0}：	{0}:
+{0}没有：	Falta: {0}:
+文件夹：	Carpeta:
+文件：	Archivo:
+不同	Distintos
+二进制：	Binario:
+仅在单侧	Solo en un lado
+总计：	Total:
+选择字体	Elegir fuente
+字体：	Fuente:
+字体	Fuente
+大小：	Tamaño:
+大小	Tamaño
+转到：	Ir a:
+跳到什么	Ir a qué
+行	Línea
+差异	Diferencias
+标记	Resaltados
+启用标记	Activar resaltados
+新建	Nuevo
+背景颜色：	Color de fondo:
+背景颜色	Color de fondo
+正则表达式有误	Expresión regular incorrecta
+应用	Aplicar
+启用 {0}	Activar {0}
+第一个	Primero
+第二个	Segundo
+第三个（可以不填）	Tercero (opcional)
+第一个路径	Primera ruta
+第二个路径	Segunda ruta
+第三个路径	Tercera ruta
+解包插件	Complementos de desempaquetado
+预比较插件	Complementos de preproceso
+对齐插件	Complementos de alineación
+网页已选好	Páginas web elegidas
+网址只能和网址或网页文件比较	Una dirección web solo se compara con otra o con un archivo de página web
+第一个路径不对	La primera ruta no es correcta
+第二个路径不对	La segunda ruta no es correcta
+第三个路径不对	La tercera ruta no es correcta
+文件已选好	Archivos elegidos
+文件夹已选好	Carpetas elegidas
+文件和文件夹不能互相比较	No se puede comparar archivo y carpeta
+还没有比较过	Aún no se ha comparado nada
+选择要比较的内容	Elegir archivos o carpetas
+选择{0}	Elegir: {0}
+文件夹	Carpeta
+打开项目...	Abrir proyecto...
+载入项目...	Cargar proyecto...
+保存项目...	Guardar proyecto...
+交换组1与组2	Intercambiar 1.º y 2.º
+交换组2与组3	Intercambiar 2.º y 3.º
+交换组1与组3	Intercambiar 1.º y 3.º
+以前用过的	Usados antes
+只读	Solo lectura
+文件夹...	Carpeta...
+浏览...	Examinar...
+文件夹过滤	Filtro de carpetas
+包含子目录	Incluir subcarpetas
+插件流水线	Cadenas de complementos
+选择...	Elegir...
+只用在文件上，空着时看插件设置	Solo para archivos; vacío usa los ajustes de complementos
+项目 ▾	Proyecto ▾
+显示最近的比较	Mostrar comparaciones recientes
+比较	Comparar
+常规	General
+表格	Tabla
+二进制	Binario
+编辑器	Editor
+比较/合并	Comparar/Combinar
+语法	Sintaxis
+系统	Sistema
+资源管理器	Explorador de archivos
+备份文件	Copias de seguridad
+快捷键	Atajos
+选项	Opciones
+改不了资源管理器的右键菜单	No se puede cambiar el menú del Explorador
+跟随系统（{0}）	Como el sistema ({0})
+打开后跳到第一处差异	Ir a la primera diferencia al abrir
+打开后跳到第一处行内差异	Ir a la primera diferencia en línea al abrir
+按下 Esc 时：	Al pulsar Esc:
+按 Esc 关闭窗口	Cerrar ventanas con Esc
+在打开对话框里自动检查路径	Comprobar las rutas en el diálogo de abrir
+已经开着时再启动（重新启动后生效）：	Al abrirlo otra vez (tras reiniciar):
+单一实例模式	Instancia única
+关闭多个标签时先询问	Preguntar antes de cerrar varias pestañas
+保存后保留原来的修改时间	Conservar la fecha de modificación al guardar
+启动时显示打开对话框	Mostrar el diálogo de abrir al iniciar
+点“比较”后关闭打开对话框	Cerrar el diálogo de abrir tras «Comparar»
+在打开对话框里输入路径时提示：	Sugerencias al escribir rutas en el diálogo de abrir:
+自动完成	Autocompletar
+文件在外部改动后：	Si los archivos cambian fuera:
+自动重新加载	Recargar automáticamente
+界面语言：	Idioma:
+界面语言	Idioma
+色彩模式：	Modo de color:
+色彩模式	Modo de color
+浅色模式方案：	Esquema del modo claro:
+浅色方案	Esquema claro
+深色模式方案：	Esquema del modo oscuro:
+深色方案	Esquema oscuro
+你的定制方案	Tus esquemas
+保存当前方案...	Guardar esquema actual...
+删除当前方案	Eliminar esquema actual
+保存方案	Guardar esquema
+方案的名字	Nombre del esquema
+选中的差异	Diferencia elegida
+忽略的差异	Diferencia ignorada
+移动的行	Líneas movidas
+选中的移动行	Movidas elegidas
+与另一栏相同（三路）	Igual que otro panel (3 vías)
+选中的与另一栏相同	Elegida, igual que otro
+单词差异	Diferencia de palabra
+选中的单词差异	Palabra elegida
+背景	Fondo
+已删除	Borrado
+文字	Texto
+文字颜色	Color del texto
+补齐的空行画上斜纹	Rayar las líneas de relleno
+加粗	Negrita
+浅色和深色外观各有一套颜色；加粗两种外观共用。	Claro y oscuro tienen sus colores; la negrita es común.
+浏览	Examinar
+删除时放进回收站	Eliminar a la papelera
+外部编辑器：	Editor externo:
+外部编辑器	Editor externo
+不填时用系统默认程序；命令里可以写 $file 和 $linenum	Vacío: programa predeterminado; admite $file y $linenum
+过滤器文件放在哪个文件夹：	Carpeta de los archivos de filtro:
+过滤器文件夹	Carpeta de filtros
+不填时是 {0}	Vacío: {0}
+复制文件前先确认	Confirmar antes de copiar
+移动文件前先确认	Confirmar antes de mover
+右键点文件或文件夹时	Clic derecho en un archivo o carpeta
+有“用 nmerge 比较”，选中两三个一起比较	Mostrar «Comparar con nmerge» (elige dos o tres)
+有“先选这个”，再右键点另一个来比较	Mostrar «Elegir este primero» y luego clic en el otro
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	En Windows 11 están en «Mostrar más opciones». Si mueves nmerge.exe, desactívalas y actívalas de nuevo.
+最近的条目	Elementos recientes
+清除所有最近的条目	Borrar elementos recientes
+默认代码页	Codificación predeterminada
+不是 Unicode、也认不出来的文件，当成哪种编码：	Leer los archivos que no son Unicode ni se reconocen como:
+系统的代码页	Codificación del sistema
+跟随界面的语言	Según el idioma de la interfaz
+自己指定：	Esta:
+先看 .html、.rc、.xml 文件里自己写的编码	Usar antes la codificación escrita en .html, .rc y .xml
+再按文件内容猜是哪种编码，偏向：	Después adivinar por el contenido, con preferencia:
+猜编码时偏向哪种文字	Idioma preferido al adivinar
+改了以后，再打开的文件才照新的读。	Se aplica a los archivos que se abran después.
+哪些操作前先留备份：	Hacer copia antes de:
+文件夹比较	Comparación de carpetas
+文件比较	Comparación de archivos
+备份放在哪里：	Dónde guardar las copias:
+原文件旁边	Junto al original
+统一放进这个文件夹：	Todas en esta carpeta:
+统一放进这个文件夹	Todas en esta carpeta
+备份怎么命名：	Nombres de las copias:
+名称后加 .bak	Añadir .bak
+名称里加上时间	Añadir la hora
+这台 Mac 没有打开 iCloud 云盘，可以在系统设置里打开。	iCloud Drive está desactivado en este Mac. Actívalo en Ajustes del Sistema.
+导出快捷键	Exportar atajos
+导入快捷键	Importar atajos
+存好了，在 iCloud 云盘的 nmerge 文件夹里。	Guardado en la carpeta nmerge de iCloud Drive.
+存好了：{0}	Guardado: {0}
+读进来了，按“确定”生效。	Cargado. Pulsa Aceptar para usarlos.
+iCloud 云盘里还没有存过快捷键，或者还没有同步过来。	Aún no hay atajos en iCloud Drive o no se han sincronizado.
+没有成功：{e}	Ha fallado: {e}
+新的快捷键	Nuevo atajo
+先在上面选一项	Elige uno arriba
+快捷键里要有 ⌃、⌥、⌘ 或 F1 到 F24。	Hace falta ⌃, ⌥, ⌘ o F1 a F24.
+用 ⌘ 替换 Ctrl	Usar ⌘ en lugar de Ctrl
+不替换时和 Windows 上一样用 Ctrl。撤销、复制、粘贴这些一直也能用 ⌘。	Si no, se usa Ctrl como en Windows. Deshacer, copiar y pegar siempre funcionan con ⌘.
+只列出有冲突的	Solo conflictos
+有 {n} 个和系统或别的快捷键冲突	{n} chocan con el sistema o entre sí
+← 点一下再按：{0}	← Clic y pulsa: {0}
+改回默认	Predeterminado
+几台 Mac 之间用一样的快捷键	Los mismos atajos en varios Mac
+存到 iCloud	Guardar en iCloud
+从 iCloud 读取	Leer de iCloud
+导出...	Exportar...
+导入...	Importar...
+默认 (Myers)	Predeterminado (Myers)
+最小 (Minimal)	Mínimo (Minimal)
+直方图 (Histogram)	Histograma
+空白	Espacios
+空白也要比较	Comparar espacios
+空白多少不算差异	Ignorar la cantidad de espacios
+完全不看空白	Ignorar todos los espacios
+忽略空行	Ignorar líneas vacías
+忽略大小写	Ignorar mayúsculas
+不比较换行符种类（CRLF/LF/CR）	Ignorar el tipo de fin de línea (CRLF/LF/CR)
+忽略数字	Ignorar números
+编码不同不算差异	Ignorar diferencias de codificación
+注释不同不算差异	Ignorar diferencias en comentarios
+文件末尾少个换行不算差异	Ignorar la falta de salto de línea final
+把换行当作空格	Tratar saltos de línea como espacios
+识别移动过的行	Detectar líneas movidas
+对齐相似的行	Alinear líneas parecidas
+比较算法：	Algoritmo:
+比较算法	Algoritmo
+按缩进调整差异边界	Ajustar los límites según la sangría
+被忽略的差异不涂颜色	No colorear diferencias ignoradas
+还要符合这个条件才算相同：	Idénticos solo si además se cumple:
+附加的条件有错，不会采用：{e}	La condición no es correcta y no se usará: {e}
+比较方法：	Método de comparación:
+比较方法	Método de comparación
+时间相差不到 3 秒算相同	Ignorar diferencias de menos de 3 segundos
+比较完后展开哪些子文件夹	Subcarpetas que expandir tras comparar
+自动展开	Expandir automáticamente
+列出单侧子文件夹里的内容	Mostrar el contenido de subcarpetas de un solo lado
+超过多少 MB 改用快速比较：	Comparación rápida desde (MB):
+快速比较的最小值	Límite de comparación rápida
+超过多少 MB 改按二进制比较：	Comparación binaria desde (MB):
+二进制比较的最小值	Límite de comparación binaria
+发现不同就停下，不数有几处	Parar en la primera diferencia, sin contarlas
+不看符号链接和目录联接	Omitir enlaces simbólicos y uniones
+用几个处理器核心（0 是全部）：	Núcleos que usar (0 para todos):
+处理器核心数	Núcleos del procesador
+附加的比较条件	Condición adicional
+清掉	Borrar
+大小要相同	Mismo tamaño
+日期要相同	Misma fecha
+只读属性要相同	Mismo atributo de solo lectura
+内容要相同	Mismo contenido
+找出改了名或换了文件夹的文件：	Buscar archivos renombrados o movidos:
+改名检测	Detección de cambios de nombre
+哪些对得上才算同一个文件（不填时看内容）：	Qué debe coincidir (vacío: el contenido):
+改名检测看什么	Criterios de cambio de nombre
+找到以后：	Al encontrarlos:
+找到以后	Al encontrarlos
+分开列，注明另一个在哪里	Mostrarlos aparte, indicando dónde está el otro
+合成一条来比较	Compararlos como un solo elemento
+语法高亮	Resaltado de sintaxis
+制表符	Tabuladores
+制表符宽度	Ancho del tabulador
+插入制表符	Insertar tabuladores
+插入空格	Insertar espacios
+编辑时自动重新比较	Volver a comparar al editar
+有选区时，复制差异里的多少：	Con una selección, cuánto copiar de la diferencia:
+复制多少	Cuánto copiar
+行内差异	Diferencias en línea
+显示行内差异	Mostrar diferencias en línea
+细到字符	Por carácter
+按单词：	Por palabra:
+单词怎么分	Las palabras se separan con
+用空白隔开	Espacios
+用空白或标点隔开	Espacios o puntuación
+哪些标点隔开单词：	Signos que separan palabras:
+隔开单词的标点	Separadores
+合并时另外拼出合并结果	Crear un resultado aparte al combinar
+哪些文件（里面有空字节的文件总按二进制比较）：	Qué archivos (con bytes cero siempre son binarios):
+二进制文件	Archivos binarios
+哪些文件：	Qué archivos:
+图像文件	Archivos de imagen
+文件夹比较也按像素比较图像	Comparar también por píxeles en carpetas
+认出来的文字怎么写：	Cómo escribir el texto reconocido:
+认出来的文字	Texto reconocido
+哪些文件打开时按网页比较（正则表达式）：	Archivos comparados como página web (expresión regular):
+按网页比较的文件	Archivos comparados como página web
+其中哪些不要（正则表达式）：	Excepto estos (expresión regular):
+不按网页比较的文件	Archivos no comparados como página web
+每个窗格各存各的数据	Datos separados para cada panel
+CSV 文件	Archivos CSV
+分隔符：	Separador:
+CSV 的分隔符	Separador CSV
+TSV 文件	Archivos TSV
+自己指定分隔符	Otro separador
+其他表格文件	Otros archivos de tabla
+指定的分隔符	Su separador
+引号里可以换行	Permitir saltos de línea entre comillas
+引号：	Comillas:
+引号	Comillas
+（没有）	(ninguno)
+还有没保存的修改。\n补丁按磁盘上的文件生成，先保存再来。	Hay cambios sin guardar.\nLos parches se hacen con los archivos del disco; guarda antes.
+补丁生成器	Generar parche
+[选中 {0} 个文件]	[Archivos seleccionados: {0}]
+找不到文件\n{0}	No se encuentra el archivo\n{0}
+挑两个文件写进补丁：	Archivos del parche:
+要写进补丁的文件：	Archivos del parche:
+文件 1：	Archivo 1:
+文件 1	Archivo 1
+文件 2：	Archivo 2:
+文件 2	Archivo 2
+上下交换	Intercambiar
+复制到剪贴板	Copiar al portapapeles
+接在已有文件后面	Añadir al archivo existente
+结果：	Resultado:
+结果	Resultado
+格式	Formato
+样式：	Estilo:
+样式	Estilo
+上下文：	Contexto:
+上下文	Contexto
+包含命令行	Incluir la línea de comandos
+写好后用编辑器打开	Abrir después en el editor
+文件比较报告	Informe de comparación de archivos
+未命名	Sin título
+包含以下比较：	Comparaciones incluidas:
+报告文件：	Archivo del informe:
+报告文件	Archivo del informe
+写好后打开报告	Abrir después el informe
+文件夹比较报告	Informe de comparación de carpetas
+附上每个文件的比较报告	Incluir un informe de cada archivo
+页面设置	Configurar página
+纸张	Papel
+纸张大小	Tamaño del papel
+方向	Orientación
+纵向	Vertical
+横向	Horizontal
+页边距（毫米）	Márgenes (mm)
+左	Izq.
+右	Der.
+上	Sup.
+下	Inf.
+选择解包插件	Elegir complemento de desempaquetado
+选择预比较插件	Elegir complemento de preproceso
+选择对齐插件	Elegir complemento de alineación
+选择脚本	Elegir script
+插件名称	Nombre del complemento
+（还没有用过的）	(ninguno usado aún)
+插件名称：	Nombre del complemento:
+适用的文件：	Para archivos:
+说明：	Descripción:
+列出全部插件，不管适不适合这种文件	Mostrar todos, también los de otros archivos
+解包后仍按文本显示（否则 Excel 文件按表格显示）	Mostrar como texto tras desempaquetar (si no, Excel como tabla)
+流水线：	Cadena:
+流水线	Cadena
+用过的流水线	Cadenas recientes
+插件设置...	Ajustes de complementos...
+存成插件...	Guardar como complemento...
+插件	Complementos
+自带	Integrado
+自动用 {0}	Usar {0} automáticamente
+添加{0}插件...	Añadir complemento: {0}...
+照选中的再做一个...	Duplicar el elegido...
+这是自带的插件，只能改适用的文件和参数；要改做法，用“添加”里的“照选中的再做一个”。	Complemento integrado: solo se cambian archivos y argumentos. Para lo demás, «Añadir» > «Duplicar el elegido».
+启用插件	Activar complementos
+插件类型：	Tipo de complemento:
+插件类型	Tipo de complemento
+适用的文件	Para archivos
+默认的参数：	Argumentos predeterminados:
+默认的参数	Argumentos predeterminados
+打勾的插件按文件名自动用上	Los marcados se usan solos según el nombre del archivo
+添加 ▾	Añadir ▾
+帮助	Ayuda
+编辑插件	Editar complemento
+名称不能空着，也不能有空格、竖线和双引号。	El nombre no puede estar vacío ni tener espacios, | o comillas.
+已经有叫这个名字的插件。	Ya existe un complemento con ese nombre.
+还没有写命令行或流水线。	Falta la línea de comandos o la cadena.
+菜单里的名字	Nombre en los menús
+说明	Descripción
+{name}：	{name}:
+按文件名自动用上	Automático según el nombre
+一定要写参数	Necesita argumentos
+也能当编辑脚本用	También como script de edición
+也能当对齐插件用	También para alinear
+命令行	Línea de comandos
+做法	Funciona con
+${SRC_FILE} 是来源文件，${DST_FILE} 是结果写到哪里，不写就取程序打印的内容；${*} 是参数。\n例如：sort -o ${DST_FILE} ${SRC_FILE}	${SRC_FILE} es el archivo de origen y ${DST_FILE} el resultado; sin él se usa la salida del programa. ${*} son los argumentos.\nEjemplo: sort -o ${DST_FILE} ${SRC_FILE}
+几个插件用 | 串起来，${*} 是参数。\n例如：Keep ${*} | SortUp | Unique	Complementos unidos con |; ${*} son los argumentos.\nEjemplo: Keep ${*} | SortUp | Unique
+启用	Activar
+启用行过滤器	Activar filtros de líneas
+符合的行有没有、是什么都不算差异。每行一个正则表达式：	Las líneas que coinciden no cuentan. Una expresión regular por línea:
+替换成	Reemplazar con
+正则	Regex
+大小写	Mayús.
+全字	Palabra
+只有下面这些改动的差异不算差异，左边是改之前，右边是改之后。补丁里照样写出来。	No cuentan las diferencias que solo tienen estos cambios; antes a la izquierda, después a la derecha. Los parches sí los incluyen.
+启用置换过滤器	Activar filtros de sustitución
+添加	Añadir
+清空	Vaciar
+文件类型	Tipo de archivo
+用 nmerge 比较	Comparar con nmerge
+nmerge：先选这个	nmerge: elegir este primero
+nmerge：和“{0}”比较	nmerge: comparar con «{0}»
+后面没有差异了	No hay más diferencias después
+前面没有差异了	No hay más diferencias antes
+{0}是只读的	Solo lectura: {0}
+自动合并了 {taken} 处	Combinadas automáticamente: {taken}
+正在打开文件	Abriendo archivos
+打开{0}文件	Abrir archivo ({0})
+{0}\n别的程序刚改过这个文件。	{0}\nOtro programa acaba de cambiar este archivo.
+重新加载文件？	¿Recargar el archivo?
+重新加载	Recargar
+{0}\n继续保存会覆盖那些修改。	{0}\nAl guardar se sobrescribirán esos cambios.
+文件已被其他程序修改	Otro programa ha cambiado el archivo
+仍然覆盖	Sobrescribir igualmente
+另存为	Guardar como
+已保存 {0}	Guardado: {0}
+文件已保存：{0}	Archivo guardado: {0}
+保存失败	No se ha podido guardar
+保存修改？	¿Guardar los cambios?
+保存	Guardar
+不保存	No guardar
+无法打开	No se puede abrir
+过滤器：{e}	Filtro: {e}
+范围	Rango
+日期写成 2026-01-31；不限的一头空着。	Fechas como 2026-01-31; deja vacío el lado sin límite.
+可以写 10KB、1.5MB；不限的一头空着。	Como 10KB o 1.5MB; deja vacío el lado sin límite.
+不限的一头空着。	Deja vacío el lado sin límite.
+文字：	Texto:
+要找的文字	Texto que buscar
+## nmerge 的过滤器。## 开头是注释。\nname: {name}\ndesc: 在这里写一句说明\n\n## include：除了下面列出的都要；exclude：只要下面列出的。\ndef: include\n\n## 文件名，写正则表达式。f!: 是例外。\n## f: \.bak$\n\n## 文件夹名。d!: 是例外。\n## d: ^\.git$\n\n## 条件，fe: 是文件的，de: 是文件夹的。\n## fe: Size > 10MB\n	## Filtro de nmerge. ## empieza un comentario.\nname: {name}\ndesc: Escribe aquí una línea de descripción\n\n## include: todo salvo lo de abajo; exclude: solo lo de abajo.\ndef: include\n\n## Nombres de archivo como expresiones regulares. f!: es una excepción.\n## f: \.bak$\n\n## Nombres de carpeta. d!: es una excepción.\n## d: ^\.git$\n\n## Condiciones: fe: para archivos, de: para carpetas.\n## fe: Size > 10MB\n
+请写一个名字。	Escribe un nombre.
+已经有同名的过滤器。	Ya existe un filtro con ese nombre.
+备份没有做成\n{0}\n{e}	No se ha podido hacer la copia\n{0}\n{e}
+{0}：放到哪个文件夹	{0}: carpeta de destino
+另一个文件夹	Otra carpeta
+……共 {0} 个	… {0} en total
+删除后可以从回收站找回。	Se pueden recuperar de la papelera.
+会永久删除，不能找回。	Se eliminarán para siempre.
+删除这 {0} 个条目？	¿Eliminar estos {0} elementos?
+条目：{count}	Elementos: {count}
+已完成	Hecho
+文件操作已完成，共 {count} 项	Operaciones terminadas, elementos: {count}
+文件操作没有全部完成	Algunas operaciones han fallado
+无法改名	No se puede renombrar
+没有可以打包的条目	No hay nada que comprimir
+压缩包已经做好	El archivo comprimido está listo
+压缩包没有做成	No se ha creado el archivo comprimido
+生成压缩包	Crear archivo comprimido
+{0}文件的{1}，比较时从文件里读出来。	{1} del archivo ({0}), leído al comparar.
+文件名称	Nombre de archivo
+条目的名称。	El nombre del elemento.
+条目在哪个子文件夹里。	La subcarpeta del elemento.
+比较结果	Resultado
+比较结果，写成一句话。	El resultado en una frase.
+左侧日期	Fecha izquierda
+左边上次改动的时间。	Última modificación a la izquierda.
+中间日期	Fecha centro
+中间上次改动的时间。	Última modificación en el centro.
+右侧日期	Fecha derecha
+右边上次改动的时间。	Última modificación a la derecha.
+左侧创建时间	Creación izquierda
+左边是何时创建的。	Fecha de creación a la izquierda.
+中间创建时间	Creación centro
+中间是何时创建的。	Fecha de creación en el centro.
+右侧创建时间	Creación derecha
+右边是何时创建的。	Fecha de creación a la derecha.
+扩展名	Extensión
+名称里最后一个点后面的部分。	La parte del nombre tras el último punto.
+左侧大小	Tamaño izquierda
+左边文件有多少字节。	Bytes del archivo a la izquierda.
+中间大小	Tamaño centro
+中间文件有多少字节。	Bytes del archivo del centro.
+右侧大小	Tamaño derecha
+右边文件有多少字节。	Bytes del archivo de la derecha.
+左侧大小 (短)	Tamaño izquierda (corto)
+左边文件的大小，换算成 KB、MB。	Tamaño en KB o MB del archivo a la izquierda.
+中间大小 (短)	Tamaño centro (corto)
+中间文件的大小，换算成 KB、MB。	Tamaño en KB o MB del archivo del centro.
+右侧大小 (短)	Tamaño derecha (corto)
+右边文件的大小，换算成 KB、MB。	Tamaño en KB o MB del archivo de la derecha.
+较新的文件	Archivo más nuevo
+哪一边改动得更晚。	El lado modificado más tarde.
+左侧文件版本	Versión izquierda
+左边文件的版本号，不是每种文件都有。	Versión del archivo a la izquierda; no todos la tienen.
+中间文件版本	Versión centro
+中间文件的版本号，不是每种文件都有。	Versión del archivo del centro; no todos la tienen.
+右侧文件版本	Versión derecha
+右边文件的版本号，不是每种文件都有。	Versión del archivo de la derecha; no todos la tienen.
+简短结果	Resultado corto
+比较结果，只写一两个词。	El resultado en una o dos palabras.
+二进制文件标一个 *。	Los archivos binarios llevan un *.
+左侧属性	Atributos izquierda
+左边的文件属性。	Atributos del archivo a la izquierda.
+中间属性	Atributos centro
+中间的文件属性。	Atributos del archivo del centro.
+右侧属性	Atributos derecha
+右边的文件属性。	Atributos del archivo de la derecha.
+左侧文件编码	Codificación izquierda
+左边文件的编码。	Codificación del archivo a la izquierda.
+中间文件编码	Codificación centro
+中间文件的编码。	Codificación del archivo del centro.
+右侧文件编码	Codificación derecha
+右边文件的编码。	Codificación del archivo de la derecha.
+有几处差异，被忽略的不算在内。	Número de diferencias, sin las ignoradas.
+有几处差异因为选项设置而不计，也不能合并。	Diferencias excluidas por las opciones; no se pueden combinar.
+左侧换行符	Fin de línea izquierda
+左边文件用哪种换行符。	Fin de línea del archivo a la izquierda.
+中间换行符	Fin de línea centro
+中间文件用哪种换行符。	Fin de línea del archivo del centro.
+右侧换行符	Fin de línea derecha
+右边文件用哪种换行符。	Fin de línea del archivo de la derecha.
+所用的解包插件。	El desempaquetador usado.
+所用的比较前处理插件。	El preproceso usado.
+对齐器	Alineación
+所用的对齐插件。	La alineación usada.
+左侧文件名	Nombre izquierda
+左边的名称。	El nombre a la izquierda.
+中间文件名	Nombre centro
+中间的名称。	El nombre del centro.
+右侧文件名	Nombre derecha
+右边的名称。	El nombre de la derecha.
+（中间与右侧一致）	 (centro y derecha iguales)
+（左侧与右侧一致）	 (izquierda y derecha iguales)
+（左侧与中间一致）	 (izquierda y centro iguales)
+二进制内容一致	Los archivos binarios son idénticos
+文本内容一致	Los archivos de texto son idénticos
+文件夹不同	Las carpetas son distintas
+二进制内容不一致	Los archivos binarios son distintos
+文件不同	Los archivos son distintos
+文本内容不一致	Los archivos de texto son distintos
+仅在{0}：{1}	Solo {0}: {1}
+{0}没有：{1}	Falta {0}: {1}
+文件夹已跳过	Carpeta omitida
+文件已跳过	Archivo omitido
+条目已取消	Elemento cancelado
+没能比较：{why}	No se ha podido comparar: {why}
+（{0}改成了 {1}）	 ({0}: ahora {1})
+（改过名或移动过）	 (renombrado o movido)
+只存在左侧	Solo izquierda
+只存在中间	Solo centro
+只存在右侧	Solo derecha
+左侧没有	Falta a la izquierda
+中间没有	Falta en el centro
+右侧没有	Falta a la derecha
+已跳过	Omitido
+错误	Error
+新建 (Ctrl+N)	Nuevo (Ctrl+N)
+打开 (Ctrl+O)	Abrir (Ctrl+O)
+保存 (Ctrl+S)	Guardar (Ctrl+S)
+撤销 (Ctrl+Z)	Deshacer (Ctrl+Z)
+下一处差异 (Alt+Down)	Diferencia siguiente (Alt+Down)
+上一处差异 (Alt+Up)	Diferencia anterior (Alt+Up)
+第一处差异 (Alt+Home)	Primera diferencia (Alt+Home)
+当前差异 (Alt+Enter)	Diferencia actual (Alt+Enter)
+最后一处差异 (Alt+End)	Última diferencia (Alt+End)
+复制到右侧 (Alt+Right)	Copiar a la derecha (Alt+Right)
+复制到左侧 (Alt+Left)	Copiar a la izquierda (Alt+Left)
+选项 (Ctrl+,)	Opciones (Ctrl+,)
+刷新 (F5)	Actualizar (F5)
+只显示符合的条目	Mostrar solo los que coinciden
+不到 {size}	Menos de {size}
+{size} 以上	{size} o más
+自己填范围...	Indicar un rango...
+一小时以前	Hace más de una hora
+一小时以内	En la última hora
+小时	Hora
+天	Día
+今天以前	Antes de hoy
+今天	Hoy
+昨天以前	Antes de ayer
+昨天	Ayer
+昨天和今天	Ayer y hoy
+星期	Semana
+这星期以前	Antes de esta semana
+这星期	Esta semana
+上星期以前	Antes de la semana pasada
+上星期	La semana pasada
+上星期和这星期	La semana pasada y esta
+月	Mes
+这个月以前	Antes de este mes
+这个月	Este mes
+上个月以前	Antes del mes pasado
+上个月	El mes pasado
+上个月和这个月	El mes pasado y este
+年	Año
+今年以前	Antes de este año
+今年	Este año
+去年以前	Antes del año pasado
+去年	El año pasado
+去年和今年	El año pasado y este
+改动时间	Modificado
+一个也没有	Ninguno
+至少一个	Al menos uno
+不到 {n} 行	Menos de {n} líneas
+{n} 行以上	{n} líneas o más
+全文	Todo el texto
+第一行	Primera línea
+前十行	Primeras diez líneas
+后十行	Últimas diez líneas
+最后一行	Última línea
+有...	contiene...
+没有...	no contiene...
+{where_}里{title}	{where_} {title}
+文件内容	Contenido del archivo
+属性	Atributos
+只读的	Solo lectura
+不是只读的	No de solo lectura
+隐藏的	Oculto
+不是隐藏的	No oculto
+系统文件	Archivo de sistema
+不是系统文件	No de sistema
+全部清掉	Borrar todo
+去掉最后一组	Quitar el último grupo
+恢复成 *.*	Volver a *.*
+不要这些文件	Excluir estos archivos
+系统自己生成的	Creados por el sistema
+编辑器的备份	Copias del editor
+编译出来的	Archivos compilados
+日志	Registros
+临时文件和缓存	Temporales y cachés
+不要这些文件夹	Excluir estas carpetas
+版本控制	Control de versiones
+编译结果	Resultados de compilación
+开发工具	Herramientas de desarrollo
+加文件的条件	Añadir condición de archivo
+内容	Contenido
+行数	Líneas
+加文件夹的条件	Añadir condición de carpeta
+文件数	Número de archivos
+条目数	Número de elementos
+总大小	Tamaño total
+文件(F)	Archivo
+编辑(E)	Editar
+选项(O)...	Opciones...
+视图(V)	Ver
+合并(M)	Combinar
+工具(T)	Herramientas
+选择列(C)...	Elegir columnas...
+过滤器(F)...	Filtros...
+生成补丁(G)...	Generar parche...
+生成报告(R)...	Generar informe...
+插件(P)	Complementos
+窗口(W)	Ventana
+帮助(H)	Ayuda
+文本(T)	Texto
+表格(T)	Tabla
+二进制(B)	Binario
+图像(I)	Imagen
+网页(W)	Página web
+文件夹(F)	Carpeta
+新建(N)	Nuevo
+新建三路比较	Nueva comparación de tres
+打开(O)...	Abrir...
+打开带冲突的文件(T)...	Abrir archivo con conflictos...
+打开剪贴板(L)	Abrir portapapeles
+打开项目(J)...	Abrir proyecto...
+保存项目(V)...	Guardar proyecto...
+只读(R)	Solo lectura
+左侧只读(E)	Izquierda de solo lectura
+中间只读(I)	Centro de solo lectura
+右侧只读(G)	Derecha de solo lectura
+文件编码(F)...	Codificación del archivo...
+最近的项目	Proyectos recientes
+最近的文件或文件夹(I)	Archivos o carpetas recientes
+退出(X)	Salir
+包括只有左侧不同的条目	Incluir donde solo difiere la izquierda
+包括只有中间不同的条目	Incluir donde solo difiere el centro
+包括只有右侧不同的条目	Incluir donde solo difiere la derecha
+包括只缺左侧的条目	Incluir los que solo faltan a la izquierda
+包括只缺中间的条目	Incluir los que solo faltan en el centro
+包括只缺右侧的条目	Incluir los que solo faltan a la derecha
+包括相同的条目(I)	Mostrar elementos idénticos
+包括不同的条目(D)	Mostrar elementos distintos
+显示仅左侧的项(L)	Mostrar los de solo la izquierda
+显示仅中间的项	Mostrar los de solo el centro
+显示仅右侧的项(R)	Mostrar los de solo la derecha
+包括跳过的条目(K)	Mostrar elementos omitidos
+包括二进制文件(N)	Mostrar archivos binarios
+三路比较	Comparación de tres
+包括隐藏的条目(H)	Mostrar elementos ocultos
+树状模式(E)	Modo de árbol
+展开子文件夹	Expandir subcarpetas
+展开全部子文件夹(X)	Expandir todas las subcarpetas
+展开不同的子目录	Expandir subcarpetas distintas
+展开相同的子目录	Expandir subcarpetas idénticas
+收起全部子文件夹(C)	Contraer todas las subcarpetas
+包括空文件夹	Incluir carpetas vacías
+选择字体(F)...	Elegir fuente...
+使用默认字体	Usar fuente predeterminada
+交换窗格(A)	Intercambiar paneles
+标签栏(B)	Barra de pestañas
+工具栏(T)	Barra de herramientas
+无(N)	Ninguna
+小(S)	Pequeña
+中(M)	Mediana
+大(B)	Grande
+特大(H)	Enorme
+菜单栏(U)	Barra de menús
+过滤器栏(Y)	Barra de filtro
+输出窗格	Panel de salida
+状态栏(S)	Barra de estado
+比较结果统计(P)...	Estadísticas de comparación...
+刷新(R)	Actualizar
+刷新选中项	Actualizar seleccionados
+比较(C)	Comparar
+下一处差异(N)	Diferencia siguiente
+上一处差异(P)	Diferencia anterior
+第一处差异(F)	Primera diferencia
+当前差异(C)	Diferencia actual
+最后一处差异(L)	Última diferencia
+复制到左侧(E)	Copiar a la izquierda
+删除(D)	Eliminar
+左侧(L)	Izquierda
+中间(M)	Centro
+右侧(R)	Derecha
+全部(A)	Todos
+两侧(B)	Ambos lados
+{0}到{1}	{0} a {1}
+{0}到...	{0} a...
+用默认程序打开(A)	Abrir con el programa predeterminado
+用外部编辑器打开(E)	Abrir con el editor externo
+用其他程序打开(W)...	Abrir con...
+在文件管理器中显示(F)...	Mostrar en el gestor de archivos...
+左侧的两个条目互相比较	Comparar entre sí los dos de la izquierda
+中间的两个条目互相比较	Comparar entre sí los dos del centro
+右侧的两个条目互相比较	Comparar entre sí los dos de la derecha
+左侧(L)...	Izquierda...
+中间(M)...	Centro...
+右侧(R)...	Derecha...
+全部(A)...	Todos...
+两侧(B)...	Ambos lados...
+只要不同的(D)...	Solo los distintos...
+和改名或移动后的条目比较	Comparar con el renombrado o movido
+另开窗口比较(W)	Comparar en otra ventana
+非横向比较	Comparar en un mismo lado
+重新比较为(O)	Comparar como
+表格(A)	Tabla
+压缩包(R)	Archivo comprimido
+复制(Y)	Copiar
+移动(M)	Mover
+打开左侧(L)	Abrir izquierda
+打开中间	Abrir centro
+打开右侧(R)	Abrir derecha
+改名(N)	Renombrar
+隐藏条目(H)	Ocultar elementos
+复制路径(P)	Copiar rutas
+复制文件名(F)	Copiar nombres
+复制条目	Copiar elementos
+复制整行的各列	Copiar todas las columnas
+刷新选中项(S)	Actualizar seleccionados
+左侧的系统右键菜单	Menú del sistema, izquierda
+中间的系统右键菜单	Menú del sistema, centro
+右侧的系统右键菜单	Menú del sistema, derecha
+文件编码(E)...	Codificación del archivo...
+指定...	Indicar...
+点这里选文件夹	Haz clic aquí para elegir una carpeta
+打开{0}文件夹	Abrir carpeta ({0})
+请点上面的路径栏，选要比较的文件夹	Haz clic en las barras de ruta para elegir las carpetas
+正在比较	Comparando
+无法读取文件夹	No se puede leer la carpeta
+无法比较文件夹	No se pueden comparar las carpetas
+用时 {0} 毫秒	Duración: {0} ms
+比较已完成，用时 {0} 毫秒	Comparación terminada en {0} ms
+请在每一侧各选一个，而且都是文件或都是文件夹。	Elige un elemento en cada lado, todos archivos o todos carpetas.
+无法打开新窗口	No se puede abrir otra ventana
+{0}没有这个文件夹。要先建一个空的再打开吗？\n{1}	Falta esta carpeta ({0}). ¿Crear una vacía y abrirla?\n{1}
+创建文件夹？	¿Crear la carpeta?
+创建	Crear
+无法创建文件夹	No se puede crear la carpeta
+全部内容	Contenido completo
+快速内容	Contenido rápido
+二进制内容	Contenido binario
+修改日期	Fecha de modificación
+日期加大小	Fecha y tamaño
+文件大小	Tamaño del archivo
+存在性	Existencia
+不展开	No expandir
+展开全部子文件夹	Expandir todas las subcarpetas
+名字，不管扩展名	Nombre sin extensión
+相对路径	Ruta relativa
+不找	No
+只找改了名的	Solo renombrados
+只找换了文件夹的	Solo movidos
+改名的和换了文件夹的都找	Renombrados y movidos
+{0}文件夹：{1}	Carpeta ({0}): {1}
+条目总计：{0}	Total: {0}
+已比较条目：{0}	Comparados: {0}
+{0} 条目/秒	{0} elementos/s
+继续	Continuar
+暂停	Pausar
+停止	Detener
+新的名字	Nuevo nombre
+已选 {n} 个条目	Seleccionados: {n}
+就绪	Listo
+第 {0} 项，共 {total} 项	Elemento {0} de {total}
+共 {total} 项	Elementos: {total}
+{0}只读	{0} solo lectura
+左侧只读	Izquierda de solo lectura
+右侧只读	Derecha de solo lectura
+中间只读	Centro de solo lectura
+改变大小	Cambiar tamaño
+放大	Ampliar
+关闭窗口	Cerrar ventana
+可以同时开几个	Varias a la vez
+只开一个	Solo una
+只开一个，后来的等它关掉	Solo una; las demás esperan a que se cierre
+不提示	Ninguna
+磁盘上的文件和文件夹	Archivos y carpetas del disco
+最近比较过的	Comparados recientemente
+200 毫秒	200 ms
+400 毫秒	400 ms
+600 毫秒	600 ms
+800 毫秒	800 ms
+1000 毫秒	1000 ms
+1200 毫秒	1200 ms
+1500 毫秒	1500 ms
+2000 毫秒	2000 ms
+3000 毫秒	3000 ms
+4000 毫秒	4000 ms
+放大一档	Ampliar un paso
+缩小一档	Reducir un paso
+原始大小	Tamaño original
+标出差异	Resaltar diferencias
+差异方块的边长	Tamaño de los bloques
+颜色相差多少以内不算	Tolerancia de color
+检测插入和删掉的部分	Detectar partes insertadas y borradas
+上一页	Página anterior
+下一页	Página siguiente
+只对活动窗格	Solo el panel activo
+向右转 90 度	Girar 90° a la derecha
+向左转 90 度	Girar 90° a la izquierda
+上下颠倒	Voltear verticalmente
+左右颠倒	Voltear horizontalmente
+缩放	Zoom
+叠加另一张图	Superponer la otra imagen
+按住拖动时	Al arrastrar
+透明处垫上底色	Fondo tras las partes transparentes
+矢量图的缩放	Zoom de imágenes vectoriales
+动画快慢	Velocidad de animación
+多久闪一次	Intervalo de parpadeo
+多久变一回	Intervalo de fundido
+比较图里认出的文字	Comparar el texto reconocido
+已复制框选的图像	Imagen seleccionada copiada
+剪贴板里没有图像	No hay ninguna imagen en el portapapeles
+{w}×{h} 像素	{w}×{h} píxeles
+nmerge 图像比较报告	Informe de comparación de imágenes de nmerge
+正在认图里的字……	Leyendo el texto de las imágenes…
+没有认成	El reconocimiento ha fallado
+没有认出图里的字	No se ha reconocido texto
+Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 → 语言和区域”给用的语言加上“光学字符识别”。	Windows no tiene el paquete para leer texto. En Configuración > Hora e idioma > Idioma y región, añade «Reconocimiento óptico de caracteres» a tu idioma.
+认字要用 Tesseract，没有找到。请先安装 tesseract-ocr，认中文再装 tesseract-ocr-chi-sim。	Para leer texto hace falta Tesseract, que no se ha encontrado. Instala tesseract-ocr, y tesseract-ocr-chi-sim para chino.
+图像太大	La imagen es demasiado grande
+不叠加	Sin superponer
+异或	XOR
+半透明	Semitransparente
+渐隐渐现	Fundido
+不检测	No detectar
+按行检测	Detectar por filas
+按列检测	Detectar por columnas
+什么也不做	Nada
+滚动画面	Desplazar la vista
+挪动这张图	Mover esta imagen
+上下擦除对比	Barrido vertical
+左右擦除对比	Barrido horizontal
+框选	Seleccionar un rectángulo
+只要文字	Solo texto
+每行一项，带位置（YAML）	Por línea, con posición (YAML)
+每个词一项，带位置（YAML）	Por palabra, con posición (YAML)
+标出来	Resaltar
+闪动	Parpadeo
+方块边长	Bloque
+标得多深	Intensidad
+颜色容差	Tolerancia
+检测插入、删掉	Inserción/borrado
+叠加	Superponer
+另一张占	La otra ocupa
+页	Página
+页码	Número de página
+差异缩略图	Vista general de diferencias
+({x}, {y})  颜色 {0}	({x}, {y})  color {0}
+相差 {0}	distancia {0}
+第 {0}/{pages} 页	Página {0}/{pages}
+{0}×{1} 像素，{depth} 位	{0}×{1} píxeles, {depth} bits
+打开	Abrir
+打开项目	Abrir proyecto
+打印	Imprimir
+关闭标签	Cerrar pestaña
+下一个标签	Pestaña siguiente
+上一个标签	Pestaña anterior
+下一个标签（第二组）	Pestaña siguiente (2.ª tecla)
+上一个标签（第二组）	Pestaña anterior (2.ª tecla)
+撤销	Deshacer
+重作	Rehacer
+重作（第二组）	Rehacer (2.ª tecla)
+剪切	Cortar
+粘贴	Pegar
+全选	Seleccionar todo
+复制并带上行号	Copiar con números de línea
+复制左侧的差异文字	Copiar el texto de la izquierda
+复制中间（两栏时是右侧）的差异文字	Copiar el texto del centro (derecha si son dos)
+复制右侧的差异文字	Copiar el texto de la derecha
+转到定义	Ir a la definición
+转到移动的行	Ir a la línea movida
+转到移动的行（中间和右侧）	Ir a la línea movida (centro y derecha)
+切换书签	Alternar marcador
+下一个书签 / 改名	Marcador siguiente / Renombrar
+上一个书签	Marcador anterior
+去掉全部书签	Borrar todos los marcadores
+刷新	Actualizar
+重新加载 / 刷新选中的	Recargar / Actualizar seleccionados
+过滤器栏	Barra de filtro
+只看差异和前后几行	Solo diferencias con contexto
+缩小	Reducir
+正常大小	Tamaño normal
+选取下一段行内差异	Siguiente diferencia en línea
+选取上一段行内差异	Anterior diferencia en línea
+下一个窗格	Panel siguiente
+切换同步点	Alternar punto de sincronización
+下一处差异	Diferencia siguiente
+上一处差异	Diferencia anterior
+下一处差异（第二组）	Diferencia siguiente (2.ª tecla)
+上一处差异（第二组）	Diferencia anterior (2.ª tecla)
+第一处差异	Primera diferencia
+当前差异	Diferencia actual
+最后一处差异	Última diferencia
+下一处冲突	Conflicto siguiente
+上一处冲突	Conflicto anterior
+下一处冲突（第二组）	Conflicto siguiente (2.ª tecla)
+上一处冲突（第二组）	Conflicto anterior (2.ª tecla)
+下一处左侧和中间的差异 / 选取左侧	Siguiente diferencia izquierda/centro / Elegir izquierda
+上一处左侧和中间的差异	Diferencia anterior izquierda/centro
+下一处左侧和右侧的差异 / 选取中间	Siguiente diferencia izquierda/derecha / Elegir centro
+上一处左侧和右侧的差异	Diferencia anterior izquierda/derecha
+下一处中间和右侧的差异 / 选取右侧	Siguiente diferencia centro/derecha / Elegir derecha
+上一处中间和右侧的差异	Diferencia anterior centro/derecha
+下一处只在左侧的差异	Siguiente diferencia solo izquierda
+上一处只在左侧的差异	Anterior diferencia solo izquierda
+下一处只在中间的差异	Siguiente diferencia solo centro
+上一处只在中间的差异	Anterior diferencia solo centro
+下一处只在右侧的差异	Siguiente diferencia solo derecha
+上一处只在右侧的差异	Anterior diferencia solo derecha
+复制到右侧	Copiar a la derecha
+复制到左侧	Copiar a la izquierda
+从左边一栏复制过来	Copiar aquí desde el panel izquierdo
+从右边一栏复制过来	Copiar aquí desde el panel derecho
+复制到右侧，跳到下一处	Copiar a la derecha y seguir
+复制到左侧，跳到下一处	Copiar a la izquierda y seguir
+自动合并	Combinar automáticamente
+选取左侧	Elegir izquierda
+选取中间（两栏时是右侧）	Elegir centro (derecha si son dos)
+选取右侧	Elegir derecha
+合并模式	Modo de combinación
+看上一个文件	Archivo anterior
+看下一个文件	Archivo siguiente
+退出程序	Salir de la app
+隐藏程序	Ocultar app
+隐藏其他程序	Ocultar otras
+最小化窗口	Minimizar ventana
+最小化全部窗口	Minimizar todas
+切换程序	Cambiar de app
+切换窗口	Cambiar de ventana
+截全屏	Captura de pantalla
+截一块屏幕	Captura de una zona
+截屏工具	Capturas
+聚焦搜索	Spotlight
+访达搜索	Buscar en el Finder
+切换输入法	Cambiar de teclado
+表情与符号	Emojis y símbolos
+显示或隐藏程序坞	Mostrar u ocultar el Dock
+强制退出	Forzar salida
+退出登录	Cerrar sesión
+锁定屏幕	Bloquear pantalla
+全屏	Pantalla completa
+旁白	VoiceOver
+辅助功能快捷键	Funciones de accesibilidad
+调度中心	Mission Control
+程序窗口	Ventanas de la app
+切换桌面	Cambiar de escritorio
+键盘控制菜单栏	Foco en la barra de menús
+键盘控制程序坞	Foco en el Dock
+键盘控制工具栏	Foco en la barra de herramientas
+键盘控制浮动窗口	Foco en la ventana flotante
+切换 Tab 键的走法	Cambiar cómo mueve Tab
+键盘控制状态菜单	Foco en los menús de estado
+显示桌面	Mostrar escritorio
+Ctrl 也被占用	Ctrl también está ocupado
+先保留 Ctrl	sigue con Ctrl
+{0} 是系统的“{what}”，{still}	{0} es «{what}» del sistema; {still}
+{0} 是系统的“{what}”	{0} es «{what}» del sistema
+和“{other}”重复	Igual que «{other}»
+命令行里这些没有用上：{0}	Sin usar en la línea de comandos: {0}
+比较完了	Comparación terminada
+内容完全相同。	El contenido es idéntico.
+只显示符合的行	Mostrar solo las líneas que coinciden
+文字、/正则/ 或 le: 条件	Texto, /regex/ o condición le:
+行里的文字	Texto en la línea
+等于	igual a
+不等于	distinto de
+小于	menor que
+小于等于	como máximo
+大于	mayor que
+大于等于	como mínimo
+左侧{name}右侧	Izquierda {name} derecha
+第 {n} 列	Columna {n}
+左右的文字	Texto a izquierda y derecha
+左右的数字	Números a izquierda y derecha
+左右的日期	Fechas a izquierda y derecha
+不到 {n} 个字	Menos de {n} caracteres
+{n} 个字以上	{n} caracteres o más
+{t}没有的行	Líneas que faltan: {t}
+不同的	Distintas
+相同的	Idénticas
+被忽略的差异	Diferencias ignoradas
+移动过的	Movidas
+有书签的	Con marcador
+加行的条件	Añadir condición de línea
+有这些字...	Con este texto...
+没有这些字...	Sin este texto...
+符合正则...	Coincide con una expresión regular...
+行的长度	Longitud de la línea
+词数...	Número de palabras...
+行号...	Número de línea...
+行的状态	Estado de la línea
+换行符	Fin de línea
+没有换行	Sin fin de línea
+加左右比较的条件	Añadir condición izquierda/derecha
+行的文字	Texto de la línea
+相同	Igual
+表格的列	Columnas de la tabla
+前后多显示	Mostrar alrededor
+1 行	1 línea
+3 行	3 líneas
+5 行	5 líneas
+7 行	7 líneas
+只要其中的	Solo una parte
+最后一个	El último
+前 5 个	Los 5 primeros
+前 5 个以后的	Tras los 5 primeros
+这一列里的文字	Texto en esta columna
+定位窗格	Panel de ubicación
+全部清除(L)	Borrar todo
+关闭输出窗格	Cerrar panel de salida
+新建(3 个窗格)	Nuevo (3 paneles)
+保存(S)	Guardar
+保存(E)	Guardar
+保存左侧(L)	Guardar izquierda
+保存中间(M)	Guardar centro
+保存右侧(R)	Guardar derecha
+保存合并结果(S)	Guardar resultado
+另存为(A)	Guardar como
+左侧另存为(L)...	Guardar izquierda como...
+中间另存为(M)...	Guardar centro como...
+右侧另存为(R)...	Guardar derecha como...
+另存合并结果(A)...	Guardar resultado como...
+打印(P)...	Imprimir...
+页面设置(U)...	Configurar página...
+打印预览(W)...	Vista previa de impresión...
+转换换行符为(C)	Convertir fin de línea a
+合并模式(G)	Modo de combinación
+重新加载(D)	Recargar
+重新比较为(M)	Comparar como
+选取下一段行内差异(D)	Siguiente diferencia en línea
+替换(C)...	Reemplazar...
+标记(M)...	Resaltados...
+高级	Avanzado
+复制并带上行号(C)	Copiar con números de línea
+切换书签(T)	Alternar marcador
+转到定义(D)	Ir a la definición
+缩放(Z)	Zoom
+放大(I)	Ampliar
+缩小(O)	Reducir
+正常(N)	Normal
+启用语法高亮	Activar resaltado de sintaxis
+差异上下文(D)	Líneas alrededor de las diferencias
+所有行(A)	Todas las líneas
+0 行(0)	0 líneas
+1 行(1)	1 línea
+3 行(3)	3 líneas
+5 行(5)	5 líneas
+7 行(7)	7 líneas
+9 行(9)	9 líneas
+在所有行和选过的行数之间切换(T)	Alternar entre todas y el número elegido
+反转，藏起不同的行(I)	Invertir: ocultar líneas distintas
+锁定窗格(L)	Bloquear paneles
+显示空白字符(V)	Mostrar espacios
+显示换行符(O)	Mostrar fin de línea
+显示行内差异(W)	Mostrar diferencias en línea
+显示行号(N)	Mostrar números de línea
+显示页边距(M)	Mostrar margen
+显示顶部标尺(P)	Mostrar regla
+自动换行(R)	Ajustar líneas
+垂直拆分(E)	Dividir verticalmente
+显示过滤器栏(Y)	Mostrar barra de filtro
+对比窗格(P)	Panel de detalle
+定位窗格(C)	Panel de ubicación
+合并结果窗格	Panel de resultado
+下一处冲突(X)	Conflicto siguiente
+上一处冲突(V)	Conflicto anterior
+高级(D)	Avanzado
+下一处左侧和中间不同	Diferencia siguiente izquierda/centro
+上一处左侧和中间不同	Diferencia anterior izquierda/centro
+下一处左侧和右侧不同	Diferencia siguiente izquierda/derecha
+上一处左侧和右侧不同	Diferencia anterior izquierda/derecha
+下一处中间和右侧不同	Diferencia siguiente centro/derecha
+上一处中间和右侧不同	Diferencia anterior centro/derecha
+下一处左侧独有	Siguiente diferencia solo izquierda
+上一处左侧独有	Anterior diferencia solo izquierda
+下一处中间独有	Siguiente diferencia solo centro
+上一处中间独有	Anterior diferencia solo centro
+下一处右侧独有	Siguiente diferencia solo derecha
+上一处右侧独有	Anterior diferencia solo derecha
+从左侧复制到	Copiar de la izquierda a
+从中间复制到	Copiar del centro a
+从右侧复制到	Copiar de la derecha a
+从左侧复制选中的行到	Copiar líneas elegidas de la izquierda a
+从中间复制选中的行到	Copiar líneas elegidas del centro a
+从右侧复制选中的行到	Copiar líneas elegidas de la derecha a
+从左侧复制	Copiar desde la izquierda
+从右侧复制	Copiar desde la derecha
+复制到右侧，跳到下一处(O)	Copiar a la derecha y seguir
+复制到左侧，跳到下一处(T)	Copiar a la izquierda y seguir
+全部复制到右侧(A)	Copiar todo a la derecha
+全部复制到左侧(Y)	Copiar todo a la izquierda
+开始合并(I)	Empezar a combinar
+结束合并	Terminar de combinar
+自动合并(U)	Combinar automáticamente
+添加同步点(S)	Añadir punto de sincronización
+去掉全部同步点(H)	Borrar puntos de sincronización
+关闭(O)	Cerrar
+全部关闭(S)	Cerrar todo
+切换窗格(P)	Cambiar de panel
+拆分(L)	Dividir
+水平平铺(H)	Mosaico horizontal
+垂直平铺(V)	Mosaico vertical
+层叠(C)	Cascada
+生成压缩包(A)...	Crear archivo comprimido...
+插件设置(L)...	Ajustes de complementos...
+对齐：自己指定	Alineación: elegir
+对齐：按文件名自动	Alineación: por nombre
+预比较：自己指定	Preproceso: elegir
+预比较：按文件名自动	Preproceso: por nombre
+解包：自己指定	Desempaquetado: elegir
+解包：按文件名自动	Desempaquetado: por nombre
+解包插件(U)	Complementos de desempaquetado
+经解包插件编辑(E)...	Editar con desempaquetador...
+预比较插件(P)	Complementos de preproceso
+指定预比较插件...	Elegir preproceso...
+对齐插件(A)	Complementos de alineación
+指定对齐插件...	Elegir alineación...
+脚本(S)	Scripts
+用脚本改写(T)...	Transformar con script...
+复制时用的脚本(C)	Script al copiar
+脚本	Scripts
+指定脚本...	Elegir script...
+重新读取插件(R)	Recargar complementos
+< 空 >	< vacío >
+纯文本	Texto sin formato
+按文件名判断	Según el nombre
+从中间复制	Copiar desde el centro
+从左侧复制选中的行	Copiar líneas elegidas desde la izquierda
+从中间复制选中的行	Copiar líneas elegidas desde el centro
+从右侧复制选中的行	Copiar líneas elegidas desde la derecha
+把选中的行复制到左侧	Copiar líneas elegidas a la izquierda
+把选中的行复制到中间	Copiar líneas elegidas al centro
+把选中的行复制到右侧	Copiar líneas elegidas a la derecha
+加到过滤器	Añadir a los filtros
+只看有选中文字的行	Mostrar solo líneas con el texto elegido
+不管有选中文字的行	Ignorar líneas con el texto elegido
+不管这种改动	Ignorar este tipo de cambio
+重复(R)	Repetir
+复制这处差异的左侧内容	Copiar el lado izquierdo de esta diferencia
+复制这处差异的中间内容	Copiar el centro de esta diferencia
+复制这处差异的右侧内容	Copiar el lado derecho de esta diferencia
+转到左侧和中间之间移动的行	Ir a la línea movida entre izquierda y centro
+转到中间和右侧之间移动的行	Ir a la línea movida entre centro y derecha
+转到移动后的行	Ir a la línea movida
+打开(O)	Abrir
+跟随系统(S)	Como el sistema
+nmerge 帮助(W)	Ayuda de nmerge
+更新记录(R)	Novedades
+界面语言(T)	Idioma
+配置(C)	Configuración
+关于 nmerge(A)...	Acerca de nmerge...
+转到差异处(G)	Ir a la diferencia
+转到(O)...	Ir a...
+点击时移动光标(M)	Mover el cursor al hacer clic
+不显示移动的行块(N)	Ocultar bloques movidos
+显示移动的行块(A)	Mostrar bloques movidos
+各行原来的换行符	Fin de línea original
+第一行当作标题	Primera fila como encabezado
+各列恢复自动宽度	Ajustar anchos de columna
+不比较这一列	No comparar esta columna
+各栏都不比较	En ningún panel
+只有这一栏不比较（别的文件没有这一列）	Solo en este panel (los demás no la tienen)
+全部恢复	Restablecer todas
+对齐时不看这一列	No alinear con esta columna
+各栏都不看	En todos los paneles
+只有这一栏不看（别的文件没有这一列）	Solo en este panel (los demás no la tienen)
+按这一列筛选	Filtrar por esta columna
+文字...	Texto...
+数字...	Número...
+日期...	Fecha...
+打开左侧文件...	Abrir archivo izquierdo...
+打开中间文件...	Abrir archivo central...
+打开右侧文件...	Abrir archivo derecho...
+菜单栏	Barra de menús
+〈这里有冲突，还没选〉	<conflicto, sin elegir>
+〈这里不同，还没选〉	<diferencia, sin elegir>
+〈所选的一侧这里没有行〉	<el lado elegido no tiene líneas aquí>
+没有差异，不用合并	Sin diferencias, nada que combinar
+开始合并：给每处差异选取一侧	Combinación iniciada: elige un lado para cada diferencia
+合并还没做完，有 {open} 处没有选。\n不保存的话，合并结果会丢掉。	La combinación no ha terminado; quedan: {open}.\nSi no guardas, se perderá el resultado.
+合并结果还没有保存。	El resultado no se ha guardado.
+保存合并结果？	¿Guardar el resultado?
+合并已结束	Combinación terminada
+先选中一处差异	Elige antes una diferencia
+自动合并了 {count} 处，还有 {conflicts} 处冲突	Automáticas: {count}; conflictos pendientes: {conflicts}
+还有 {open} 处没有选。\n其中的冲突会写成冲突标记（<<<<<<<），以后可以重新打开接着合并；不冲突的取改过的那一侧。	Sin elegir: {open}.\nLos conflictos se escribirán con marcas (<<<<<<<) para seguir después; en lo demás se toma el lado cambiado.
+还没合并完，现在就保存？	No ha terminado. ¿Guardar ahora?
+合并结果另存为	Guardar resultado como
+合并结果	Resultado
+不能再往回撤销了	No hay nada más que deshacer
+先给这处差异选取一侧，再修改	Elige un lado antes de editar
+中	Mediana
+改	E
+？	?
+{0}合并结果	{0}Resultado
+冲突：{0}，没选的：{1}	Conflictos: {0}, sin elegir: {1}
+还没定保存位置	Sin ubicación aún
+行：{0}  列：{1}	Lín.: {0}  Col.: {1}
+结果的换行符	Fin de línea del resultado
+选取中间	Elegir centro
+没解决的冲突都取左侧	Izquierda para todos los conflictos
+没解决的冲突都取中间	Centro para todos los conflictos
+没解决的冲突都取右侧	Derecha para todos los conflictos
+普通格式 (Normal)	Normal
+带上下文 (Context)	Contexto (Context)
+统一格式 (Unified)	Unificado (Unified)
+Letter（信纸）	Carta
+CSV（逗号分隔）	CSV (comas)
+制表符分隔的文本	Texto con tabuladores
+简单 HTML	HTML sencillo
+简单 XML	XML sencillo
+请填写报告文件，或选择复制到剪贴板。	Indica un archivo o elige copiar al portapapeles.
+已有同名的报告，要覆盖它吗？	Ya existe un informe con ese nombre. ¿Sobrescribirlo?
+报告没有写成	No se ha escrito el informe
+请填写结果文件，或选择复制到剪贴板。	Indica un archivo o elige copiar al portapapeles.
+请写完整路径，现在写的是：{0}	Escribe la ruta completa. Ahora es: {0}
+已有同名的补丁文件，要覆盖它吗？	Ya existe un parche con ese nombre. ¿Sobrescribirlo?
+无法创建补丁	No se puede crear el parche
+所选的文件没有差异，补丁是空的。	Los archivos no tienen diferencias; el parche está vacío.
+报告已写好	Informe escrito
+无法打开报告	No se puede abrir el informe
+无法打印	No se puede imprimir
+光标不在名字上	El cursor no está sobre un nombre
+找不到“{name}”的定义	No se encuentra la definición de «{name}»
+没有打开浏览器	No se ha abierto el navegador
+nmerge {0}\n系统：{1} {2}\n设置文件夹：{3}\n\n	nmerge {0}\nSistema: {1} {2}\nCarpeta de ajustes: {3}\n\n
+无法打开外部编辑器	No se puede abrir el editor externo
+用哪个程序打开	Con qué programa abrir
+无法用这个程序打开	No se puede abrir con este programa
+无法打开系统的右键菜单	No se puede abrir el menú del sistema
+无法复制到剪贴板	No se puede copiar al portapapeles
+{tool} 没有成功	{tool} ha fallado
+Linux 上需要先装 wl-clipboard（Wayland）或 xclip（X11）。	En Linux hace falta wl-clipboard (Wayland) o xclip (X11).
+{0}文件：{1}	Archivo {0}: {1}
+编辑标题	Editar título
+标题（空着就显示路径）：	Título (vacío muestra la ruta):
+编辑路径	Editar ruta
+打开这个路径：	Abrir esta ruta:
+找不到	No encontrado
+复制完整路径(F)	Copiar ruta completa
+复制文件名(N)	Copiar nombres
+编辑标题(E)...	Editar título...
+编辑路径(P)...	Editar ruta...
+最近的文件夹(I)	Carpetas recientes
+最近的文件(I)	Archivos recientes
+解包	Desempaquetado
+预比较	Preproceso
+对齐	Alineación
+编辑脚本	Script de edición
+不用	Ninguno
+看设置自动选	Automático según los ajustes
+插件重新读过了	Complementos recargados
+{0}插件没有用上：{e}	Complemento no usado ({0}): {e}
+文字刚才又改过，脚本没有用上	El texto ha cambiado mientras tanto; no se aplicó el script
+脚本没有完成	El script no ha terminado
+用于复制的脚本出错了：{e}	Error del script de copia: {e}
+无法打开项目	No se puede abrir el proyecto
+保存项目	Guardar proyecto
+无法保存项目	No se puede guardar el proyecto
+标尺	Regla
+有“{text}”的行不再算差异	Las líneas con «{text}» ya no cuentan
+光标不在行内差异上	El cursor no está sobre una diferencia en línea
+“{find}”改成“{with}”不再算差异	El cambio de «{find}» a «{with}» ya no cuenta
+先选中一段文字	Selecciona antes un texto
+没有找到“{query}”。	No se encuentra «{query}».
+已经到头，没有更多匹配。	Se ha llegado al final; no hay más.
+没有匹配	Sin resultados
+第 {0} 个，共 {n} 个	{0} de {n}
+共 {n} 个匹配	Resultados: {n}
+当前窗格是只读的	El panel actual es de solo lectura
+替换了 {0} 处	Reemplazos: {0}
+没有书签	Sin marcadores
+已去掉同步点	Punto de sincronización quitado
+这几行不能加同步点：开头不行，也不能与已有的同步点交叉	Aquí no es posible: ni en la primera línea ni cruzando otro punto
+已添加同步点：从各栏光标所在的行起，前后分开比较	Punto añadido: antes y después de los cursores se compara por separado
+不关闭	No cerrar
+关闭标签，没有标签时关闭主窗口	Cerrar la pestaña, o la ventana si no hay ninguna
+只关闭标签	Cerrar solo pestañas
+只有一个标签时关闭主窗口	Cerrar la ventana si solo queda una pestaña
+先询问	Preguntar antes
+回到窗口时自动加载	Recargar al volver a la ventana
+整处差异	Toda la diferencia
+碰到的行内差异	Diferencias en línea que toca
+碰到的整行	Líneas que toca
+正好选中的字	Solo los caracteres elegidos
+选中的文件不在同一个文件夹里，系统没有它们共同的菜单。	Los archivos están en carpetas distintas; no hay un menú común.
+上下两排的分隔条	Separador superior e inferior
+下面的{0}	Abajo {0}
+行：{0}  列：{1}/{2}	Lín.: {0}  Col.: {1}/{2}
+第 {n} 处差异（共 {total} 处）	Diferencia {n} de {total}
+有 {total} 处差异	Diferencias: {total}
+文本相同，编码不同	Mismo texto, distinta codificación
+比较的设置在合并结束后生效	Los ajustes se aplicarán tras combinar
+选中的行里没有差异	No hay diferencias en las líneas elegidas
+差异里有藏起来的行，先清掉过滤条件再复制	Hay líneas ocultas; borra antes el filtro
+这一栏	Este panel
+{place}已经改过，要重新自动合并请先撤销或重新加载	Ya modificado ({place}); deshaz o recarga antes de combinar otra vez
+自动合并了 {0} 处，还有 {conflicts} 处冲突	Automáticas: {0}; conflictos pendientes: {conflicts}
+几个文件的换行符不同	Los archivos tienen distinto fin de línea
+每一行都会算作差异。这次比较要忽略换行符的不同吗？	Todas las líneas contarían como distintas. ¿Ignorar el fin de línea en esta comparación?
+忽略	Ignorar
+不忽略	No ignorar
+{kind}：{name}	{kind}:{name}
+对方的	Suyo
+共同祖先	Antecesor común
+自己的	Mío
+列标题	Encabezados de columna
+把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择	Suelta aquí dos archivos o carpetas, o pulsa Ctrl+O para elegirlos
+重作 (Ctrl+Y)	Rehacer (Ctrl+Y)
+选取下一段行内差异 (F4)	Siguiente diferencia en línea (F4)
+下一处冲突 (Alt+Shift+Down)	Conflicto siguiente (Alt+Shift+Down)
+上一处冲突 (Alt+Shift+Up)	Conflicto anterior (Alt+Shift+Up)
+选取左侧 (Ctrl+Shift+1)	Elegir izquierda (Ctrl+Shift+1)
+选取中间 (Ctrl+Shift+2)	Elegir centro (Ctrl+Shift+2)
+选取右侧 (Ctrl+Shift+3)	Elegir derecha (Ctrl+Shift+3)
+选取右侧 (Ctrl+Shift+2)	Elegir derecha (Ctrl+Shift+2)
+复制到右侧，跳到下一处 (Ctrl+Alt+Right)	Copiar a la derecha y seguir (Ctrl+Alt+Right)
+复制到左侧，跳到下一处 (Ctrl+Alt+Left)	Copiar a la izquierda y seguir (Ctrl+Alt+Left)
+全部复制到右侧	Copiar todo a la derecha
+全部复制到左侧	Copiar todo a la izquierda
+自动合并 (Ctrl+Alt+M)	Combinar automáticamente (Ctrl+Alt+M)
+第一个文件	Primer archivo
+看上一个文件 (Ctrl+F7)	Archivo anterior (Ctrl+F7)
+看下一个文件 (Ctrl+F8)	Archivo siguiente (Ctrl+F8)
+最后一个文件	Último archivo
+新建的更多选项	Más opciones de nuevo
+打开的更多选项	Más opciones de abrir
+保存的更多选项	Más opciones de guardar
+比较选项	Opciones de comparación
+关键字	Palabras clave
+函数名和类名	Funciones y clases
+注释	Comentarios
+数字和常量	Números y constantes
+操作符	Operadores
+字符串	Cadenas
+属性和参数	Atributos y parámetros
+类型和内置的	Tipos e integrados
+浅色	Claro
+深色	Oscuro
+跟随系统	Como el sistema
+深色蓝橙	Oscuro, azul y naranja
+柔和	Suave
+蓝橙	Azul y naranja
+垂直滚动条	Barra de desplazamiento vertical
+水平滚动条	Barra de desplazamiento horizontal
+浏览器没有交出截图（{status}）	El navegador no ha devuelto la captura ({status})
+浏览器一分钟还没有截好	La captura ha tardado más de un minuto
+截图(S)	Captura
+整页截图(F)	Captura de la página entera
+网页源码(H)	Código de la página
+文字(T)	Texto
+用到的文件(R)	Archivos usados
+启用(E)	Activar
+适应窗格(F)	Ajustar al panel
+标出差异(V)	Resaltar diferencias
+大小(S)	Tamaño
+同步动作(E)	Sincronizar
+后退(B)	Atrás
+前进(F)	Adelante
+重新打开(R)	Recargar
+各栏分开存浏览数据(A)	Datos separados para cada panel
+清除这些网站的数据(D)	Borrar datos de estos sitios
+选择网页文件	Elegir un archivo de página web
+清掉了这几个网站的 Cookie 和存储	Se han borrado las cookies y los datos de estos sitios
+正在从网页取内容……	Leyendo las páginas…
+没有取到网页的内容	No se pueden leer las páginas
+截图要用电脑上的 Edge 或 Chrome，没有找到。	Las capturas necesitan Edge o Chrome; no se han encontrado.
+{url}：{e}	{url}:{e}
+这些文件没有取到：\n{0}	No se han podido obtener estos archivos:\n{0}
+没有别的差异了	No hay más diferencias
+没有这个文件	No existe el archivo
+滚动(S)	Desplazamiento
+点击(C)	Clics
+输入(I)	Escritura
+后退和前进(G)	Atrás y adelante
+正在等网页打开	Esperando la página
+文字完全相同	El texto es idéntico
+正在打开……  {title}	Abriendo…  {title}
+比较 ▾	Comparar ▾
+适应窗格	Ajustar al panel
+宽	Ancho
+高	Alto
+缩放：	Zoom:
+浏览器标识：	User agent:
+浏览器标识	User agent
+同步动作	Sincronizar
+同步动作 ▾	Sincronizar ▾
+左侧的地址	Dirección izquierda
+中间的地址	Dirección centro
+右侧的地址	Dirección derecha
+后退	Atrás
+前进	Adelante
+重新打开	Recargar
+网页打不开：{e}	No se puede abrir la página: {e}
+这台电脑上没有能显示网页的组件：{e}	Este equipo no tiene el componente para mostrar páginas web: {e}
+{0}{1}	{1} ({0})

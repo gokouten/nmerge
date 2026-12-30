@@ -14,6 +14,7 @@ use crate::{
         theme,
     },
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 要复制或移动什么。来源和去处都是名字加路径。
 #[derive(Clone)]
@@ -26,7 +27,7 @@ pub struct Transfer {
 
 /// 问要不要做；用户选“是”时调用 `go`，参数是以后不用再问。
 pub fn confirm_transfer(what: Transfer, go: impl Fn(bool) + Clone + 'static) {
-    let title = if what.moving { "确认移动" } else { "确认复制" };
+    let title = if what.moving { tr("确认移动") } else { tr("确认复制") };
     open_dialog("transfer", title, (285.0, 115.0), move || {
         let quiet = signal(false);
         let go = go.clone();
@@ -34,15 +35,15 @@ pub fn confirm_transfer(what: Transfer, go: impl Fn(bool) + Clone + 'static) {
             close();
             go(quiet.get_untracked());
         };
-        let act = if what.moving { "移动" } else { "复制" };
+        let act = if what.moving { tr("移动") } else { tr("复制") };
         let path = |place, name: &'static str, value: &str| field(place, name, signal(value.to_owned()), false, || {}).into_element();
         view().flex_1().children([
             icon((7.0, 7.0, 20.0, 20.0), Icon::Entry { folder: true, mark: Mark::Different }).into_element(),
-            label((45.0, 7.0, 233.0, 10.0), format!("{act}这 {} 个条目？", what.count)).into_element(),
-            label((46.0, 19.0, 231.0, 10.0), format!("从{}", what.from.0)).into_element(),
-            path((45.0, 29.0, 233.0, 14.0), "来源", &what.from.1),
-            label((46.0, 48.0, 230.0, 10.0), format!("到{}", what.to.0)).into_element(),
-            path((46.0, 58.0, 232.0, 14.0), "去处", &what.to.1),
+            label((45.0, 7.0, 233.0, 10.0), fill!("{act}这 {0} 个条目？", act, [what.count])).into_element(),
+            label((46.0, 19.0, 231.0, 10.0), fill!("从{0}", [what.from.0])).into_element(),
+            path((45.0, 29.0, 233.0, 14.0), tr("来源"), &what.from.1),
+            label((46.0, 48.0, 230.0, 10.0), fill!("到{0}", [what.to.0])).into_element(),
+            path((46.0, 58.0, 232.0, 14.0), tr("去处"), &what.to.1),
             check((46.0, 81.0, 232.0, 10.0), "以后直接执行，不用问我", move || quiet.get(), move |v| quiet.set(v)).into_element(),
             push((174.0, 95.0, 50.0, 14.0), "是", true, yes).into_element(),
             push((228.0, 95.0, 50.0, 14.0), "否", false, close).into_element(),
@@ -91,7 +92,7 @@ pub fn columns(shared: Shared, three: bool) {
                 .bg(move || if chosen.get() == index.get() { theme::CHROME_PRESSED } else { theme::EDITOR })
                 .child(
                     checkbox()
-                        .accessibility_label(column.title)
+                        .accessibility_label(column.title())
                         .checked(on)
                         .on_change(move |v: &bool| {
                             chosen.set(index.get_untracked());
@@ -109,12 +110,12 @@ pub fn columns(shared: Shared, three: bool) {
                         .pl(px(6.0))
                         .justify_center()
                         .on_press(move || chosen.set(index.get_untracked()))
-                        .child(words(column.title)),
+                        .child(words(column.title())),
                 )
         };
         let about = move || {
             let key = order.with(|o| o[chosen.get()].0);
-            SharedString::from(columns::find(key).map_or("", |c| c.about))
+            SharedString::from(columns::find(key).map_or_else(String::new, |c| c.about()))
         };
         view()
             .flex_1()
@@ -196,7 +197,7 @@ fn properties(now: Vec<&'static str>, on_ok: impl Fn(Vec<&'static str>) + Clone 
                 let shown = open.with(|o| o.contains(&group));
                 let turn = move || open.update(|o| if shown { o.retain(|g| *g != group) } else { o.push(group) });
                 let mark = button()
-                    .accessibility_label(format!("{}{group}", if shown { "收起" } else { "展开" }))
+                    .accessibility_label(format!("{}{group}", if shown { tr("收起") } else { tr("展开") }))
                     .w(px(18.0))
                     .h(px(20.0))
                     .items_center()
@@ -206,14 +207,14 @@ fn properties(now: Vec<&'static str>, on_ok: impl Fn(Vec<&'static str>) + Clone 
                 let title = line(left, group, group, 4.0, Box::new(turn)).flex_1().child(words(group));
                 rows.push(view().flex_row().child(mark).child(title).into_element());
                 for p in PROPERTIES.iter().filter(|p| shown && p.group == group) {
-                    rows.push(line(left, p.key, p.title, 36.0, Box::new(add)).child(words(p.title)).into_element());
+                    rows.push(line(left, p.key, tr(p.title), 36.0, Box::new(add)).child(words(tr(p.title))).into_element());
                 }
             }
             view().children(rows)
         };
         let chosen = move || {
             let rows = picked.get().into_iter().filter_map(|key| PROPERTIES.iter().find(|p| p.key == key));
-            view().children(rows.map(|p| line(right, p.key, p.title, 6.0, Box::new(remove)).child(words(p.title))))
+            view().children(rows.map(|p| line(right, p.key, tr(p.title), 6.0, Box::new(remove)).child(words(tr(p.title)))))
         };
         let pane = |(x, y, w, h): (f32, f32, f32, f32)| {
             scroll()
@@ -273,10 +274,10 @@ pub fn statistics(folder: Folder) {
                 Side::Middle => Mark::Middle,
                 Side::Right => Mark::Right,
             };
-            alone.push((Status::Only(side), mark, format!("{}：", side_name(side))));
+            alone.push((Status::Only(side), mark, fill!("{0}：", [side_name(side)])));
         }
         if three {
-            let missing = |&side: &Side| (Status::Missing(side), Mark::Missing(side), format!("{}没有：", side_name(side)));
+            let missing = |&side: &Side| (Status::Missing(side), Mark::Missing(side), fill!("{0}没有：", [side_name(side)]));
             alone.extend(folder.sides().iter().map(missing));
         }
         let mut rows: Vec<AnyElement> = Vec::new();
@@ -291,14 +292,14 @@ pub fn statistics(folder: Folder) {
         view()
             .flex_1()
             .children([
-                label((72.0, 7.0, 38.0, 10.0), "文件夹：").into_element(),
-                label((131.0, 7.0, 39.0, 10.0), "文件：").into_element(),
+                label((72.0, 7.0, 38.0, 10.0), tr("文件夹：")).into_element(),
+                label((131.0, 7.0, 39.0, 10.0), tr("文件：")).into_element(),
                 group((7.0, 15.0, 186.0, 40.0), "不同").into_element(),
-                label((10.0, 40.0, 56.0, 10.0), "二进制：").into_element(),
+                label((10.0, 40.0, 56.0, 10.0), tr("二进制：")).into_element(),
                 group((7.0, 55.0, 186.0, 40.0 + extra), "仅在单侧").into_element(),
                 group((7.0, 95.0 + extra, 186.0, 40.0), "完全相同").into_element(),
-                label((10.0, 119.0 + extra, 56.0, 10.0), "二进制：").into_element(),
-                label((13.0, 148.0 + extra, 56.0, 10.0), "总计：").into_element(),
+                label((10.0, 119.0 + extra, 56.0, 10.0), tr("二进制：")).into_element(),
+                label((13.0, 148.0 + extra, 56.0, 10.0), tr("总计：")).into_element(),
                 label((87.0, 147.0 + extra, 38.0, 10.0), folders).into_element(),
                 label((146.0, 147.0 + extra, 38.0, 10.0), files).into_element(),
                 push((200.0, 146.0 + extra, 50.0, 14.0), "关闭", true, close).into_element(),

@@ -62,7 +62,7 @@ fn around(line: &Line) -> Place {
 
 #[cfg(windows)]
 mod system {
-    use nmerge_core::Picture;
+    use nmerge_core::{Picture, lang::tr};
     use windows::{
         Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
         Media::Ocr::OcrEngine,
@@ -73,7 +73,7 @@ mod system {
 
     pub fn read(picture: &Picture) -> Result<Vec<Line>, String> {
         let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-            .map_err(|_| "Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 → 语言和区域”给用的语言加上“光学字符识别”。")?;
+            .map_err(|_| tr("Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 → 语言和区域”给用的语言加上“光学字符识别”。"))?;
         recognize(&engine, picture).map_err(|e| e.message())
     }
 
@@ -151,12 +151,12 @@ mod system {
 mod system {
     use std::process::Command;
 
-    use nmerge_core::Picture;
+    use nmerge_core::{Picture, lang::tr};
 
     use super::Line;
 
     pub fn read(picture: &Picture) -> Result<Vec<Line>, String> {
-        let missing = |_| "认字要用 Tesseract，没有找到。请先安装 tesseract-ocr，认中文再装 tesseract-ocr-chi-sim。".to_owned();
+        let missing = |_| tr("认字要用 Tesseract，没有找到。请先安装 tesseract-ocr，认中文再装 tesseract-ocr-chi-sim。").to_owned();
         let known = Command::new("tesseract").arg("--list-langs").output().map_err(missing)?;
         let known = String::from_utf8_lossy(&known.stdout).into_owned();
         let wanted: Vec<&str> = ["chi_sim", "eng"].into_iter().filter(|l| known.lines().any(|k| k.trim() == *l)).collect();
@@ -183,7 +183,7 @@ fn kept(picture: &Picture) -> Result<std::path::PathBuf, String> {
     let folder = crate::app::scratch();
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let file = folder.join("ocr.png");
-    std::fs::write(&file, picture.png().ok_or("图像太大")?).map_err(|e| e.to_string())?;
+    std::fs::write(&file, picture.png().ok_or(nmerge_core::lang::tr("图像太大"))?).map_err(|e| e.to_string())?;
     Ok(file)
 }
 

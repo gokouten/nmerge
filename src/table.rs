@@ -13,6 +13,7 @@ use crate::{
     store::Store,
     ui::{form::words, theme},
 };
+use nmerge_core::lang::tr;
 
 /// 选项里“表格”一页的设置。
 #[derive(Clone, PartialEq, Debug)]
@@ -318,7 +319,7 @@ pub fn header(store: Store, side: Side) -> impl IntoElement {
         .h(px(20.0))
         .overflow_hidden()
         .bg(theme::MARGIN)
-        .label("列标题")
+        .label(move || tr("列标题"))
         .child(sample("0", |a, w| a.narrow = w))
         .child(sample("中", |a, w| a.wide = w))
         .child(

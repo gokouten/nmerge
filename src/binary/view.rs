@@ -11,6 +11,7 @@ use crate::{
     status::cell,
     ui::{scrollbar::{THICK, scrollbar, wheel}, theme::{self, Shade}},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 用这么多个字量出一个字的宽度。
 const SAMPLE: usize = 64;
@@ -79,7 +80,7 @@ fn body(b: Binaries, side: Side, advance: Signal<f32>) -> impl IntoElement {
         .min_w(px(0.0))
         .overflow_hidden()
         .bg(theme::EDITOR)
-        .label("十六进制")
+        .label(move || tr("十六进制"))
         .cursor(Cursor::Text)
         .focusable(true)
         .on_layout(move |r: &Bounds<Points>| {
@@ -228,18 +229,18 @@ fn draw(b: Binaries, side: Side, advance: f32) -> Painter {
 fn status(b: Binaries, side: Side) -> SharedString {
     let bytes: crate::files::Held<Bytes> = b.bytes(side);
     let caret = b.caret.get();
-    let value = bytes.get(caret).map_or_else(|| "末尾".to_owned(), |v| format!("值 {v:02X} ({v})"));
-    let chosen = b.selection().map_or_else(String::new, |s| format!("  选了 {} 个字节", s.len()));
-    let mode = if b.inserting.get() { "插入" } else { "改写" };
-    let mark = b.bookmarks.with(|all| all.iter().find(|(at, _)| *at == caret).map_or_else(String::new, |(_, name)| format!("  书签 {name}")));
-    SharedString::from(format!("位置 {caret:X} ({caret})  {value}{chosen}{mark}  {mode}  共 {} 字节", bytes.len()))
+    let value = bytes.get(caret).map_or_else(|| tr("末尾").to_owned(), |v| fill!("值 {0} ({v})", v, [format!("{v:02X}")]));
+    let chosen = b.selection().map_or_else(String::new, |s| fill!("  选了 {0} 个字节", [s.len()]));
+    let mode = if b.inserting.get() { tr("插入") } else { tr("改写") };
+    let mark = b.bookmarks.with(|all| all.iter().find(|(at, _)| *at == caret).map_or_else(String::new, |(_, name)| fill!("  书签 {name}", name)));
+    SharedString::from(fill!("位置 {0} ({caret})  {value}{chosen}{mark}  {mode}  共 {1} 字节", caret, value, chosen, mark, mode, [format!("{caret:X}"), bytes.len()]))
 }
 
 fn context(b: Binaries, side: Side) -> Vec<nsh_core::element::desktop::MenuItem> {
     let to = |s: Side| match s {
-        Side::Left => "复制到左侧(L)",
-        Side::Middle => "复制到中间",
-        Side::Right => "复制到右侧(R)",
+        Side::Left => tr("复制到左侧(L)"),
+        Side::Middle => tr("复制到中间"),
+        Side::Right => tr("复制到右侧(R)"),
     };
     let mut rows: Vec<_> = b.files.sides().iter().filter(|s| **s != side).map(|s| Run(to(*s), CopyBetween(side, *s))).collect();
     rows.extend([

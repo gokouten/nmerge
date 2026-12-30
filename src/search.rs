@@ -5,6 +5,7 @@ use nsh_base::editor::{EditorCommand, EditorPosition, EditorSearch, EditorSearch
 use nsh_core::prelude::*;
 
 use crate::store::Store;
+use nmerge_core::lang::{fill, tr};
 
 /// 查找对话框的内容。查找和替换共用，关掉再开还在。
 #[derive(Clone, Copy)]
@@ -75,17 +76,17 @@ impl Store {
         let after = api.selections();
         let (Some(from), Some(to)) = (before.last(), after.last()) else { return false };
         if self.find.result.with_untracked(|r| r.count == 0) {
-            self.say(format!("没有找到“{query}”。"));
+            self.say(fill!("没有找到“{query}”。", query));
             return false;
         }
         let wrapped = if forward { place(to) <= place(from) && before != after } else { place(to) >= place(from) && before != after };
         // 只有一个匹配且已选中时，选区不动，也算转了一圈。
         if self.find.stop_at_end.get_untracked() && (wrapped || (before == after && from.anchor != from.head)) {
             api.set_selections(before);
-            self.say("已经到头，没有更多匹配。");
+            self.say(tr("已经到头，没有更多匹配。"));
             return false;
         }
-        self.say("就绪");
+        self.say("");
         true
     }
 
@@ -95,10 +96,10 @@ impl Store {
             return SharedString::default();
         }
         self.find.result.with(|r| match (&r.error, r.count, r.current) {
-            (Some(_), ..) => "正则表达式有误".into(),
-            (_, 0, _) => "没有匹配".into(),
-            (_, n, Some(i)) => format!("第 {} 个，共 {n} 个", i + 1).into(),
-            (_, n, _) => format!("共 {n} 个匹配").into(),
+            (Some(_), ..) => tr("正则表达式有误").into(),
+            (_, 0, _) => tr("没有匹配").into(),
+            (_, n, Some(i)) => fill!("第 {0} 个，共 {n} 个", n, [i + 1]).into(),
+            (_, n, _) => fill!("共 {n} 个匹配", n).into(),
         })
     }
 
@@ -106,7 +107,7 @@ impl Store {
         let side = self.active.get_untracked();
         let writable = !self.pane(side).read_only.get_untracked();
         if !writable {
-            self.say("当前窗格是只读的");
+            self.say(tr("当前窗格是只读的"));
         }
         writable
     }
@@ -129,7 +130,7 @@ impl Store {
         let Some(api) = self.pane(side).api().filter(|_| self.writable()) else { return };
         let done = api.replace_all(self.find.replacement.get_untracked());
         self.edited(side, api.value().into());
-        self.say(format!("替换了 {} 处", done.count));
+        self.say(fill!("替换了 {0} 处", [done.count]));
     }
 
     // 书签
@@ -157,7 +158,7 @@ impl Store {
         });
         match target {
             Some(line) => self.go_to_line(side, line),
-            None => self.say("没有书签"),
+            None => self.say(tr("没有书签")),
         }
     }
 
@@ -180,7 +181,7 @@ impl Store {
         let mut points = self.sync.get_untracked();
         if let Some(i) = points.iter().position(|p| p[active] == point[active]) {
             points.remove(i);
-            self.say("已去掉同步点");
+            self.say(tr("已去掉同步点"));
         } else {
             points.push(point);
             points.sort_by_key(|p| p[active]);
@@ -190,9 +191,9 @@ impl Store {
                 lines[0] > 0 && lines.is_sorted_by(|a, b| a < b) && (lines[lines.len() - 1] as usize) < counts[s]
             });
             if !in_order {
-                return self.say("这几行不能加同步点：开头不行，也不能与已有的同步点交叉");
+                return self.say(tr("这几行不能加同步点：开头不行，也不能与已有的同步点交叉"));
             }
-            self.say("已添加同步点：从各栏光标所在的行起，前后分开比较");
+            self.say(tr("已添加同步点：从各栏光标所在的行起，前后分开比较"));
         }
         self.sync.set(points);
     }
@@ -209,7 +210,7 @@ impl Store {
         let Some(api) = pane.api() else { return };
         let count = self.find.result.with_untracked(|r| r.count);
         if count == 0 {
-            self.say("没有匹配");
+            self.say(tr("没有匹配"));
             return;
         }
         // 编辑器不给出全部匹配的位置，只能逐个走一遍再回到原处。

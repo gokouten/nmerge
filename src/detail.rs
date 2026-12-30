@@ -5,6 +5,7 @@ use nsh_base::{editor, editor::EditorDecoration};
 use nsh_core::prelude::*;
 
 use crate::{pane::{Look, blank, decorations, columns, share}, store::{Store, side_name}, ui::theme};
+use nmerge_core::lang::{fill, tr};
 
 pub fn diff_pane(store: Store) -> impl IntoElement {
     // 这里总是左右排，上下排的时候那边的长度对不上。
@@ -19,7 +20,7 @@ pub fn diff_pane(store: Store) -> impl IntoElement {
                 .px_1()
                 .justify_center()
                 .bg(theme::INACTIVE_HEADER)
-                .child(text("对比窗格").text_size(theme::UI_TEXT).text_color(theme::TEXT)),
+                .child(text(|| tr("对比窗格")).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
         .child(
             view()
@@ -43,7 +44,7 @@ fn half(store: Store, side: Side) -> impl IntoElement {
         })
     });
     editor()
-        .accessibility_label(format!("选中的差异，{}", side_name(side)))
+        .accessibility_label(move || Some(SharedString::from(fill!("选中的差异，{0}", [side_name(side)]))))
         .value(move || Some(shown.get()))
         .read_only(true)
         .line_numbers(false)

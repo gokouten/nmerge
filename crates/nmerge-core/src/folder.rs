@@ -15,6 +15,7 @@ use std::{
 };
 
 use crate::{Choice, Choices, CommentStyle, Comparison, Condition, Context, Facts, Filter, ImageError, ImageFile, Odd, Options, PluginKind, Plugins, Rules, Side, TextFile, properties::{self, Values}, renames::Renames};
+use crate::lang::tr;
 
 /// 怎样判断两个文件是否相同，与 WinMerge 的“比较方法”一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -606,7 +607,7 @@ fn compare_contents(
         return Verdict::of(&sides, same_bytes);
     };
     for (side, file) in sides.iter().zip(&texts) {
-        let eol = if file.is_mixed_eol() { "混合" } else { file.eol().as_str() };
+        let eol = if file.is_mixed_eol() { tr("混合") } else { file.eol().as_str() };
         details.encodings[side.index()] = Some(file.encoding_name());
         details.eols[side.index()] = file.text.contains('\n').then_some(eol);
     }

@@ -3,6 +3,8 @@
 use nsh_base::{button, tooltip};
 use nsh_core::prelude::*;
 
+use nmerge_core::lang::tr;
+
 use super::{icons::Icon, theme};
 
 /// 工具栏图标的大小（WinMerge 的“小、中、大、特大”）。
@@ -55,7 +57,7 @@ pub fn tool_button(
     let pad = if icon == Icon::Caret { px(1.0) } else { px(4.0) };
     let width = if icon == Icon::Caret { px(10.0) } else { size.icon() };
     button()
-        .accessibility_label(label)
+        .accessibility_label(move || Some(SharedString::from(tr(label))))
         .disabled(move || !enabled())
         .on_press(on_press)
         .py(px(4.0))
@@ -75,6 +77,6 @@ pub fn tool_button(
                 .bg(theme::EDITOR)
                 .border_1()
                 .border_color(theme::LINE)
-                .child(text(move || crate::keys::keys_in(label)).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
+                .child(text(move || crate::keys::keys_in(tr(label))).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
 }

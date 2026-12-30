@@ -71,7 +71,7 @@ impl Default for Colors {
     }
 }
 
-/// 自带的方案。浅色的“默认”是 WinMerge 默认配色的数值，其余是自己配的。
+/// 自带的方案；名字存进设置，显示时再翻译。浅色的“默认”是 WinMerge 默认配色的数值，其余是自己配的。
 pub fn built_in(dark: bool) -> Vec<Scheme> {
     let scheme = |name: &str, colors: [(u32, u32); 9]| Scheme {
         name: name.to_owned(),

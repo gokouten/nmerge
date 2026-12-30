@@ -1,0 +1,1860 @@
+不认识这种压缩包	Unknown kind of archive
+看不懂“{0}”	Cannot understand “{0}”
+引号没有配对	A quotation mark is not closed
+“{0}”不是数字	“{0}” is not a number
+不认识单位“{other}”	Unknown unit “{other}”
+看不懂“{first}”	Cannot understand “{first}”
+缺少“{sign}”	“{sign}” is missing
+条件太长	The condition is too long
+条件没有写完	The condition is not complete
+“{s}”前面缺少内容	Something is missing before “{s}”
+没有函数“{word}”	There is no function “{word}”
+{name} 要 {count} 个参数	{name} needs {count} arguments
+不认识“{word}”	Unknown word “{word}”
+Unicode (UTF-16 小端)	Unicode (UTF-16 little endian)
+Unicode (UTF-16 大端)	Unicode (UTF-16 big endian)
+简体中文 (GBK / GB2312)	Simplified Chinese (GBK / GB2312)
+简体中文 (GB18030)	Simplified Chinese (GB18030)
+繁体中文 (Big5)	Traditional Chinese (Big5)
+日文 (Shift_JIS)	Japanese (Shift_JIS)
+日文 (EUC-JP)	Japanese (EUC-JP)
+韩文 (EUC-KR)	Korean (EUC-KR)
+西欧 (Windows-1252)	Western European (Windows-1252)
+中欧 (Windows-1250)	Central European (Windows-1250)
+西里尔文 (Windows-1251)	Cyrillic (Windows-1251)
+西里尔文 (KOI8-R)	Cyrillic (KOI8-R)
+希腊文 (Windows-1253)	Greek (Windows-1253)
+土耳其文 (Windows-1254)	Turkish (Windows-1254)
+希伯来文 (Windows-1255)	Hebrew (Windows-1255)
+阿拉伯文 (Windows-1256)	Arabic (Windows-1256)
+越南文 (Windows-1258)	Vietnamese (Windows-1258)
+泰文 (Windows-874)	Thai (Windows-874)
+这是二进制文件，不能当文本打开	This is a binary file and cannot be opened as text
+文本中有 {name} 编码无法表示的字符，未保存	The text has characters that {name} cannot represent; not saved
+文件中有无法识别的字节，保存会损坏原内容，未保存	The file has bytes that could not be decoded; saving would damage it, so it was not saved
+文件是只读的	The file is read-only
+名字无效	The name is not valid
+{name} 已经存在	{name} already exists
+正则表达式不对：{value}	Bad regular expression: {value}
+过滤器“{0}”里{error}	In filter “{0}”: {error}
+没有叫“{name}”的过滤器	There is no filter called “{name}”
+混合	Mixed
+这不是能识别的图像：{e}	Not a picture that can be read: {e}
+这种图像格式只能查看，不能保存。请另存为 PNG、BMP 等格式。	This picture format can be viewed but not saved. Save it as PNG, BMP or similar.
+这个图像有好几页，保存会丢掉其他页。请另存为 PNG、BMP 等格式，只存这一页。	This picture has several pages and saving would lose the others. Save this page as PNG, BMP or similar.
+未知的格式	Unknown format
+正则表达式不对：{pattern}	Bad regular expression: {pattern}
+“{part}”后面要写数字	“{part}” needs a number after it
+nmerge 文件比较报告	nmerge file comparison report
+…… 省略 {0} 行 ……	… {0} lines left out …
+共 {0} 处差异。由 nmerge 生成。	Differences: {0}. Made by nmerge.
+“{pipeline}”改变了行数，不能用在这里。	“{pipeline}” changes the number of lines and cannot be used here.
+没有叫“{name}”的插件。	There is no plugin called “{name}”.
+“{0}”不能用在这里。	“{0}” cannot be used here.
+“{0}”要写参数。{1}	“{0}” needs arguments. {1}
+插件互相调用，没有尽头。	The plugins call each other without end.
+{0}：{e}	{0}:{e}
+没有写命令行。	There is no command line.
+无法运行 {0}：{e}	Cannot run {0}: {e}
+程序出错了（{0}）\n{1}	The program failed ({0})\n{1}
+程序没有写出结果：{e}	The program wrote no result: {e}
+双引号没有成对。	The quotation marks do not pair up.
+流水线里有一段是空的。	One step of the pipeline is empty.
+不看某几列字符	Ignore some character columns
+参数是第几个字符，例如 1-5,10。	The argument is the character positions, such as 1-5,10.
+不看某几个字段	Ignore some fields
+参数是第几个字段和分隔符，例如 1,3 ";"；分隔符不写就是逗号，tab 是制表符。	The arguments are the field numbers and the separator, such as 1,3 ";". The default is a comma; tab means a tab.
+不看行首的行号	Ignore line numbers at line starts
+行首的数字和后面的冒号、点、空白不参加比较。	Digits at the start of a line and the colon, dot or space after them are not compared.
+不看日期和时间	Ignore dates and times
+像 2024-05-06、07:08:09.123 这样的部分不参加比较，看日志时有用。	Parts like 2024-05-06 or 07:08:09.123 are not compared. Handy for logs.
+不看符合正则的部分	Ignore text matching a pattern
+参数是正则表达式。	The argument is a regular expression.
+要写一个正则表达式。	A regular expression is needed.
+变成大写	Upper case
+变成小写	Lower case
+去掉行尾空白	Trim spaces at line ends
+制表符换成空格	Tabs to spaces
+参数是制表符多宽。	The argument is the tab width.
+按行从小到大排	Sort lines ascending
+按行从大到小排	Sort lines descending
+行的次序倒过来	Reverse line order
+去掉重复的行	Remove duplicate lines
+留下每种行的第一个。	Keeps the first of each line.
+数每种行有几个	Count each line
+每种行只留一个，前面写上有几个。	Keeps one of each line with its count in front.
+加上行号	Add line numbers
+参数是从几开始。	The argument is the first number.
+参数要是一个数。	The argument must be a number.
+只留符合正则的行	Keep matching lines
+去掉符合正则的行	Remove matching lines
+替换	Replace
+参数是找什么和换成什么；前面加 -r 按正则表达式。	The arguments are what to find and what to put instead; -r in front means a regular expression.
+要写找什么和换成什么。	Write what to find and what to put instead.
+只留某几个字段	Keep some fields
+参数是第几个字段和分隔符，按写的次序，例如 3,1 ";"。	The arguments are the field numbers in the wanted order and the separator, such as 3,1 ";".
+正则表达式写错了：{e}	Bad regular expression: {e}
+要写第几个，例如 1-5,10。	Write which ones, such as 1-5,10.
+制表符的宽度要在 1 到 64 之间。	The tab width must be from 1 to 64.
+整理 JSON	Tidy JSON
+每个值占一行，按层次缩进。	One value per line, indented by level.
+整理 XML	Tidy XML
+每个标签占一行，按层次缩进。	One tag per line, indented by level.
+取出 Office 文档的文字	Text of Office documents
+Word 每段一行；Excel 每行一行，单元格用制表符隔开；PowerPoint 按页。也认 OpenDocument。	Word: one paragraph per line; Excel: one row per line with tabs between cells; PowerPoint: by page. Also OpenDocument.
+解开 gz	Unpack gz
+单个用 gzip 压缩的文件。	A single file compressed with gzip.
+不是正确的 JSON：多了一个 {c}	Not valid JSON: one {c} too many
+不是正确的 JSON：引号没有成对	Not valid JSON: a quotation mark is not closed
+不是正确的 JSON：少了一个 {end}	Not valid JSON: a {end} is missing
+不是正确的 XML：{e}	Not valid XML: {e}
+不是新格式的 Office 文档。	Not an Office document in the new format.
+里面没有认得的内容。	Nothing known was found inside.
+[第 {n} 页]\n{0}	[Page {n}]\n{0}
+{name}：{e}	{name}:{e}
+不是 UTF-8 编码的项目文件	The project file is not in UTF-8
+项目文件的格式不对：{e}	The project file is damaged: {e}
+项目文件里没有要比较的路径	The project file has no paths to compare
+校验值	Checksums
+程序文件	Program files
+图像	Image
+照片	Photo
+音频	Audio
+文档	Document
+产品版本	Product version
+产品名称	Product name
+文件说明	File description
+公司	Company
+版权	Copyright
+原始文件名	Original file name
+图像尺寸	Image size
+图像宽度	Image width
+图像高度	Image height
+拍摄时间	Date taken
+相机厂商	Camera maker
+相机型号	Camera model
+光圈	Aperture
+曝光时间	Exposure time
+感光度	ISO speed
+焦距	Focal length
+曲名	Song title
+演唱者	Artist
+专辑	Album
+流派	Genre
+时长	Length
+比特率	Bit rate
+采样频率	Sample rate
+声道数	Channels
+文档标题	Document title
+文档主题	Document subject
+作者	Author
+上次保存者	Last saved by
+文档创建时间	Document created
+文档保存时间	Document saved
+比较 {0}	Comparing {0}
+ 和 	 and 
+没有别的文件了	There are no other files
+备份没有做成	The backup failed
+仍然保存	Save anyway
+无法比较	Cannot compare
+文件和文件夹不能互相比较。	A file and a folder cannot be compared with each other.
+无法解开压缩包	Cannot unpack the archive
+打开带冲突的文件	Open conflict file
+无法打开对话框	Cannot open the dialog
+无法打开文件	Cannot open the file
+没有冲突	No conflicts
+{0}\n里面没有完整的冲突标记。	{0}\nThere are no complete conflict markers in it.
+打开剪贴板	Open clipboard
+剪贴板里没有文字、图像或文件。	The clipboard holds no text, pictures or files.
+已不存在	No longer exists
+关闭多个标签	Close several tabs
+要关掉全部 {count} 个标签吗？	Close all {count} tabs?
+关闭	Close
+确定	OK
+取消	Cancel
+十六进制文字	Hexadecimal text
+网址里的百分号	Percent signs in web addresses
+ROT13：字母挪 13 位	ROT13: letters moved by 13
+异或，参数是密钥，如 0F 3C	XOR; the argument is the key, such as 0F 3C
+每个字节加一个数，参数是这个数	Add to each byte; the argument is the number
+每个字节循环左移，参数是移几位	Rotate each byte left; the argument is the number of bits
+参数要填一个数	The argument must be a number
+选中的不是 Base64	The selection is not Base64
+选中的不是十六进制文字	The selection is not hexadecimal text
+百分号后面不是十六进制数	A percent sign is not followed by hexadecimal digits
+参数要填密钥，如 0F 3C 或 "abc"	The argument must be a key, such as 0F 3C or "abc"
+看不懂这一句：{sentence}	Cannot understand: {sentence}
+不认识的类型：{kind}	Unknown type: {kind}
+{name}：文件到这里就结束了	{name}: the file ends here
+，	, 
+模板里没有变量	The template has no variables
+填充选区(F)...	Fill selection...
+按位编辑(B)...	Edit bits...
+写入十进制数(D)...	Enter decimal number...
+反转字节(R)...	Reverse bytes...
+移动或复制字节(M)...	Move or copy bytes...
+接在末尾(A)...	Append...
+带选项粘贴(P)...	Paste with options...
+插入文件(I)...	Insert file...
+把选区另存为(S)...	Save selection as...
+导出成文字(E)...	Export as text...
+读回导出的文字(U)...	Read exported text...
+编码和解码(C)...	Encode and decode...
+套用模板(L)...	Apply template...
+选一段(K)...	Select block...
+在十六进制和字符之间切换(H)	Switch between hex and characters
+插入时不盖掉原来的(N)	Insert without overwriting
+看看是什么数(V)...	Show as numbers...
+显示设置(T)...	Display settings...
+在光标处加上或去掉(T)	Add or remove at cursor
+添加(A)...	Add...
+全部书签(R)...	All bookmarks...
+去掉全部书签(C)	Clear all bookmarks
+下一个书签(N)	Next bookmark
+上一个书签(P)	Previous bookmark
+插入哪个文件	Which file to insert
+读不出 {0}：{e}	Cannot read {0}: {e}
+存到哪里	Where to save
+已写到 {0}	Written to {0}
+写不了 {0}：{e}	Cannot write {0}: {e}
+请填十六进制数，或引号里的文字	Enter hexadecimal bytes, or text in quotes
+位置不对，或者超出了文件	The position is wrong or beyond the file
+请填数字	Enter a number
+填充选区	Fill selection
+一共 {size} 个字节，填 {0} 遍，余 {1}	{size} bytes: filled {0} times, {1} left over
+直接写入	Overwrite
+按位或	Bitwise OR
+按位与	Bitwise AND
+按位异或	Bitwise XOR
+用什么填：	Fill with:
+用什么填	Fill with
+选区	Selection
+从：	From:
+从	From
+到：	To:
+到	To
+和原来的怎么合	How to combine with the old bytes
+按位编辑	Edit bits
+位置 {0} 的字节：	Byte at {0}:
+值：0x{0}，{v}，带符号 {1}	Value: 0x{0}, {v}, signed {1}
+写入十进制数	Enter decimal number
+8 位	8 bits
+16 位	16 bits
+32 位	32 bits
+64 位	64 bits
+十进制数：	Decimal number:
+十进制数	Decimal number
+写到哪里：	Write at:
+写到哪里	Write at
+写几遍：	Times:
+写几遍	Times
+占多大	Size
+这个数放不下	The number does not fit
+第一个字节的位置：	First byte at:
+第一个字节的位置	First byte at
+最后一个字节的位置：	Last byte at:
+最后一个字节的位置	Last byte at
+反转字节	Reverse bytes
+选一段	Select block
+移动或复制字节	Move or copy bytes
+移动	Move
+复制	Copy
+放到从哪里开始：	Put it at:
+放到从哪里开始	Put it at
+接在末尾	Append
+末尾加多少个零字节：	Zero bytes to add at the end:
+末尾加多少个零字节	Zero bytes to add at the end
+带选项粘贴	Paste with options
+剪贴板里的文字：	Text in the clipboard:
+剪贴板里的文字	Text in the clipboard
+怎么粘贴	How to paste
+改写	Overwrite
+插入	Insert
+粘贴几遍：	Paste how often:
+粘贴几遍	Paste how often
+每两遍之间跳过几个字节：	Bytes to skip between copies:
+每两遍之间跳过几个字节	Bytes to skip between copies
+当作普通文字，不看成十六进制数	Treat as plain text, not as hexadecimal
+导出成文字	Export as text
+导出到	Export to
+文件	File
+剪贴板	Clipboard
+写成什么样	Form
+和画面上一样	As on screen
+只要十六进制数	Hexadecimal digits only
+看看是什么数	Show as numbers
+从位置 {0} 开始的字节：	Bytes from {0}:
+高位在前	High byte first
+{name}：{value}	{name}:{value}
+显示设置	Display settings
+每行多少个字节（1 到 64）：	Bytes per row (1 to 64):
+每行多少个字节	Bytes per row
+多字节的数：	Numbers of several bytes:
+低位在前	Low byte first
+请填 1 到 64	Enter 1 to 64
+查找	Find
+查找内容：	Find what:
+查找内容	Find what
+十六进制数，如 0D 0A；文字写在引号里，如 "abc"	Hexadecimal such as 0D 0A; text in quotes, such as "abc"
+查找下一个	Find next
+查找上一个	Find previous
+查找内容（十六进制数，或引号里的文字）：	Find what (hexadecimal, or text in quotes):
+替换为（空着就是删掉）：	Replace with (empty deletes):
+替换为	Replace with
+后面的全部换	Replace all after
+前面的全部换	Replace all before
+转到	Go to
+第几个字节：	Byte number:
+从 0 数起，十六进制写成 0x1F	Counts from 0; hexadecimal as 0x1F
+{value}，带符号 {0}	{value}, signed {0}
+8 位整数	8-bit integer
+16 位整数	16-bit integer
+32 位整数	32-bit integer
+64 位整数	64-bit integer
+32 位小数	32-bit float
+64 位小数	64-bit float
+字节不够	Not enough bytes
+这一栏是只读的	This pane is read-only
+剪贴板里不是十六进制数	The clipboard holds no hexadecimal bytes
+请填十六进制数，如 0D 0A，或引号里的文字，如 "abc"	Enter hexadecimal such as 0D 0A, or text in quotes such as "abc"
+找到了	Found
+没有找到	Not found
+替换了 {count} 处	Replaced: {count}
+<tr class="gap"><td colspan="{}">……</td></tr>\n	<tr class="gap"><td colspan="{}">……</td></tr>\n
+…… 后面的省略 ……	… the rest is left out …
+nmerge 二进制比较报告	nmerge binary comparison report
+完全相同	Identical
+有 {count} 处差异	Differences: {count}
+添加书签	Add bookmark
+位置（十六进制写成 0x1F）：	Position (hexadecimal as 0x1F):
+位置	Position
+名字：	Name:
+名字	Name
+全部书签	All bookmarks
+删除	Delete
+编码和解码	Encode and decode
+用哪一种（一共 {size} 个字节）：	Method ({size} bytes):
+参数：	Arguments:
+参数	Arguments
+编码	Encode
+解码	Decode
+用哪个模板	Which template
+套用模板的结果	Template result
+从位置 {0} 开始：	From position {0}:
+读哪个导出的文字	Which exported text to read
+这个文件里不是导出的十六进制文字	This file holds no exported hexadecimal text
+十六进制	Hexadecimal
+末尾	End
+值 {0} ({v})	Value {0} ({v})
+  选了 {0} 个字节	  Selected: {0} bytes
+  书签 {name}	  Bookmark {name}
+位置 {0} ({caret})  {value}{chosen}{mark}  {mode}  共 {1} 字节	Position {0} ({caret})  {value}{chosen}{mark}  {mode}  {1} bytes
+复制到左侧(L)	Copy to left
+复制到中间	Copy to middle
+复制到右侧(R)	Copy to right
+撤销(U)	Undo
+重作(R)	Redo
+剪切(T)	Cut
+复制(C)	Copy
+粘贴(P)	Paste
+全选(A)	Select all
+编辑字节(E)	Edit bytes
+书签(B)	Bookmarks
+查找(I)...	Find...
+替换(E)...	Replace...
+转到(G)...	Go to...
+不限	Any
+简体中文	Simplified Chinese
+繁体中文	Traditional Chinese
+日文	Japanese
+韩文	Korean
+俄文	Russian
+希腊文	Greek
+土耳其文	Turkish
+西欧文字	Western European
+对比窗格	Detail pane
+选中的差异，{0}	Selected difference, {0}
+关于 nmerge	About nmerge
+文件对比与合并工具，界面使用 NSH	File comparison and merging, built with NSH
+功能对标 WinMerge，代码和图标为本项目自有	Modelled on WinMerge; code and icons are our own
+颜色	Colors
+十六进制：	Hexadecimal:
+选中了 {0} 个文件	Selected files: {0}
+代码页	Codepage
+影响范围	Applies to
+左侧	Left
+中间	Middle
+右侧	Right
+使用哪种编码	Which encoding
+打开文件：	Open files as:
+打开文件的代码页	Codepage for opening
+保存文件：	Save files as:
+保存文件的代码页	Codepage for saving
+打开和保存用同一种编码	Use the same one for both
+所有文件	All files
+不看版本控制的文件夹	Without version control folders
+不看编译结果	Without build output
+C/C++ 源代码	C/C++ source
+网页	Web page
+文本和文档	Text and documents
+过滤器	Filters
+通配符或过滤表达式	Wildcards or filter expression
+有错：{e}	Error: {e}
+正则表达式有误：{e}	Bad regular expression: {e}
+无法新建过滤器	Cannot create the filter
+安装过滤器文件（.flt）	Install filter file (.flt)
+已有同名的过滤器，要覆盖它吗？	A filter with this name exists. Overwrite it?
+覆盖	Overwrite
+无法安装过滤器	Cannot install the filter
+删除这份过滤器？	Delete this filter?
+无法删除过滤器	Cannot delete the filter
+掩码	Mask
+预设的过滤器（用分号隔开；! 开头是排除；\ 结尾只管文件夹）	Preset filters (separate with ; — ! excludes, a final \ means folders)
+测试...	Test...
+安装...	Install...
+新建...	New...
+编辑...	Edit...
+删除...	Delete...
+文件过滤器	File filters
+行过滤器	Line filters
+置换过滤器	Substitution filters
+新建过滤器	New filter
+过滤器的名字	Filter name
+测试过滤器	Test filter
+过滤器有错：{e}	Error in the filter: {e}
+先填一个名字。	Enter a name first.
+{typed}：{0}	{typed}:{0}
+要	included
+不要	excluded
+正在测试：	Testing:
+要试的名字：	Name to try:
+要试的名字	Name to try
+这是文件夹	This is a folder
+结果（大小、日期这类条件这里试不了）：	Result (size, date and similar cannot be tested here):
+测试	Test
+全字匹配	Whole word
+区分大小写	Match case
+正则表达式	Regular expression
+到末尾就停下	Stop at the end
+找到后不关闭这个窗口	Keep this window open
+标记所有	Mark all
+替换为：	Replace with:
+替换范围	Replace in
+选中内容	Selection
+整个文件	Whole file
+全部替换	Replace all
+确认移动	Confirm move
+确认复制	Confirm copy
+{act}这 {0} 个条目？	{act} {0} items?
+从{0}	From {0}
+来源	Source
+到{0}	To {0}
+去处	Destination
+以后直接执行，不用问我	Do not ask again
+是	Yes
+否	No
+选择显示的列	Select columns
+上移	Move up
+下移	Move down
+默认	Defaults
+附加属性	Additional properties
+收起	Collapse
+展开	Expand
+比较结果统计	Comparison statistics
+{0}：	{0}:
+{0}没有：	Missing {0}:
+文件夹：	Folder:
+文件：	File:
+不同	Different
+二进制：	Binary:
+仅在单侧	On one side only
+总计：	Total:
+选择字体	Select font
+字体：	Font:
+字体	Font
+大小：	Size:
+大小	Size
+转到：	Go to:
+跳到什么	Go to what
+行	Line
+差异	Differences
+标记	Markers
+启用标记	Enable markers
+新建	New
+背景颜色：	Background color:
+背景颜色	Background color
+正则表达式有误	Bad regular expression
+应用	Apply
+启用 {0}	Enable {0}
+第一个	First
+第二个	Second
+第三个（可以不填）	Third (optional)
+第一个路径	First path
+第二个路径	Second path
+第三个路径	Third path
+解包插件	Unpacker plugins
+预比较插件	Prediffer plugins
+对齐插件	Aligner plugins
+网页已选好	Web pages selected
+网址只能和网址或网页文件比较	Web addresses can only be compared with web addresses or web page files
+第一个路径不对	The first path is wrong
+第二个路径不对	The second path is wrong
+第三个路径不对	The third path is wrong
+文件已选好	Files selected
+文件夹已选好	Folders selected
+文件和文件夹不能互相比较	A file and a folder cannot be compared
+还没有比较过	Nothing has been compared yet
+选择要比较的内容	Select files or folders
+选择{0}	Select: {0}
+文件夹	Folder
+打开项目...	Open project...
+载入项目...	Load project...
+保存项目...	Save project...
+交换组1与组2	Swap 1st and 2nd
+交换组2与组3	Swap 2nd and 3rd
+交换组1与组3	Swap 1st and 3rd
+以前用过的	Used before
+只读	Read-only
+文件夹...	Folder...
+浏览...	Browse...
+文件夹过滤	Folder filter
+包含子目录	Include subfolders
+插件流水线	Plugin pipelines
+选择...	Select...
+只用在文件上，空着时看插件设置	For files only; empty uses the plugin settings
+项目 ▾	Project ▾
+显示最近的比较	Show recent comparisons
+比较	Compare
+常规	General
+表格	Table
+二进制	Binary
+编辑器	Editor
+比较/合并	Compare/Merge
+语法	Syntax
+系统	System
+资源管理器	File Explorer
+备份文件	Backup files
+快捷键	Shortcuts
+选项	Options
+改不了资源管理器的右键菜单	Cannot change the File Explorer menu
+跟随系统（{0}）	Same as the system ({0})
+打开后跳到第一处差异	Go to the first difference after opening
+打开后跳到第一处行内差异	Go to the first in-line difference after opening
+按下 Esc 时：	When Esc is pressed:
+按 Esc 关闭窗口	Close windows with Esc
+在打开对话框里自动检查路径	Check paths in the open dialog automatically
+已经开着时再启动（重新启动后生效）：	Starting it again while running (after a restart):
+单一实例模式	Single instance
+关闭多个标签时先询问	Ask before closing several tabs
+保存后保留原来的修改时间	Keep the modification time when saving
+启动时显示打开对话框	Show the open dialog at start
+点“比较”后关闭打开对话框	Close the open dialog after “Compare”
+在打开对话框里输入路径时提示：	Suggestions while typing paths in the open dialog:
+自动完成	Auto-complete
+文件在外部改动后：	When files change outside:
+自动重新加载	Reload automatically
+界面语言：	Language:
+界面语言	Language
+色彩模式：	Color mode:
+色彩模式	Color mode
+浅色模式方案：	Scheme for light mode:
+浅色方案	Light scheme
+深色模式方案：	Scheme for dark mode:
+深色方案	Dark scheme
+你的定制方案	Your own schemes
+保存当前方案...	Save current scheme...
+删除当前方案	Delete current scheme
+保存方案	Save scheme
+方案的名字	Scheme name
+选中的差异	Selected difference
+忽略的差异	Ignored difference
+移动的行	Moved lines
+选中的移动行	Selected moved lines
+与另一栏相同（三路）	Same as another pane (3-way)
+选中的与另一栏相同	Selected, same as another
+单词差异	Word difference
+选中的单词差异	Selected word difference
+背景	Background
+已删除	Deleted
+文字	Text
+文字颜色	Text color
+补齐的空行画上斜纹	Hatch the empty filler lines
+加粗	Bold
+浅色和深色外观各有一套颜色；加粗两种外观共用。	Light and dark have their own colors; bold applies to both.
+浏览	Browse
+删除时放进回收站	Delete to the recycle bin
+外部编辑器：	External editor:
+外部编辑器	External editor
+不填时用系统默认程序；命令里可以写 $file 和 $linenum	Empty uses the system default; the command may contain $file and $linenum
+过滤器文件放在哪个文件夹：	Folder for filter files:
+过滤器文件夹	Filter folder
+不填时是 {0}	Empty means {0}
+复制文件前先确认	Confirm before copying files
+移动文件前先确认	Confirm before moving files
+右键点文件或文件夹时	Right-clicking a file or folder
+有“用 nmerge 比较”，选中两三个一起比较	Show “Compare with nmerge”; select two or three to compare them
+有“先选这个”，再右键点另一个来比较	Show “Select this first”, then right-click the other one
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	On Windows 11 these are under “Show more options”. After moving nmerge.exe, turn them off and on again.
+最近的条目	Recent items
+清除所有最近的条目	Clear all recent items
+默认代码页	Default codepage
+不是 Unicode、也认不出来的文件，当成哪种编码：	Files that are not Unicode and not recognised are read as:
+系统的代码页	System codepage
+跟随界面的语言	From the interface language
+自己指定：	This one:
+先看 .html、.rc、.xml 文件里自己写的编码	First use the encoding named inside .html, .rc and .xml files
+再按文件内容猜是哪种编码，偏向：	Then guess from the content, preferring:
+猜编码时偏向哪种文字	Preferred language for guessing
+改了以后，再打开的文件才照新的读。	Changes apply to files opened afterwards.
+哪些操作前先留备份：	Make backups before:
+文件夹比较	Folder comparison
+文件比较	File comparison
+备份放在哪里：	Where to keep backups:
+原文件旁边	Next to the original file
+统一放进这个文件夹：	All in this folder:
+统一放进这个文件夹	All in this folder
+备份怎么命名：	Backup names:
+名称后加 .bak	Add .bak
+名称里加上时间	Add the time
+这台 Mac 没有打开 iCloud 云盘，可以在系统设置里打开。	iCloud Drive is off on this Mac. Turn it on in System Settings.
+导出快捷键	Export shortcuts
+导入快捷键	Import shortcuts
+存好了，在 iCloud 云盘的 nmerge 文件夹里。	Saved in the nmerge folder of iCloud Drive.
+存好了：{0}	Saved: {0}
+读进来了，按“确定”生效。	Loaded. Press OK to use them.
+iCloud 云盘里还没有存过快捷键，或者还没有同步过来。	No shortcuts in iCloud Drive yet, or they have not been synced.
+没有成功：{e}	Failed: {e}
+新的快捷键	New shortcut
+先在上面选一项	Pick one above
+快捷键里要有 ⌃、⌥、⌘ 或 F1 到 F24。	A shortcut needs ⌃, ⌥, ⌘ or F1 to F24.
+用 ⌘ 替换 Ctrl	Use ⌘ instead of Ctrl
+不替换时和 Windows 上一样用 Ctrl。撤销、复制、粘贴这些一直也能用 ⌘。	Otherwise Ctrl is used, as on Windows. Undo, copy and paste always work with ⌘ too.
+只列出有冲突的	Conflicts only
+有 {n} 个和系统或别的快捷键冲突	{n} clash with the system or each other
+← 点一下再按：{0}	← Click, then press: {0}
+改回默认	Use default
+几台 Mac 之间用一样的快捷键	Same shortcuts on several Macs
+存到 iCloud	Save to iCloud
+从 iCloud 读取	Load from iCloud
+导出...	Export...
+导入...	Import...
+默认 (Myers)	Default (Myers)
+最小 (Minimal)	Minimal
+直方图 (Histogram)	Histogram
+空白	Whitespace
+空白也要比较	Compare whitespace
+空白多少不算差异	Ignore the amount of whitespace
+完全不看空白	Ignore all whitespace
+忽略空行	Ignore blank lines
+忽略大小写	Ignore case
+不比较换行符种类（CRLF/LF/CR）	Ignore line ending type (CRLF/LF/CR)
+忽略数字	Ignore numbers
+编码不同不算差异	Ignore encoding differences
+注释不同不算差异	Ignore comment differences
+文件末尾少个换行不算差异	Ignore a missing line end at the end of the file
+把换行当作空格	Treat line breaks as spaces
+识别移动过的行	Detect moved lines
+对齐相似的行	Align similar lines
+比较算法：	Algorithm:
+比较算法	Algorithm
+按缩进调整差异边界	Adjust difference edges by indentation
+被忽略的差异不涂颜色	Do not color ignored differences
+还要符合这个条件才算相同：	Identical only if this also holds:
+附加的条件有错，不会采用：{e}	The extra condition is wrong and will not be used: {e}
+比较方法：	Compare method:
+比较方法	Compare method
+时间相差不到 3 秒算相同	Treat times less than 3 seconds apart as equal
+比较完后展开哪些子文件夹	Subfolders to expand after comparing
+自动展开	Expand automatically
+列出单侧子文件夹里的内容	List the contents of subfolders on one side only
+超过多少 MB 改用快速比较：	Switch to quick compare above (MB):
+快速比较的最小值	Quick compare limit
+超过多少 MB 改按二进制比较：	Switch to binary compare above (MB):
+二进制比较的最小值	Binary compare limit
+发现不同就停下，不数有几处	Stop at the first difference; do not count them
+不看符号链接和目录联接	Skip symbolic links and junctions
+用几个处理器核心（0 是全部）：	Processor cores to use (0 for all):
+处理器核心数	Processor cores
+附加的比较条件	Extra condition
+清掉	Clear
+大小要相同	Same size
+日期要相同	Same date
+只读属性要相同	Same read-only attribute
+内容要相同	Same content
+找出改了名或换了文件夹的文件：	Find files that were renamed or moved to another folder:
+改名检测	Rename detection
+哪些对得上才算同一个文件（不填时看内容）：	What must match to be the same file (empty: content):
+改名检测看什么	What rename detection looks at
+找到以后：	When found:
+找到以后	When found
+分开列，注明另一个在哪里	List them apart, noting where the other one is
+合成一条来比较	Compare them as one item
+语法高亮	Syntax highlighting
+制表符	Tabs
+制表符宽度	Tab width
+插入制表符	Insert tabs
+插入空格	Insert spaces
+编辑时自动重新比较	Compare again while editing
+有选区时，复制差异里的多少：	With a selection, how much of a difference to copy:
+复制多少	How much to copy
+行内差异	In-line differences
+显示行内差异	Show in-line differences
+细到字符	By character
+按单词：	By word:
+单词怎么分	Words are separated by
+用空白隔开	Whitespace
+用空白或标点隔开	Whitespace or punctuation
+哪些标点隔开单词：	Punctuation that separates words:
+隔开单词的标点	Separators
+合并时另外拼出合并结果	Build a separate merge result while merging
+哪些文件（里面有空字节的文件总按二进制比较）：	Which files (files with zero bytes are always binary):
+二进制文件	Binary files
+哪些文件：	Which files:
+图像文件	Image files
+文件夹比较也按像素比较图像	Compare images by pixel in folder comparison too
+认出来的文字怎么写：	How to write the recognised text:
+认出来的文字	Recognised text
+哪些文件打开时按网页比较（正则表达式）：	Files compared as web pages (regular expression):
+按网页比较的文件	Files compared as web pages
+其中哪些不要（正则表达式）：	Except these (regular expression):
+不按网页比较的文件	Files not compared as web pages
+每个窗格各存各的数据	Separate browsing data for each pane
+CSV 文件	CSV files
+分隔符：	Separator:
+CSV 的分隔符	CSV separator
+TSV 文件	TSV files
+自己指定分隔符	Files with another separator
+其他表格文件	Other table files
+指定的分隔符	Its separator
+引号里可以换行	Line breaks allowed inside quotes
+引号：	Quote:
+引号	Quote
+（没有）	(none)
+还有没保存的修改。\n补丁按磁盘上的文件生成，先保存再来。	There are unsaved changes.\nPatches are made from the files on disk, so save first.
+补丁生成器	Generate patch
+[选中 {0} 个文件]	[Selected files: {0}]
+找不到文件\n{0}	File not found\n{0}
+挑两个文件写进补丁：	Files for the patch:
+要写进补丁的文件：	Files for the patch:
+文件 1：	File 1:
+文件 1	File 1
+文件 2：	File 2:
+文件 2	File 2
+上下交换	Swap
+复制到剪贴板	Copy to clipboard
+接在已有文件后面	Append to existing file
+结果：	Result:
+结果	Result
+格式	Format
+样式：	Style:
+样式	Style
+上下文：	Context:
+上下文	Context
+包含命令行	Include command line
+写好后用编辑器打开	Open in the editor afterwards
+文件比较报告	File comparison report
+未命名	Untitled
+包含以下比较：	Contains these comparisons:
+报告文件：	Report file:
+报告文件	Report file
+写好后打开报告	Open the report afterwards
+文件夹比较报告	Folder comparison report
+附上每个文件的比较报告	Include a report for each file
+页面设置	Page setup
+纸张	Paper
+纸张大小	Paper size
+方向	Orientation
+纵向	Portrait
+横向	Landscape
+页边距（毫米）	Margins (mm)
+左	Left
+右	Right
+上	Top
+下	Bottom
+选择解包插件	Select unpacker plugin
+选择预比较插件	Select prediffer plugin
+选择对齐插件	Select aligner plugin
+选择脚本	Select script
+插件名称	Plugin name
+（还没有用过的）	(none used yet)
+插件名称：	Plugin name:
+适用的文件：	For files:
+说明：	Description:
+列出全部插件，不管适不适合这种文件	List all plugins, even those for other files
+解包后仍按文本显示（否则 Excel 文件按表格显示）	Show as text after unpacking (otherwise Excel files show as a table)
+流水线：	Pipeline:
+流水线	Pipeline
+用过的流水线	Recent pipelines
+插件设置...	Plugin settings...
+存成插件...	Save as plugin...
+插件	Plugins
+自带	Built in
+自动用 {0}	Use {0} automatically
+添加{0}插件...	Add plugin: {0}...
+照选中的再做一个...	Copy the selected one...
+这是自带的插件，只能改适用的文件和参数；要改做法，用“添加”里的“照选中的再做一个”。	A built-in plugin: only its files and arguments can be changed. To change what it does, use “Copy the selected one” under “Add”.
+启用插件	Enable plugins
+插件类型：	Plugin type:
+插件类型	Plugin type
+适用的文件	For files
+默认的参数：	Default arguments:
+默认的参数	Default arguments
+打勾的插件按文件名自动用上	Ticked plugins are used automatically by file name
+添加 ▾	Add ▾
+帮助	Help
+编辑插件	Edit plugin
+名称不能空着，也不能有空格、竖线和双引号。	The name must not be empty or contain spaces, | or double quotes.
+已经有叫这个名字的插件。	There is already a plugin with this name.
+还没有写命令行或流水线。	There is no command line or pipeline yet.
+菜单里的名字	Name in menus
+说明	Description
+{name}：	{name}:
+按文件名自动用上	Use automatically by file name
+一定要写参数	Needs arguments
+也能当编辑脚本用	Also works as editor script
+也能当对齐插件用	Also works as aligner
+命令行	Command line
+做法	Works by
+${SRC_FILE} 是来源文件，${DST_FILE} 是结果写到哪里，不写就取程序打印的内容；${*} 是参数。\n例如：sort -o ${DST_FILE} ${SRC_FILE}	${SRC_FILE} is the source file and ${DST_FILE} the result file; without it, the program’s output is used. ${*} stands for the arguments.\nExample: sort -o ${DST_FILE} ${SRC_FILE}
+几个插件用 | 串起来，${*} 是参数。\n例如：Keep ${*} | SortUp | Unique	Plugins joined with |; ${*} stands for the arguments.\nExample: Keep ${*} | SortUp | Unique
+启用	Enable
+启用行过滤器	Enable line filters
+符合的行有没有、是什么都不算差异。每行一个正则表达式：	Matching lines never count as differences. One regular expression per line:
+替换成	Replace with
+正则	Regex
+大小写	Case
+全字	Word
+只有下面这些改动的差异不算差异，左边是改之前，右边是改之后。补丁里照样写出来。	Differences made only of these changes do not count; before on the left, after on the right. Patches still include them.
+启用置换过滤器	Enable substitution filters
+添加	Add
+清空	Clear
+文件类型	File type
+用 nmerge 比较	Compare with nmerge
+nmerge：先选这个	nmerge: select this first
+nmerge：和“{0}”比较	nmerge: compare with “{0}”
+后面没有差异了	No more differences below
+前面没有差异了	No more differences above
+{0}是只读的	Read-only: {0}
+自动合并了 {taken} 处	Merged automatically: {taken}
+正在打开文件	Opening files
+打开{0}文件	Open file ({0})
+{0}\n别的程序刚改过这个文件。	{0}\nAnother program has just changed this file.
+重新加载文件？	Reload the file?
+重新加载	Reload
+{0}\n继续保存会覆盖那些修改。	{0}\nSaving will overwrite those changes.
+文件已被其他程序修改	The file was changed by another program
+仍然覆盖	Overwrite anyway
+另存为	Save as
+已保存 {0}	Saved {0}
+文件已保存：{0}	File saved: {0}
+保存失败	Saving failed
+保存修改？	Save changes?
+保存	Save
+不保存	Don’t save
+无法打开	Cannot open
+过滤器：{e}	Filter: {e}
+范围	Range
+日期写成 2026-01-31；不限的一头空着。	Dates as 2026-01-31; leave an open end empty.
+可以写 10KB、1.5MB；不限的一头空着。	Such as 10KB or 1.5MB; leave an open end empty.
+不限的一头空着。	Leave an open end empty.
+文字：	Text:
+要找的文字	Text to find
+## nmerge 的过滤器。## 开头是注释。\nname: {name}\ndesc: 在这里写一句说明\n\n## include：除了下面列出的都要；exclude：只要下面列出的。\ndef: include\n\n## 文件名，写正则表达式。f!: 是例外。\n## f: \.bak$\n\n## 文件夹名。d!: 是例外。\n## d: ^\.git$\n\n## 条件，fe: 是文件的，de: 是文件夹的。\n## fe: Size > 10MB\n	## nmerge filter. ## starts a comment.\nname: {name}\ndesc: Write a line about it here\n\n## include: everything except what is listed below; exclude: only what is listed below.\ndef: include\n\n## File names as regular expressions. f!: makes an exception.\n## f: \.bak$\n\n## Folder names. d!: makes an exception.\n## d: ^\.git$\n\n## Conditions: fe: for files, de: for folders.\n## fe: Size > 10MB\n
+请写一个名字。	Enter a name.
+已经有同名的过滤器。	A filter with this name already exists.
+备份没有做成\n{0}\n{e}	The backup failed\n{0}\n{e}
+{0}：放到哪个文件夹	{0}: to which folder
+另一个文件夹	Another folder
+……共 {0} 个	… {0} in all
+删除后可以从回收站找回。	They can be restored from the recycle bin.
+会永久删除，不能找回。	They will be deleted for good.
+删除这 {0} 个条目？	Delete these {0} items?
+条目：{count}	Items: {count}
+已完成	Done
+文件操作已完成，共 {count} 项	File operations finished, items: {count}
+文件操作没有全部完成	Some file operations failed
+无法改名	Cannot rename
+没有可以打包的条目	Nothing to pack
+压缩包已经做好	The archive is ready
+压缩包没有做成	The archive was not made
+生成压缩包	Create archive
+{0}文件的{1}，比较时从文件里读出来。	{1} of the file ({0}), read from the file while comparing.
+文件名称	File name
+条目的名称。	The name of the item.
+条目在哪个子文件夹里。	The subfolder the item is in.
+比较结果	Comparison result
+比较结果，写成一句话。	The result as a sentence.
+左侧日期	Left date
+左边上次改动的时间。	When the left one was last changed.
+中间日期	Middle date
+中间上次改动的时间。	When the middle one was last changed.
+右侧日期	Right date
+右边上次改动的时间。	When the right one was last changed.
+左侧创建时间	Left creation time
+左边是何时创建的。	When the left one was created.
+中间创建时间	Middle creation time
+中间是何时创建的。	When the middle one was created.
+右侧创建时间	Right creation time
+右边是何时创建的。	When the right one was created.
+扩展名	Extension
+名称里最后一个点后面的部分。	The part of the name after the last dot.
+左侧大小	Left size
+左边文件有多少字节。	Bytes in the left file.
+中间大小	Middle size
+中间文件有多少字节。	Bytes in the middle file.
+右侧大小	Right size
+右边文件有多少字节。	Bytes in the right file.
+左侧大小 (短)	Left size (short)
+左边文件的大小，换算成 KB、MB。	Size of the left file in KB or MB.
+中间大小 (短)	Middle size (short)
+中间文件的大小，换算成 KB、MB。	Size of the middle file in KB or MB.
+右侧大小 (短)	Right size (short)
+右边文件的大小，换算成 KB、MB。	Size of the right file in KB or MB.
+较新的文件	Newer file
+哪一边改动得更晚。	Which side was changed later.
+左侧文件版本	Left file version
+左边文件的版本号，不是每种文件都有。	Version of the left file; not every file has one.
+中间文件版本	Middle file version
+中间文件的版本号，不是每种文件都有。	Version of the middle file; not every file has one.
+右侧文件版本	Right file version
+右边文件的版本号，不是每种文件都有。	Version of the right file; not every file has one.
+简短结果	Short result
+比较结果，只写一两个词。	The result in a word or two.
+二进制文件标一个 *。	Binary files are marked with *.
+左侧属性	Left attributes
+左边的文件属性。	File attributes on the left.
+中间属性	Middle attributes
+中间的文件属性。	File attributes in the middle.
+右侧属性	Right attributes
+右边的文件属性。	File attributes on the right.
+左侧文件编码	Left encoding
+左边文件的编码。	Encoding of the left file.
+中间文件编码	Middle encoding
+中间文件的编码。	Encoding of the middle file.
+右侧文件编码	Right encoding
+右边文件的编码。	Encoding of the right file.
+有几处差异，被忽略的不算在内。	Number of differences, without the ignored ones.
+有几处差异因为选项设置而不计，也不能合并。	Differences left out because of the options; they cannot be merged.
+左侧换行符	Left line endings
+左边文件用哪种换行符。	Line endings of the left file.
+中间换行符	Middle line endings
+中间文件用哪种换行符。	Line endings of the middle file.
+右侧换行符	Right line endings
+右边文件用哪种换行符。	Line endings of the right file.
+所用的解包插件。	The unpacker used.
+所用的比较前处理插件。	The prediffer used.
+对齐器	Aligner
+所用的对齐插件。	The aligner used.
+左侧文件名	Left file name
+左边的名称。	The name on the left.
+中间文件名	Middle file name
+中间的名称。	The name in the middle.
+右侧文件名	Right file name
+右边的名称。	The name on the right.
+（中间与右侧一致）	 (middle and right are the same)
+（左侧与右侧一致）	 (left and right are the same)
+（左侧与中间一致）	 (left and middle are the same)
+二进制内容一致	Binary files are identical
+文本内容一致	Text files are identical
+文件夹不同	Folders are different
+二进制内容不一致	Binary files are different
+文件不同	Files are different
+文本内容不一致	Text files are different
+仅在{0}：{1}	{0} only: {1}
+{0}没有：{1}	Missing {0}: {1}
+文件夹已跳过	Folder skipped
+文件已跳过	File skipped
+条目已取消	Item cancelled
+没能比较：{why}	Could not be compared: {why}
+（{0}改成了 {1}）	 ({0} became {1})
+（改过名或移动过）	 (renamed or moved)
+只存在左侧	Left only
+只存在中间	Middle only
+只存在右侧	Right only
+左侧没有	Not on the left
+中间没有	Not in the middle
+右侧没有	Not on the right
+已跳过	Skipped
+错误	Error
+新建 (Ctrl+N)	New (Ctrl+N)
+打开 (Ctrl+O)	Open (Ctrl+O)
+保存 (Ctrl+S)	Save (Ctrl+S)
+撤销 (Ctrl+Z)	Undo (Ctrl+Z)
+下一处差异 (Alt+Down)	Next difference (Alt+Down)
+上一处差异 (Alt+Up)	Previous difference (Alt+Up)
+第一处差异 (Alt+Home)	First difference (Alt+Home)
+当前差异 (Alt+Enter)	Current difference (Alt+Enter)
+最后一处差异 (Alt+End)	Last difference (Alt+End)
+复制到右侧 (Alt+Right)	Copy to right (Alt+Right)
+复制到左侧 (Alt+Left)	Copy to left (Alt+Left)
+选项 (Ctrl+,)	Options (Ctrl+,)
+刷新 (F5)	Refresh (F5)
+只显示符合的条目	Show matching items only
+不到 {size}	Under {size}
+{size} 以上	{size} or more
+自己填范围...	Set a range...
+一小时以前	More than an hour ago
+一小时以内	Within an hour
+小时	Hour
+天	Day
+今天以前	Before today
+今天	Today
+昨天以前	Before yesterday
+昨天	Yesterday
+昨天和今天	Yesterday and today
+星期	Week
+这星期以前	Before this week
+这星期	This week
+上星期以前	Before last week
+上星期	Last week
+上星期和这星期	Last week and this week
+月	Month
+这个月以前	Before this month
+这个月	This month
+上个月以前	Before last month
+上个月	Last month
+上个月和这个月	Last month and this month
+年	Year
+今年以前	Before this year
+今年	This year
+去年以前	Before last year
+去年	Last year
+去年和今年	Last year and this year
+改动时间	Modified
+一个也没有	None
+至少一个	At least one
+不到 {n} 行	Fewer than {n} lines
+{n} 行以上	{n} lines or more
+全文	Whole text
+第一行	First line
+前十行	First ten lines
+后十行	Last ten lines
+最后一行	Last line
+有...	contains...
+没有...	does not contain...
+{where_}里{title}	{where_} {title}
+文件内容	File content
+属性	Attributes
+只读的	Read-only
+不是只读的	Not read-only
+隐藏的	Hidden
+不是隐藏的	Not hidden
+系统文件	System file
+不是系统文件	Not a system file
+全部清掉	Clear all
+去掉最后一组	Remove the last group
+恢复成 *.*	Back to *.*
+不要这些文件	Leave out these files
+系统自己生成的	Made by the system
+编辑器的备份	Editor backups
+编译出来的	Compiled files
+日志	Logs
+临时文件和缓存	Temporary files and caches
+不要这些文件夹	Leave out these folders
+版本控制	Version control
+编译结果	Build output
+开发工具	Development tools
+加文件的条件	Add file condition
+内容	Content
+行数	Lines
+加文件夹的条件	Add folder condition
+文件数	Files
+条目数	Items
+总大小	Total size
+文件(F)	File
+编辑(E)	Edit
+选项(O)...	Options...
+视图(V)	View
+合并(M)	Merge
+工具(T)	Tools
+选择列(C)...	Select columns...
+过滤器(F)...	Filters...
+生成补丁(G)...	Generate patch...
+生成报告(R)...	Generate report...
+插件(P)	Plugins
+窗口(W)	Window
+帮助(H)	Help
+文本(T)	Text
+表格(T)	Table
+二进制(B)	Binary
+图像(I)	Image
+网页(W)	Web page
+文件夹(F)	Folder
+新建(N)	New
+新建三路比较	New 3-way comparison
+打开(O)...	Open...
+打开带冲突的文件(T)...	Open conflict file...
+打开剪贴板(L)	Open clipboard
+打开项目(J)...	Open project...
+保存项目(V)...	Save project...
+只读(R)	Read-only
+左侧只读(E)	Left read-only
+中间只读(I)	Middle read-only
+右侧只读(G)	Right read-only
+文件编码(F)...	File encoding...
+最近的项目	Recent projects
+最近的文件或文件夹(I)	Recent files or folders
+退出(X)	Exit
+包括只有左侧不同的条目	Show where only left differs
+包括只有中间不同的条目	Show where only middle differs
+包括只有右侧不同的条目	Show where only right differs
+包括只缺左侧的条目	Show items missing only on the left
+包括只缺中间的条目	Show items missing only in the middle
+包括只缺右侧的条目	Show items missing only on the right
+包括相同的条目(I)	Show identical items
+包括不同的条目(D)	Show different items
+显示仅左侧的项(L)	Show items on the left only
+显示仅中间的项	Show items in the middle only
+显示仅右侧的项(R)	Show items on the right only
+包括跳过的条目(K)	Show skipped items
+包括二进制文件(N)	Show binary files
+三路比较	3-way comparison
+包括隐藏的条目(H)	Show hidden items
+树状模式(E)	Tree mode
+展开子文件夹	Expand subfolders
+展开全部子文件夹(X)	Expand all subfolders
+展开不同的子目录	Expand different subfolders
+展开相同的子目录	Expand identical subfolders
+收起全部子文件夹(C)	Collapse all subfolders
+包括空文件夹	Include empty folders
+选择字体(F)...	Select font...
+使用默认字体	Use default font
+交换窗格(A)	Swap panes
+标签栏(B)	Tab bar
+工具栏(T)	Toolbar
+无(N)	None
+小(S)	Small
+中(M)	Medium
+大(B)	Large
+特大(H)	Huge
+菜单栏(U)	Menu bar
+过滤器栏(Y)	Filter bar
+输出窗格	Output pane
+状态栏(S)	Status bar
+比较结果统计(P)...	Comparison statistics...
+刷新(R)	Refresh
+刷新选中项	Refresh selected
+比较(C)	Compare
+下一处差异(N)	Next difference
+上一处差异(P)	Previous difference
+第一处差异(F)	First difference
+当前差异(C)	Current difference
+最后一处差异(L)	Last difference
+复制到左侧(E)	Copy to left
+删除(D)	Delete
+左侧(L)	Left
+中间(M)	Middle
+右侧(R)	Right
+全部(A)	All
+两侧(B)	Both sides
+{0}到{1}	{0} to {1}
+{0}到...	{0} to...
+用默认程序打开(A)	Open with the default program
+用外部编辑器打开(E)	Open with the external editor
+用其他程序打开(W)...	Open with...
+在文件管理器中显示(F)...	Show in the file manager...
+左侧的两个条目互相比较	Compare the two left items with each other
+中间的两个条目互相比较	Compare the two middle items with each other
+右侧的两个条目互相比较	Compare the two right items with each other
+左侧(L)...	Left...
+中间(M)...	Middle...
+右侧(R)...	Right...
+全部(A)...	All...
+两侧(B)...	Both sides...
+只要不同的(D)...	Only the different ones...
+和改名或移动后的条目比较	Compare with the renamed or moved item
+另开窗口比较(W)	Compare in new window
+非横向比较	Compare on one side
+重新比较为(O)	Compare as
+表格(A)	Table
+压缩包(R)	Archive
+复制(Y)	Copy
+移动(M)	Move
+打开左侧(L)	Open left
+打开中间	Open middle
+打开右侧(R)	Open right
+改名(N)	Rename
+隐藏条目(H)	Hide items
+复制路径(P)	Copy paths
+复制文件名(F)	Copy file names
+复制条目	Copy items
+复制整行的各列	Copy all columns
+刷新选中项(S)	Refresh selected
+左侧的系统右键菜单	Left shell menu
+中间的系统右键菜单	Middle shell menu
+右侧的系统右键菜单	Right shell menu
+文件编码(E)...	File encoding...
+指定...	Specify...
+点这里选文件夹	Click here to choose a folder
+打开{0}文件夹	Open folder ({0})
+请点上面的路径栏，选要比较的文件夹	Click the path bars above to choose the folders to compare
+正在比较	Comparing
+无法读取文件夹	Cannot read the folder
+无法比较文件夹	Cannot compare the folders
+用时 {0} 毫秒	Took {0} ms
+比较已完成，用时 {0} 毫秒	Comparison finished in {0} ms
+请在每一侧各选一个，而且都是文件或都是文件夹。	Select one item on each side, all files or all folders.
+无法打开新窗口	Cannot open a new window
+{0}没有这个文件夹。要先建一个空的再打开吗？\n{1}	This folder is missing ({0}). Create an empty one and open it?\n{1}
+创建文件夹？	Create folder?
+创建	Create
+无法创建文件夹	Cannot create the folder
+全部内容	Full contents
+快速内容	Quick contents
+二进制内容	Binary contents
+修改日期	Modified date
+日期加大小	Date and size
+文件大小	File size
+存在性	Existence
+不展开	Do not expand
+展开全部子文件夹	Expand all subfolders
+名字，不管扩展名	Name without extension
+相对路径	Relative path
+不找	Off
+只找改了名的	Renamed only
+只找换了文件夹的	Moved to another folder only
+改名的和换了文件夹的都找	Both renamed and moved
+{0}文件夹：{1}	Folder ({0}): {1}
+条目总计：{0}	Total items: {0}
+已比较条目：{0}	Compared items: {0}
+{0} 条目/秒	{0} items/s
+继续	Continue
+暂停	Pause
+停止	Stop
+新的名字	New name
+已选 {n} 个条目	Selected items: {n}
+就绪	Ready
+第 {0} 项，共 {total} 项	Item {0} of {total}
+共 {total} 项	Items: {total}
+{0}只读	{0} read-only
+左侧只读	Left read-only
+右侧只读	Right read-only
+中间只读	Middle read-only
+改变大小	Resize
+放大	Zoom in
+关闭窗口	Close window
+可以同时开几个	Allow several at once
+只开一个	Only one
+只开一个，后来的等它关掉	Only one; later ones wait until it closes
+不提示	None
+磁盘上的文件和文件夹	Files and folders on disk
+最近比较过的	Recently compared
+200 毫秒	200 ms
+400 毫秒	400 ms
+600 毫秒	600 ms
+800 毫秒	800 ms
+1000 毫秒	1000 ms
+1200 毫秒	1200 ms
+1500 毫秒	1500 ms
+2000 毫秒	2000 ms
+3000 毫秒	3000 ms
+4000 毫秒	4000 ms
+放大一档	Zoom in one step
+缩小一档	Zoom out one step
+原始大小	Original size
+标出差异	Highlight differences
+差异方块的边长	Block size of differences
+颜色相差多少以内不算	Color tolerance
+检测插入和删掉的部分	Detect inserted and deleted parts
+上一页	Previous page
+下一页	Next page
+只对活动窗格	Active pane only
+向右转 90 度	Rotate right 90°
+向左转 90 度	Rotate left 90°
+上下颠倒	Flip vertically
+左右颠倒	Flip horizontally
+缩放	Zoom
+叠加另一张图	Overlay the other image
+按住拖动时	When dragging
+透明处垫上底色	Fill behind transparent parts
+矢量图的缩放	Vector image zoom
+动画快慢	Animation speed
+多久闪一次	Blink interval
+多久变一回	Fade interval
+比较图里认出的文字	Compare text recognised in the images
+已复制框选的图像	Copied the selected part
+剪贴板里没有图像	The clipboard holds no image
+{w}×{h} 像素	{w}×{h} pixels
+nmerge 图像比较报告	nmerge image comparison report
+正在认图里的字……	Reading text in the images …
+没有认成	Recognition failed
+没有认出图里的字	No text could be recognised
+Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 → 语言和区域”给用的语言加上“光学字符识别”。	Windows has no language pack for reading text. Add “Optical character recognition” to your language under Settings > Time & language > Language & region.
+认字要用 Tesseract，没有找到。请先安装 tesseract-ocr，认中文再装 tesseract-ocr-chi-sim。	Reading text needs Tesseract, which was not found. Install tesseract-ocr, and tesseract-ocr-chi-sim for Chinese.
+图像太大	The image is too large
+不叠加	No overlay
+异或	XOR
+半透明	Half transparent
+渐隐渐现	Fade in and out
+不检测	Do not detect
+按行检测	Detect by rows
+按列检测	Detect by columns
+什么也不做	Nothing
+滚动画面	Scroll the view
+挪动这张图	Move this image
+上下擦除对比	Vertical wipe
+左右擦除对比	Horizontal wipe
+框选	Select a rectangle
+只要文字	Text only
+每行一项，带位置（YAML）	Each line with its position (YAML)
+每个词一项，带位置（YAML）	Each word with its position (YAML)
+标出来	Highlight
+闪动	Blink
+方块边长	Block size
+标得多深	Highlight strength
+颜色容差	Color tolerance
+检测插入、删掉	Insert/delete detection
+叠加	Overlay
+另一张占	Other image
+页	Page
+页码	Page number
+差异缩略图	Overview of differences
+({x}, {y})  颜色 {0}	({x}, {y})  color {0}
+相差 {0}	distance {0}
+第 {0}/{pages} 页	Page {0}/{pages}
+{0}×{1} 像素，{depth} 位	{0}×{1} pixels, {depth} bits
+打开	Open
+打开项目	Open project
+打印	Print
+关闭标签	Close tab
+下一个标签	Next tab
+上一个标签	Previous tab
+下一个标签（第二组）	Next tab (second key)
+上一个标签（第二组）	Previous tab (second key)
+撤销	Undo
+重作	Redo
+重作（第二组）	Redo (second key)
+剪切	Cut
+粘贴	Paste
+全选	Select all
+复制并带上行号	Copy with line numbers
+复制左侧的差异文字	Copy left text of the difference
+复制中间（两栏时是右侧）的差异文字	Copy middle text (right with two panes)
+复制右侧的差异文字	Copy right text of the difference
+转到定义	Go to definition
+转到移动的行	Go to moved line
+转到移动的行（中间和右侧）	Go to moved line (middle and right)
+切换书签	Toggle bookmark
+下一个书签 / 改名	Next bookmark / Rename
+上一个书签	Previous bookmark
+去掉全部书签	Clear all bookmarks
+刷新	Refresh
+重新加载 / 刷新选中的	Reload / Refresh selected
+过滤器栏	Filter bar
+只看差异和前后几行	Show only differences with context
+缩小	Zoom out
+正常大小	Normal size
+选取下一段行内差异	Select next in-line difference
+选取上一段行内差异	Select previous in-line difference
+下一个窗格	Next pane
+切换同步点	Toggle sync point
+下一处差异	Next difference
+上一处差异	Previous difference
+下一处差异（第二组）	Next difference (second key)
+上一处差异（第二组）	Previous difference (second key)
+第一处差异	First difference
+当前差异	Current difference
+最后一处差异	Last difference
+下一处冲突	Next conflict
+上一处冲突	Previous conflict
+下一处冲突（第二组）	Next conflict (second key)
+上一处冲突（第二组）	Previous conflict (second key)
+下一处左侧和中间的差异 / 选取左侧	Next difference left/middle / Choose left
+上一处左侧和中间的差异	Previous difference left/middle
+下一处左侧和右侧的差异 / 选取中间	Next difference left/right / Choose middle
+上一处左侧和右侧的差异	Previous difference left/right
+下一处中间和右侧的差异 / 选取右侧	Next difference middle/right / Choose right
+上一处中间和右侧的差异	Previous difference middle/right
+下一处只在左侧的差异	Next left-only difference
+上一处只在左侧的差异	Previous left-only difference
+下一处只在中间的差异	Next middle-only difference
+上一处只在中间的差异	Previous middle-only difference
+下一处只在右侧的差异	Next right-only difference
+上一处只在右侧的差异	Previous right-only difference
+复制到右侧	Copy to right
+复制到左侧	Copy to left
+从左边一栏复制过来	Copy here from the pane on the left
+从右边一栏复制过来	Copy here from the pane on the right
+复制到右侧，跳到下一处	Copy to right and go to next
+复制到左侧，跳到下一处	Copy to left and go to next
+自动合并	Auto merge
+选取左侧	Choose left
+选取中间（两栏时是右侧）	Choose middle (right with two panes)
+选取右侧	Choose right
+合并模式	Merge mode
+看上一个文件	Previous file
+看下一个文件	Next file
+退出程序	Quit application
+隐藏程序	Hide application
+隐藏其他程序	Hide others
+最小化窗口	Minimise window
+最小化全部窗口	Minimise all windows
+切换程序	Switch application
+切换窗口	Switch window
+截全屏	Screenshot of the screen
+截一块屏幕	Screenshot of an area
+截屏工具	Screenshot tool
+聚焦搜索	Spotlight
+访达搜索	Finder search
+切换输入法	Switch input source
+表情与符号	Emoji & symbols
+显示或隐藏程序坞	Show or hide the Dock
+强制退出	Force quit
+退出登录	Log out
+锁定屏幕	Lock screen
+全屏	Full screen
+旁白	VoiceOver
+辅助功能快捷键	Accessibility shortcuts
+调度中心	Mission Control
+程序窗口	Application windows
+切换桌面	Switch desktop
+键盘控制菜单栏	Keyboard focus on the menu bar
+键盘控制程序坞	Keyboard focus on the Dock
+键盘控制工具栏	Keyboard focus on the toolbar
+键盘控制浮动窗口	Keyboard focus on the floating window
+切换 Tab 键的走法	Change how Tab moves focus
+键盘控制状态菜单	Keyboard focus on status menus
+显示桌面	Show desktop
+Ctrl 也被占用	Ctrl is taken too
+先保留 Ctrl	keeps Ctrl for now
+{0} 是系统的“{what}”，{still}	{0} is “{what}” in the system; {still}
+{0} 是系统的“{what}”	{0} is “{what}” in the system
+和“{other}”重复	Same as “{other}”
+命令行里这些没有用上：{0}	Not used from the command line: {0}
+比较完了	Comparison finished
+内容完全相同。	The contents are identical.
+只显示符合的行	Show matching lines only
+文字、/正则/ 或 le: 条件	Text, /regex/ or le: condition
+行里的文字	Text in the line
+等于	equal to
+不等于	not equal to
+小于	less than
+小于等于	at most
+大于	greater than
+大于等于	at least
+左侧{name}右侧	Left {name} right
+第 {n} 列	Column {n}
+左右的文字	Text left and right
+左右的数字	Numbers left and right
+左右的日期	Dates left and right
+不到 {n} 个字	Under {n} characters
+{n} 个字以上	{n} characters or more
+{t}没有的行	Lines missing: {t}
+不同的	Different
+相同的	Identical
+被忽略的差异	Ignored differences
+移动过的	Moved
+有书签的	With bookmark
+加行的条件	Add line condition
+有这些字...	With this text...
+没有这些字...	Without this text...
+符合正则...	Matches a regular expression...
+行的长度	Line length
+词数...	Number of words...
+行号...	Line number...
+行的状态	Line state
+换行符	Line ending
+没有换行	No line ending
+加左右比较的条件	Add left/right condition
+行的文字	Text of the line
+相同	Same
+表格的列	Table columns
+前后多显示	Show around them
+1 行	1 line
+3 行	3 lines
+5 行	5 lines
+7 行	7 lines
+只要其中的	Only some of them
+最后一个	The last one
+前 5 个	The first 5
+前 5 个以后的	After the first 5
+这一列里的文字	Text in this column
+定位窗格	Location pane
+全部清除(L)	Clear all
+关闭输出窗格	Close output pane
+新建(3 个窗格)	New (3 panes)
+保存(S)	Save
+保存(E)	Save
+保存左侧(L)	Save left
+保存中间(M)	Save middle
+保存右侧(R)	Save right
+保存合并结果(S)	Save merge result
+另存为(A)	Save as
+左侧另存为(L)...	Save left as...
+中间另存为(M)...	Save middle as...
+右侧另存为(R)...	Save right as...
+另存合并结果(A)...	Save merge result as...
+打印(P)...	Print...
+页面设置(U)...	Page setup...
+打印预览(W)...	Print preview...
+转换换行符为(C)	Convert line endings to
+合并模式(G)	Merge mode
+重新加载(D)	Reload
+重新比较为(M)	Compare as
+选取下一段行内差异(D)	Select next in-line difference
+替换(C)...	Replace...
+标记(M)...	Markers...
+高级	Advanced
+复制并带上行号(C)	Copy with line numbers
+切换书签(T)	Toggle bookmark
+转到定义(D)	Go to definition
+缩放(Z)	Zoom
+放大(I)	Zoom in
+缩小(O)	Zoom out
+正常(N)	Normal
+启用语法高亮	Enable syntax highlighting
+差异上下文(D)	Lines around differences
+所有行(A)	All lines
+0 行(0)	0 lines
+1 行(1)	1 line
+3 行(3)	3 lines
+5 行(5)	5 lines
+7 行(7)	7 lines
+9 行(9)	9 lines
+在所有行和选过的行数之间切换(T)	Switch between all and the chosen number
+反转，藏起不同的行(I)	Invert: hide different lines
+锁定窗格(L)	Lock panes
+显示空白字符(V)	Show whitespace
+显示换行符(O)	Show line endings
+显示行内差异(W)	Show in-line differences
+显示行号(N)	Show line numbers
+显示页边距(M)	Show margin
+显示顶部标尺(P)	Show ruler
+自动换行(R)	Wrap lines
+垂直拆分(E)	Split vertically
+显示过滤器栏(Y)	Show filter bar
+对比窗格(P)	Detail pane
+定位窗格(C)	Location pane
+合并结果窗格	Merge result pane
+下一处冲突(X)	Next conflict
+上一处冲突(V)	Previous conflict
+高级(D)	Advanced
+下一处左侧和中间不同	Next difference left/middle
+上一处左侧和中间不同	Previous difference left/middle
+下一处左侧和右侧不同	Next difference left/right
+上一处左侧和右侧不同	Previous difference left/right
+下一处中间和右侧不同	Next difference middle/right
+上一处中间和右侧不同	Previous difference middle/right
+下一处左侧独有	Next left-only difference
+上一处左侧独有	Previous left-only difference
+下一处中间独有	Next middle-only difference
+上一处中间独有	Previous middle-only difference
+下一处右侧独有	Next right-only difference
+上一处右侧独有	Previous right-only difference
+从左侧复制到	Copy from left to
+从中间复制到	Copy from middle to
+从右侧复制到	Copy from right to
+从左侧复制选中的行到	Copy selected lines from left to
+从中间复制选中的行到	Copy selected lines from middle to
+从右侧复制选中的行到	Copy selected lines from right to
+从左侧复制	Copy from left
+从右侧复制	Copy from right
+复制到右侧，跳到下一处(O)	Copy to right and go to next
+复制到左侧，跳到下一处(T)	Copy to left and go to next
+全部复制到右侧(A)	Copy all to right
+全部复制到左侧(Y)	Copy all to left
+开始合并(I)	Start merge
+结束合并	End merge
+自动合并(U)	Auto merge
+添加同步点(S)	Add sync point
+去掉全部同步点(H)	Clear sync points
+关闭(O)	Close
+全部关闭(S)	Close all
+切换窗格(P)	Change pane
+拆分(L)	Split
+水平平铺(H)	Tile horizontally
+垂直平铺(V)	Tile vertically
+层叠(C)	Cascade
+生成压缩包(A)...	Create archive...
+插件设置(L)...	Plugin settings...
+对齐：自己指定	Aligner: choose
+对齐：按文件名自动	Aligner: by file name
+预比较：自己指定	Prediffer: choose
+预比较：按文件名自动	Prediffer: by file name
+解包：自己指定	Unpacker: choose
+解包：按文件名自动	Unpacker: by file name
+解包插件(U)	Unpacker plugins
+经解包插件编辑(E)...	Edit with unpacker...
+预比较插件(P)	Prediffer plugins
+指定预比较插件...	Choose prediffer...
+对齐插件(A)	Aligner plugins
+指定对齐插件...	Choose aligner...
+脚本(S)	Scripts
+用脚本改写(T)...	Transform with script...
+复制时用的脚本(C)	Script when copying
+脚本	Scripts
+指定脚本...	Choose script...
+重新读取插件(R)	Reload plugins
+< 空 >	< empty >
+纯文本	Plain text
+按文件名判断	By file name
+从中间复制	Copy from middle
+从左侧复制选中的行	Copy selected lines from left
+从中间复制选中的行	Copy selected lines from middle
+从右侧复制选中的行	Copy selected lines from right
+把选中的行复制到左侧	Copy selected lines to left
+把选中的行复制到中间	Copy selected lines to middle
+把选中的行复制到右侧	Copy selected lines to right
+加到过滤器	Add to filters
+只看有选中文字的行	Show only lines with the selected text
+不管有选中文字的行	Ignore lines with the selected text
+不管这种改动	Ignore this kind of change
+重复(R)	Repeat
+复制这处差异的左侧内容	Copy left side of this difference
+复制这处差异的中间内容	Copy middle side of this difference
+复制这处差异的右侧内容	Copy right side of this difference
+转到左侧和中间之间移动的行	Go to line moved between left and middle
+转到中间和右侧之间移动的行	Go to line moved between middle and right
+转到移动后的行	Go to moved line
+打开(O)	Open
+跟随系统(S)	Same as the system
+nmerge 帮助(W)	nmerge help
+更新记录(R)	Release notes
+界面语言(T)	Language
+配置(C)	Configuration
+关于 nmerge(A)...	About nmerge...
+转到差异处(G)	Go to difference
+转到(O)...	Go to...
+点击时移动光标(M)	Move cursor on click
+不显示移动的行块(N)	Hide moved blocks
+显示移动的行块(A)	Show moved blocks
+各行原来的换行符	Original line endings
+第一行当作标题	First row is the header
+各列恢复自动宽度	Fit column widths
+不比较这一列	Do not compare this column
+各栏都不比较	In no pane
+只有这一栏不比较（别的文件没有这一列）	Only not in this pane (other files lack the column)
+全部恢复	Compare all again
+对齐时不看这一列	Do not use this column to align
+各栏都不看	Not in any pane
+只有这一栏不看（别的文件没有这一列）	Only in this pane (other files lack the column)
+按这一列筛选	Filter by this column
+文字...	Text...
+数字...	Number...
+日期...	Date...
+打开左侧文件...	Open left file...
+打开中间文件...	Open middle file...
+打开右侧文件...	Open right file...
+菜单栏	Menu bar
+〈这里有冲突，还没选〉	<conflict here, not chosen yet>
+〈这里不同，还没选〉	<different here, not chosen yet>
+〈所选的一侧这里没有行〉	<the chosen side has no lines here>
+没有差异，不用合并	No differences, nothing to merge
+开始合并：给每处差异选取一侧	Merge started: choose a side for each difference
+合并还没做完，有 {open} 处没有选。\n不保存的话，合并结果会丢掉。	The merge is not finished; still open: {open}.\nWithout saving, the result will be lost.
+合并结果还没有保存。	The merge result has not been saved.
+保存合并结果？	Save the merge result?
+合并已结束	Merge ended
+先选中一处差异	Select a difference first
+自动合并了 {count} 处，还有 {conflicts} 处冲突	Merged automatically: {count}; conflicts left: {conflicts}
+还有 {open} 处没有选。\n其中的冲突会写成冲突标记（<<<<<<<），以后可以重新打开接着合并；不冲突的取改过的那一侧。	Not chosen yet: {open}.\nConflicts will be written as conflict markers (<<<<<<<) that you can open later to go on; other places take the changed side.
+还没合并完，现在就保存？	The merge is not finished. Save now?
+合并结果另存为	Save merge result as
+合并结果	Merge result
+不能再往回撤销了	Nothing more to undo
+先给这处差异选取一侧，再修改	Choose a side for this difference before editing
+中	Medium
+改	E
+？	?
+{0}合并结果	{0}Merge result
+冲突：{0}，没选的：{1}	Conflicts: {0}, open: {1}
+还没定保存位置	No save location yet
+行：{0}  列：{1}	Ln: {0}  Col: {1}
+结果的换行符	Line endings of the result
+选取中间	Choose middle
+没解决的冲突都取左侧	Choose left for all open conflicts
+没解决的冲突都取中间	Choose middle for all open conflicts
+没解决的冲突都取右侧	Choose right for all open conflicts
+普通格式 (Normal)	Normal
+带上下文 (Context)	Context
+统一格式 (Unified)	Unified
+Letter（信纸）	Letter
+CSV（逗号分隔）	CSV (comma separated)
+制表符分隔的文本	Tab-separated text
+简单 HTML	Simple HTML
+简单 XML	Simple XML
+请填写报告文件，或选择复制到剪贴板。	Enter a report file or choose to copy to the clipboard.
+已有同名的报告，要覆盖它吗？	A report with this name exists. Overwrite it?
+报告没有写成	The report was not written
+请填写结果文件，或选择复制到剪贴板。	Enter a result file or choose to copy to the clipboard.
+请写完整路径，现在写的是：{0}	Enter a full path. It is now: {0}
+已有同名的补丁文件，要覆盖它吗？	A patch file with this name exists. Overwrite it?
+无法创建补丁	Cannot create the patch
+所选的文件没有差异，补丁是空的。	The selected files have no differences; the patch is empty.
+报告已写好	Report written
+无法打开报告	Cannot open the report
+无法打印	Cannot print
+光标不在名字上	The cursor is not on a name
+找不到“{name}”的定义	No definition of “{name}” found
+没有打开浏览器	The browser did not open
+nmerge {0}\n系统：{1} {2}\n设置文件夹：{3}\n\n	nmerge {0}\nSystem: {1} {2}\nSettings folder: {3}\n\n
+无法打开外部编辑器	Cannot open the external editor
+用哪个程序打开	Which program to open with
+无法用这个程序打开	Cannot open with this program
+无法打开系统的右键菜单	Cannot open the system menu
+无法复制到剪贴板	Cannot copy to the clipboard
+{tool} 没有成功	{tool} failed
+Linux 上需要先装 wl-clipboard（Wayland）或 xclip（X11）。	Linux needs wl-clipboard (Wayland) or xclip (X11) for this.
+{0}文件：{1}	{0} file: {1}
+编辑标题	Edit title
+标题（空着就显示路径）：	Title (empty shows the path):
+编辑路径	Edit path
+打开这个路径：	Open this path:
+找不到	Not found
+复制完整路径(F)	Copy full path
+复制文件名(N)	Copy file names
+编辑标题(E)...	Edit title...
+编辑路径(P)...	Edit path...
+最近的文件夹(I)	Recent folders
+最近的文件(I)	Recent files
+解包	Unpacker
+预比较	Prediffer
+对齐	Aligner
+编辑脚本	Editor script
+不用	None
+看设置自动选	Automatic, from the settings
+插件重新读过了	Plugins reloaded
+{0}插件没有用上：{e}	Plugin not used ({0}): {e}
+文字刚才又改过，脚本没有用上	The text changed meanwhile; the script was not applied
+脚本没有完成	The script did not finish
+用于复制的脚本出错了：{e}	The copy script failed: {e}
+无法打开项目	Cannot open the project
+保存项目	Save project
+无法保存项目	Cannot save the project
+标尺	Ruler
+有“{text}”的行不再算差异	Lines with “{text}” no longer count as differences
+光标不在行内差异上	The cursor is not on an in-line difference
+“{find}”改成“{with}”不再算差异	Changing “{find}” to “{with}” no longer counts as a difference
+先选中一段文字	Select some text first
+没有找到“{query}”。	“{query}” was not found.
+已经到头，没有更多匹配。	Reached the end; no more matches.
+没有匹配	No matches
+第 {0} 个，共 {n} 个	{0} of {n}
+共 {n} 个匹配	Matches: {n}
+当前窗格是只读的	The current pane is read-only
+替换了 {0} 处	Replaced: {0}
+没有书签	No bookmarks
+已去掉同步点	Sync point removed
+这几行不能加同步点：开头不行，也不能与已有的同步点交叉	No sync point possible here: not on the first line, and not across another one
+已添加同步点：从各栏光标所在的行起，前后分开比较	Sync point added: before and after the cursor lines are compared separately
+不关闭	Do not close
+关闭标签，没有标签时关闭主窗口	Close the tab, or the main window if there are none
+只关闭标签	Close tabs only
+只有一个标签时关闭主窗口	Close the main window if only one tab is left
+先询问	Ask first
+回到窗口时自动加载	Reload when coming back to the window
+整处差异	The whole difference
+碰到的行内差异	In-line differences it touches
+碰到的整行	Lines it touches
+正好选中的字	Exactly the selected characters
+选中的文件不在同一个文件夹里，系统没有它们共同的菜单。	The selected files are in different folders; the system has no common menu for them.
+上下两排的分隔条	Divider between upper and lower panes
+下面的{0}	Lower {0}
+行：{0}  列：{1}/{2}	Ln: {0}  Col: {1}/{2}
+第 {n} 处差异（共 {total} 处）	Difference {n} of {total}
+有 {total} 处差异	Differences: {total}
+文本相同，编码不同	Same text, different encoding
+比较的设置在合并结束后生效	Compare settings take effect after the merge
+选中的行里没有差异	No differences in the selected lines
+差异里有藏起来的行，先清掉过滤条件再复制	The difference has hidden lines; clear the line filter before copying
+这一栏	This pane
+{place}已经改过，要重新自动合并请先撤销或重新加载	Already changed ({place}); undo or reload before merging automatically again
+自动合并了 {0} 处，还有 {conflicts} 处冲突	Merged automatically: {0}; conflicts left: {conflicts}
+几个文件的换行符不同	The files have different line endings
+每一行都会算作差异。这次比较要忽略换行符的不同吗？	Every line would count as different. Ignore line endings in this comparison?
+忽略	Ignore
+不忽略	Do not ignore
+{kind}：{name}	{kind}:{name}
+对方的	Theirs
+共同祖先	Common ancestor
+自己的	Mine
+列标题	Column headers
+把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择	Drop two files or folders here, or press Ctrl+O to choose them
+重作 (Ctrl+Y)	Redo (Ctrl+Y)
+选取下一段行内差异 (F4)	Select next in-line difference (F4)
+下一处冲突 (Alt+Shift+Down)	Next conflict (Alt+Shift+Down)
+上一处冲突 (Alt+Shift+Up)	Previous conflict (Alt+Shift+Up)
+选取左侧 (Ctrl+Shift+1)	Choose left (Ctrl+Shift+1)
+选取中间 (Ctrl+Shift+2)	Choose middle (Ctrl+Shift+2)
+选取右侧 (Ctrl+Shift+3)	Choose right (Ctrl+Shift+3)
+选取右侧 (Ctrl+Shift+2)	Choose right (Ctrl+Shift+2)
+复制到右侧，跳到下一处 (Ctrl+Alt+Right)	Copy to right and go to next (Ctrl+Alt+Right)
+复制到左侧，跳到下一处 (Ctrl+Alt+Left)	Copy to left and go to next (Ctrl+Alt+Left)
+全部复制到右侧	Copy all to right
+全部复制到左侧	Copy all to left
+自动合并 (Ctrl+Alt+M)	Auto merge (Ctrl+Alt+M)
+第一个文件	First file
+看上一个文件 (Ctrl+F7)	Previous file (Ctrl+F7)
+看下一个文件 (Ctrl+F8)	Next file (Ctrl+F8)
+最后一个文件	Last file
+新建的更多选项	More ways to create
+打开的更多选项	More ways to open
+保存的更多选项	More ways to save
+比较选项	Compare options
+关键字	Keywords
+函数名和类名	Functions and classes
+注释	Comments
+数字和常量	Numbers and constants
+操作符	Operators
+字符串	Strings
+属性和参数	Attributes and parameters
+类型和内置的	Types and built-ins
+浅色	Light
+深色	Dark
+跟随系统	Same as the system
+深色蓝橙	Dark blue and orange
+柔和	Soft
+蓝橙	Blue and orange
+垂直滚动条	Vertical scroll bar
+水平滚动条	Horizontal scroll bar
+浏览器没有交出截图（{status}）	The browser returned no screenshot ({status})
+浏览器一分钟还没有截好	The browser took more than a minute for the screenshot
+截图(S)	Screenshot
+整页截图(F)	Full-page screenshot
+网页源码(H)	Page source
+文字(T)	Text
+用到的文件(R)	Files used
+启用(E)	Enable
+适应窗格(F)	Fit to pane
+标出差异(V)	Highlight differences
+大小(S)	Size
+同步动作(E)	Synchronise
+后退(B)	Back
+前进(F)	Forward
+重新打开(R)	Reload page
+各栏分开存浏览数据(A)	Separate browsing data for each pane
+清除这些网站的数据(D)	Clear data of these sites
+选择网页文件	Choose a web page file
+清掉了这几个网站的 Cookie 和存储	Cleared the cookies and storage of these sites
+正在从网页取内容……	Reading the pages …
+没有取到网页的内容	Cannot read the pages
+截图要用电脑上的 Edge 或 Chrome，没有找到。	Screenshots need Edge or Chrome on this computer; neither was found.
+{url}：{e}	{url}:{e}
+这些文件没有取到：\n{0}	These files could not be fetched:\n{0}
+没有别的差异了	No more differences
+没有这个文件	No such file
+滚动(S)	Scrolling
+点击(C)	Clicks
+输入(I)	Typing
+后退和前进(G)	Back and forward
+正在等网页打开	Waiting for the page
+文字完全相同	The text is identical
+正在打开……  {title}	Opening …  {title}
+比较 ▾	Compare ▾
+适应窗格	Fit to pane
+宽	Width
+高	Height
+缩放：	Zoom:
+浏览器标识：	User agent:
+浏览器标识	User agent
+同步动作	Synchronise
+同步动作 ▾	Synchronise ▾
+左侧的地址	Left address
+中间的地址	Middle address
+右侧的地址	Right address
+后退	Back
+前进	Forward
+重新打开	Reload page
+网页打不开：{e}	The page cannot be opened: {e}
+这台电脑上没有能显示网页的组件：{e}	This computer has no component for showing web pages: {e}
+{0}{1}	{1} ({0})

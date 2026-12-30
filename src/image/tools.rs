@@ -5,6 +5,7 @@ use nsh_core::{element::ImageSrc, prelude::*};
 
 use super::{Images, view::nothing, settings::{DETECTIONS, OVERLAYS, ZOOMS, chosen, named}};
 use crate::ui::{form::{X, Y, check, field, group, label, list, slide}, theme};
+use nmerge_core::lang::tr;
 
 const WIDTH: f32 = 85.0 * X;
 /// 方块边长只取 2 的幂。
@@ -13,9 +14,6 @@ const BLOCKS: u32 = 6;
 pub fn tools(images: Images) -> impl IntoElement {
     let get = move |f: fn(&super::ImageSettings) -> u32| move || images.settings(f);
     let number = move |f: fn(&super::ImageSettings) -> u32| move || images.settings(f).to_string();
-    let titles = |all: &[(&'static str, &'static str)]| all.iter().map(|(v, t)| ((*v).to_owned(), (*t).to_owned())).collect::<Vec<_>>();
-    let detections: Vec<_> = DETECTIONS.iter().map(|d| (d.1, d.2)).collect();
-    let overlays: Vec<_> = OVERLAYS.iter().map(|o| (o.1, o.2)).collect();
     let nearest = move || images.settings(|s| ZOOMS.iter().position(|z| *z >= s.zoom).unwrap_or(ZOOMS.len() - 1) as u32);
     scroll().w(px(WIDTH)).flex_grow(0.0).bg(theme::CHROME).border_r_1().border_color(theme::LINE).child(
         view()
@@ -24,42 +22,46 @@ pub fn tools(images: Images) -> impl IntoElement {
             .child(group((2.0, 0.0, 80.0, 120.0), "差异"))
             .child(check((5.0, 9.0, 70.0, 9.0), "标出来", move || images.settings(|s| s.highlight), move |on| images.set(|s| s.highlight = on)))
             .child(check((5.0, 19.0, 70.0, 9.0), "闪动", move || images.settings(|s| s.blink), move |on| images.set(|s| s.blink = on)))
-            .child(label((5.0, 29.0, 45.0, 8.0), "方块边长"))
+            .child(label((5.0, 29.0, 45.0, 8.0), || tr("方块边长")))
             .child(label((50.0, 29.0, 26.0, 8.0), number(|s| s.block)))
             .child(slide((6.0, 37.0, 70.0, 13.0), "方块边长", BLOCKS, get(|s| s.block.ilog2()), move |v| images.set(|s| s.block = 1 << v)))
-            .child(label((5.0, 51.0, 45.0, 8.0), "标得多深"))
+            .child(label((5.0, 51.0, 45.0, 8.0), || tr("标得多深")))
             .child(label((50.0, 51.0, 26.0, 8.0), move || format!("{}%", images.settings(|s| s.alpha))))
             .child(slide((6.0, 59.0, 70.0, 13.0), "标得多深", 100, get(|s| s.alpha), move |v| images.set(|s| s.alpha = v)))
-            .child(label((5.0, 73.0, 45.0, 8.0), "颜色容差"))
+            .child(label((5.0, 73.0, 45.0, 8.0), || tr("颜色容差")))
             .child(label((50.0, 73.0, 26.0, 8.0), number(|s| s.threshold)))
             .child(slide((6.0, 81.0, 70.0, 13.0), "颜色容差", 442, get(|s| s.threshold), move |v| images.set(|s| s.threshold = v)))
-            .child(label((5.0, 94.0, 70.0, 8.0), "检测插入、删掉"))
-            .child(list(
+            .child(label((5.0, 94.0, 70.0, 8.0), || tr("检测插入、删掉")))
+            .child(dynamic(move || list(
                 (5.0, 103.0, 70.0, 13.0),
                 "检测插入、删掉",
-                titles(&detections),
+                titles(DETECTIONS.iter().map(|d| (d.1, tr(d.2)))),
                 move || images.settings(|s| named(DETECTIONS, s.detection)).to_owned(),
                 move |v| images.set(|s| s.detection = chosen(DETECTIONS, v, s.detection)),
-            ))
+            )))
             .child(group((2.0, 120.0, 80.0, 50.0), "叠加"))
-            .child(list(
+            .child(dynamic(move || list(
                 (5.0, 130.0, 70.0, 13.0),
                 "叠加另一张图",
-                titles(&overlays),
+                titles(OVERLAYS.iter().map(|o| (o.1, tr(o.2)))),
                 move || images.settings(|s| named(OVERLAYS, s.overlay)).to_owned(),
                 move |v| images.set(|s| s.overlay = chosen(OVERLAYS, v, s.overlay)),
-            ))
-            .child(label((5.0, 145.0, 45.0, 8.0), "另一张占"))
+            )))
+            .child(label((5.0, 145.0, 45.0, 8.0), || tr("另一张占")))
             .child(label((50.0, 145.0, 26.0, 8.0), move || format!("{}%", images.settings(|s| s.overlay_alpha))))
             .child(slide((6.0, 153.0, 70.0, 13.0), "另一张占", 100, get(|s| s.overlay_alpha), move |v| images.set(|s| s.overlay_alpha = v)))
             .child(group((2.0, 170.0, 80.0, 52.0), ""))
-            .child(label((5.0, 177.0, 37.0, 8.0), "缩放"))
+            .child(label((5.0, 177.0, 37.0, 8.0), || tr("缩放")))
             .child(label((42.0, 177.0, 34.0, 8.0), move || format!("{}%", images.settings(|s| s.zoom))))
             .child(slide((6.0, 185.0, 69.0, 13.0), "缩放", ZOOMS.len() as u32 - 1, nearest, move |v| images.zoom_to(ZOOMS[v as usize], None)))
-            .child(label((5.0, 203.0, 20.0, 12.0), "页"))
+            .child(label((5.0, 203.0, 20.0, 12.0), || tr("页")))
             .child(dynamic(move || page(images)))
             .child(map(images)),
     )
+}
+
+fn titles(all: impl Iterator<Item = (&'static str, &'static str)>) -> Vec<(String, String)> {
+    all.map(|(value, title)| (value.to_owned(), title.to_owned())).collect()
 }
 
 /// 页码：可以填，也可以点上下。
@@ -73,7 +75,7 @@ fn page(images: Images) -> impl IntoElement {
     };
     let step = move |top: f32, name: &'static str, mark: &'static str, forward: bool| {
         button()
-            .accessibility_label(name)
+            .accessibility_label(crate::lang::spoken(name))
             .absolute()
             .left(px(67.0 * X))
             .top(px(top * Y))
@@ -134,7 +136,7 @@ fn map(images: Images) -> impl IntoElement {
         .w(px(SIZE.0))
         .h(px(SIZE.1))
         .overflow_hidden()
-        .label("差异缩略图")
+        .label(move || tr("差异缩略图"))
         .claim_touches(TouchClaim::on_start())
         .on_responder_grant(go)
         .on_responder_move(go)

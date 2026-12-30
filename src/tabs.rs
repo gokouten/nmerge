@@ -4,6 +4,7 @@ use nsh_base::button;
 use nsh_core::{access::file_url_path, prelude::*};
 
 use crate::{app::App, ui::theme};
+use nmerge_core::lang::tr;
 
 /// 每个对比一个标签；中键或叉关闭。
 pub fn tab_bar(app: App) -> impl IntoElement {
@@ -42,7 +43,7 @@ pub fn tab_bar(app: App) -> impl IntoElement {
                 )
                 .child(
                     button()
-                        .accessibility_label("关闭标签")
+                        .accessibility_label(crate::lang::spoken("关闭标签"))
                         .size(px(16.0))
                         .items_center()
                         .justify_center()
@@ -64,7 +65,7 @@ pub fn empty(app: App) -> impl IntoElement {
             app.dropped(e.uris.iter().filter_map(|u| file_url_path(u)).collect());
         })
         .child(
-            text(|| crate::keys::keys_in("把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择"))
+            text(|| crate::keys::keys_in(tr("把两个文件或两个文件夹拖到这里，或者按 Ctrl+O 选择")))
                 .text_size(theme::UI_TEXT)
                 .text_color(theme::TEXT),
         )

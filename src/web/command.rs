@@ -37,6 +37,7 @@ pub enum WebCommand {
 }
 
 use WebCommand as W;
+use nmerge_core::lang::{fill, tr};
 
 pub fn compare_rows() -> Vec<Row> {
     vec![
@@ -164,7 +165,7 @@ impl Pages {
                 let (pages, url) = (*self, self.slot(self.active.get_untracked()).url.get_untracked());
                 self.app.start(async move {
                     if !open_url(url).await {
-                        pages.say("没有打开浏览器");
+                        pages.say(tr("没有打开浏览器"));
                     }
                 });
             }
@@ -189,7 +190,7 @@ impl Pages {
     fn pick(&self, side: Side) {
         let pages = *self;
         self.app.start(async move {
-            if let Ok(Some(path)) = file_dialog().title("选择网页文件").open_file().await {
+            if let Ok(Some(path)) = file_dialog().title(tr("选择网页文件")).open_file().await {
                 pages.load(side, &path.display().to_string());
             }
         });
@@ -207,14 +208,14 @@ impl Pages {
             } else {
                 pages.sides().iter().for_each(|s| pages.slot(*s).page.reload());
             }
-            pages.say("清掉了这几个网站的 Cookie 和存储");
+            pages.say(tr("清掉了这几个网站的 Cookie 和存储"));
         });
     }
 
     // 换一种东西来比较
 
     async fn compare_as(self, what: What) {
-        self.say("正在从网页取内容……");
+        self.say(tr("正在从网页取内容……"));
         let folder = crate::app::scratch();
         let mut given = Vec::new();
         for (n, side) in self.sides().iter().enumerate() {
@@ -228,13 +229,13 @@ impl Pages {
             match made {
                 Ok(path) => given.push((path, true)),
                 Err(e) => {
-                    self.say("没有取到网页的内容");
-                    return self.app.tell("没有取到网页的内容", format!("{}\n{e}", self.slot(*side).url.get_untracked())).await;
+                    self.say(tr("没有取到网页的内容"));
+                    return self.app.tell(tr("没有取到网页的内容"), format!("{}\n{e}", self.slot(*side).url.get_untracked())).await;
                 }
             }
         }
         let captions: Vec<SharedString> = self.sides().iter().map(|s| untracked(|| self.slot(*s).shown_title()).into()).collect();
-        self.say("就绪");
+        self.say("");
         let files = |given: Vec<(PathBuf, bool)>| given.into_iter().map(|(p, lock)| (Some(p), lock)).collect();
         match what {
             What::Html | What::Texts => self.app.show_files(Kind::Text, files(given), None, None),
@@ -254,7 +255,7 @@ impl Pages {
     }
 
     async fn screenshot(&self, side: Side, folder: PathBuf, whole: bool) -> Result<PathBuf, String> {
-        let browser = browser().ok_or("截图要用电脑上的 Edge 或 Chrome，没有找到。")?;
+        let browser = browser().ok_or(tr("截图要用电脑上的 Edge 或 Chrome，没有找到。"))?;
         let slot = self.slot(side);
         let url = slot.url.get_untracked();
         let settings = self.app.shared.web.get_untracked();
@@ -294,11 +295,11 @@ impl Pages {
                 Err(e) => Err(e),
             };
             if let Err(e) = saved {
-                missing.push(format!("{url}：{e}"));
+                missing.push(fill!("{url}：{e}", url, e));
             }
         }
         if !missing.is_empty() {
-            self.app.log(format!("这些文件没有取到：\n{}", missing.join("\n")));
+            self.app.log(fill!("这些文件没有取到：\n{0}", [missing.join("\n")]));
         }
         Ok(folder)
     }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use nmerge_core::{Replacement, Rules, Side, inline_pairs, lines_of};
 
 use crate::store::Store;
+use nmerge_core::lang::{fill, tr};
 
 #[derive(Clone, PartialEq, Default)]
 pub struct RuleSettings {
@@ -76,7 +77,7 @@ impl Store {
             r.lines.push((true, nmerge_core::escape(&text)));
             r.compile();
         });
-        self.say(format!("有“{text}”的行不再算差异"));
+        self.say(fill!("有“{text}”的行不再算差异", text));
     }
 
     /// 以后不管光标所在的这种改动。
@@ -99,8 +100,8 @@ impl Store {
             // 只有一边多出来的字，写成“换成空的”。
             Some(if own.is_empty() || side == Side::Right && !theirs.is_empty() { (theirs, own) } else { (own, theirs) })
         });
-        let Some((find, with)) = found else { return self.say("光标不在行内差异上") };
-        self.say(format!("“{find}”改成“{with}”不再算差异"));
+        let Some((find, with)) = found else { return self.say(tr("光标不在行内差异上")) };
+        self.say(fill!("“{find}”改成“{with}”不再算差异", find, with));
         self.app.shared.rules.update(|r| {
             r.pairs_on = true;
             r.pairs.push(Replacement { find, with, match_case: true, enabled: true, ..Replacement::default() });
@@ -113,7 +114,7 @@ impl Store {
         let text = self.pane(self.active.get_untracked()).focused().map(|a| a.selected_text()).unwrap_or_default();
         let line = text.lines().find(|l| !l.trim().is_empty()).map(str::to_owned);
         if line.is_none() {
-            self.say("先选中一段文字");
+            self.say(tr("先选中一段文字"));
         }
         line
     }

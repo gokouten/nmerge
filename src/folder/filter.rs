@@ -7,11 +7,12 @@ use nsh_core::{element::desktop::MenuItem, prelude::*};
 
 use super::Folder;
 use crate::{app::Shot, filter_bar::{self, ask_text, range}, filter_files};
+use nmerge_core::lang::{fill, tr};
 
 pub fn bar(folder: Folder) -> impl IntoElement {
     let shared = folder.app.shared;
     filter_bar::bar(
-        ("只显示符合的条目", "*.*"),
+        (tr("只显示符合的条目"), "*.*"),
         folder.wanted,
         folder.typing,
         move |text| folder.narrow(text),
@@ -44,20 +45,20 @@ pub fn add_menu(text: Signal<String>) -> Vec<MenuItem> {
     let sizes = move |title: &str, prefix: &'static str, name: &'static str| {
         let mut menu = Vec::new();
         for size in ["1KB", "10KB", "100KB", "1MB", "10MB", "100MB", "1GB"] {
-            menu.push(item(&format!("不到 {size}"), &format!("{prefix}{name} < {size}")));
-            menu.push(item(&format!("{size} 以上"), &format!("{prefix}{name} >= {size}")));
+            menu.push(item(&fill!("不到 {size}", size), &format!("{prefix}{name} < {size}")));
+            menu.push(item(&fill!("{size} 以上", size), &format!("{prefix}{name} >= {size}")));
         }
-        menu.push(range("自己填范围...", prefix, name, "", add));
+        menu.push(range(tr("自己填范围..."), prefix, name, "", add));
         MenuItem::submenu(title.to_owned(), menu)
     };
     let dates = move |prefix: &'static str| {
-        let hours = [("一小时以前", "Date < now() - hours(1)".to_owned()), ("一小时以内", "Date >= now() - hours(1)".to_owned())];
-        let mut menu = vec![MenuItem::submenu("小时", hours.iter().map(|(t, c)| item(t, &format!("{prefix}{c}"))).collect::<Vec<_>>())];
+        let hours = [(tr("一小时以前"), "Date < now() - hours(1)".to_owned()), (tr("一小时以内"), "Date >= now() - hours(1)".to_owned())];
+        let mut menu = vec![MenuItem::submenu(tr("小时"), hours.iter().map(|(t, c)| item(t, &format!("{prefix}{c}"))).collect::<Vec<_>>())];
         for (title, now, before, names) in [
-            ("天", "today()", "today() - days(1)", ["今天以前", "今天", "昨天以前", "昨天", "昨天和今天"]),
-            ("星期", "startOfWeek(today())", "startOfWeek(today()) - days(7)", ["这星期以前", "这星期", "上星期以前", "上星期", "上星期和这星期"]),
-            ("月", "startOfMonth(today())", "startOfMonth(startOfMonth(today()) - days(1))", ["这个月以前", "这个月", "上个月以前", "上个月", "上个月和这个月"]),
-            ("年", "startOfYear(today())", "startOfYear(startOfYear(today()) - days(1))", ["今年以前", "今年", "去年以前", "去年", "去年和今年"]),
+            (tr("天"), "today()", "today() - days(1)", [tr("今天以前"), tr("今天"), tr("昨天以前"), tr("昨天"), tr("昨天和今天")]),
+            (tr("星期"), "startOfWeek(today())", "startOfWeek(today()) - days(7)", [tr("这星期以前"), tr("这星期"), tr("上星期以前"), tr("上星期"), tr("上星期和这星期")]),
+            (tr("月"), "startOfMonth(today())", "startOfMonth(startOfMonth(today()) - days(1))", [tr("这个月以前"), tr("这个月"), tr("上个月以前"), tr("上个月"), tr("上个月和这个月")]),
+            (tr("年"), "startOfYear(today())", "startOfYear(startOfYear(today()) - days(1))", [tr("今年以前"), tr("今年"), tr("去年以前"), tr("去年"), tr("去年和今年")]),
         ] {
             let parts = [
                 format!("Date < {now}"),
@@ -68,76 +69,76 @@ pub fn add_menu(text: Signal<String>) -> Vec<MenuItem> {
             ];
             menu.push(MenuItem::submenu(title, names.iter().zip(parts).map(|(t, c)| item(t, &format!("{prefix}{c}"))).collect::<Vec<_>>()));
         }
-        menu.push(range("自己填范围...", prefix, "Date", "\"", add));
-        MenuItem::submenu("改动时间", menu)
+        menu.push(range(tr("自己填范围..."), prefix, "Date", "\"", add));
+        MenuItem::submenu(tr("改动时间"), menu)
     };
     let counts = move |title: &str, name: &'static str| {
         MenuItem::submenu(title.to_owned(), vec![
-            item("一个也没有", &format!("de:{name} = 0")),
-            item("至少一个", &format!("de:{name} >= 1")),
-            range("自己填范围...", "de:", name, "", add),
+            item(tr("一个也没有"), &format!("de:{name} = 0")),
+            item(tr("至少一个"), &format!("de:{name} >= 1")),
+            range(tr("自己填范围..."), "de:", name, "", add),
         ])
     };
     let mut lines = Vec::new();
     for n in [10, 100, 1000, 10000, 100_000] {
-        lines.push(item(&format!("不到 {n} 行"), &format!("fe:LineCount < {n}")));
-        lines.push(item(&format!("{n} 行以上"), &format!("fe:LineCount >= {n}")));
+        lines.push(item(&fill!("不到 {n} 行", n), &format!("fe:LineCount < {n}")));
+        lines.push(item(&fill!("{n} 行以上", n), &format!("fe:LineCount >= {n}")));
     }
-    lines.push(range("自己填范围...", "fe:", "LineCount", "", add));
+    lines.push(range(tr("自己填范围..."), "fe:", "LineCount", "", add));
     let mut content = Vec::new();
     for (where_, of) in [
-        ("全文", "Content"),
-        ("第一行", "firstLines(Content, 1)"),
-        ("前十行", "firstLines(Content, 10)"),
-        ("后十行", "lastLines(Content, 10)"),
-        ("最后一行", "lastLines(Content, 1)"),
+        (tr("全文"), "Content"),
+        (tr("第一行"), "firstLines(Content, 1)"),
+        (tr("前十行"), "firstLines(Content, 10)"),
+        (tr("后十行"), "lastLines(Content, 10)"),
+        (tr("最后一行"), "lastLines(Content, 1)"),
     ] {
-        for (title, not) in [("有...", ""), ("没有...", "!")] {
-            content.push(MenuItem::new(format!("{where_}里{title}")).on_select(move || {
-                ask_text("文件内容", move |value| add(format!("{not}fe:contains({of}, \"{value}\")")));
+        for (title, not) in [(tr("有..."), ""), (tr("没有..."), "!")] {
+            content.push(MenuItem::new(fill!("{where_}里{title}", where_, title)).on_select(move || {
+                ask_text(tr("文件内容"), move |value| add(format!("{not}fe:contains({of}, \"{value}\")")));
             }));
         }
     }
     let attributes = group("属性", &[
-        ("只读的", "fe:ReadOnly"),
-        ("不是只读的", "!fe:ReadOnly"),
-        ("隐藏的", "fe:Hidden"),
-        ("不是隐藏的", "!fe:Hidden"),
-        ("系统文件", "fe:System"),
-        ("不是系统文件", "!fe:System"),
+        (tr("只读的"), "fe:ReadOnly"),
+        (tr("不是只读的"), "!fe:ReadOnly"),
+        (tr("隐藏的"), "fe:Hidden"),
+        (tr("不是隐藏的"), "!fe:Hidden"),
+        (tr("系统文件"), "fe:System"),
+        (tr("不是系统文件"), "!fe:System"),
     ]);
     vec![
-        MenuItem::new("全部清掉").on_select(move || text.set(String::new())),
-        MenuItem::new("去掉最后一组").on_select(move || {
+        MenuItem::new(tr("全部清掉")).on_select(move || text.set(String::new())),
+        MenuItem::new(tr("去掉最后一组")).on_select(move || {
             text.update(|t| t.truncate(last_group(t)));
         }),
-        MenuItem::new("恢复成 *.*").on_select(move || text.set("*.*".to_owned())),
+        MenuItem::new(tr("恢复成 *.*")).on_select(move || text.set("*.*".to_owned())),
         MenuItem::separator(),
         group("不要这些文件", &[
-            ("系统自己生成的", "!Thumbs.db;!desktop.ini;!.DS_Store"),
-            ("编辑器的备份", "!*.bak;!*~;!*.swp;!*.orig"),
-            ("编译出来的", "!*.exe;!*.dll;!*.obj;!*.o;!*.so;!*.dylib;!*.lib;!*.a;!*.pdb;!*.class;!*.pyc"),
-            ("日志", "!*.log"),
-            ("临时文件和缓存", "!*.tmp;!*.temp;!*.cache"),
+            (tr("系统自己生成的"), "!Thumbs.db;!desktop.ini;!.DS_Store"),
+            (tr("编辑器的备份"), "!*.bak;!*~;!*.swp;!*.orig"),
+            (tr("编译出来的"), "!*.exe;!*.dll;!*.obj;!*.o;!*.so;!*.dylib;!*.lib;!*.a;!*.pdb;!*.class;!*.pyc"),
+            (tr("日志"), "!*.log"),
+            (tr("临时文件和缓存"), "!*.tmp;!*.temp;!*.cache"),
         ]),
         group("不要这些文件夹", &[
-            ("版本控制", "!.git\\;!.svn\\;!.hg\\;!CVS\\"),
-            ("编译结果", "!target\\;!build\\;!out\\;!bin\\;!obj\\;!dist\\;!Debug\\;!Release\\"),
-            ("开发工具", "!.vs\\;!.vscode\\;!.idea\\"),
+            (tr("版本控制"), "!.git\\;!.svn\\;!.hg\\;!CVS\\"),
+            (tr("编译结果"), "!target\\;!build\\;!out\\;!bin\\;!obj\\;!dist\\;!Debug\\;!Release\\"),
+            (tr("开发工具"), "!.vs\\;!.vscode\\;!.idea\\"),
         ]),
         MenuItem::separator(),
-        MenuItem::submenu("加文件的条件", vec![
-            sizes("大小", "fe:", "Size"),
+        MenuItem::submenu(tr("加文件的条件"), vec![
+            sizes(tr("大小"), "fe:", "Size"),
             dates("fe:"),
             attributes,
-            MenuItem::submenu("内容", content),
-            MenuItem::submenu("行数", lines),
+            MenuItem::submenu(tr("内容"), content),
+            MenuItem::submenu(tr("行数"), lines),
         ]),
-        MenuItem::submenu("加文件夹的条件", vec![
+        MenuItem::submenu(tr("加文件夹的条件"), vec![
             dates("de:"),
-            counts("文件数", "Files"),
-            counts("条目数", "Items"),
-            sizes("总大小", "de:", "TotalSize"),
+            counts(tr("文件数"), "Files"),
+            counts(tr("条目数"), "Items"),
+            sizes(tr("总大小"), "de:", "TotalSize"),
         ]),
     ]
 }

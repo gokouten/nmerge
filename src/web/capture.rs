@@ -7,6 +7,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 最多等这么久。
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -48,11 +49,11 @@ pub fn shoot(browser: &Path, url: &str, (width, height): (u32, u32), agent: &str
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(_) if to.is_file() => return Ok(()),
-            Some(status) => return Err(format!("浏览器没有交出截图（{status}）")),
+            Some(status) => return Err(fill!("浏览器没有交出截图（{status}）", status)),
             None if started.elapsed() > PATIENCE => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("浏览器一分钟还没有截好".to_owned());
+                return Err(tr("浏览器一分钟还没有截好").to_owned());
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }

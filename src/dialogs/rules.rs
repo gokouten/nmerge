@@ -11,6 +11,7 @@ use crate::{
         theme,
     },
 };
+use nmerge_core::lang::tr;
 
 /// 一条行过滤器。
 #[derive(Clone, Copy, PartialEq)]
@@ -128,13 +129,13 @@ impl Draft {
     pub fn lines_page(self) -> impl IntoElement {
         let row = move |id: usize, line: Line| {
             row(move || self.line.get() == id)
-                .child(tick("启用", line.on))
-                .child(cell("正则表达式", line.text, untracked(|| self.line.get() == id), move || self.line.set(id)).flex_1())
+                .child(tick(tr("启用"), line.on))
+                .child(cell(tr("正则表达式"), line.text, untracked(|| self.line.get() == id), move || self.line.set(id)).flex_1())
         };
         view()
             .flex_1()
             .child(check((7.0, 7.0, 351.0, 15.0), "启用行过滤器", move || self.lines_on.get(), move |on| self.lines_on.set(on)))
-            .child(label((7.0, 24.0, 500.0, 10.0), "符合的行有没有、是什么都不算差异。每行一个正则表达式："))
+            .child(label((7.0, 24.0, 500.0, 10.0), tr("符合的行有没有、是什么都不算差异。每行一个正则表达式：")))
             .child(rows((6.0, 39.0, 516.0, 111.0), move || self.lines.get(), row))
             .child(push((6.0, 156.0, 50.0, 14.0), "新建", false, move || self.add_line()))
             .child(push((61.0, 156.0, 50.0, 14.0), "删除", false, move || drop_one(self.lines, self.line)))
@@ -144,16 +145,16 @@ impl Draft {
         let row = move |id: usize, pair: Pair| {
             let here = move || self.pair.set(id);
             row(move || self.pair.get() == id)
-                .child(tick("启用", pair.on))
-                .child(cell("查找", pair.find, untracked(|| self.pair.get() == id), here).flex_1())
-                .child(cell("替换成", pair.with, false, here).flex_1())
-                .child(tick("正则", pair.regex))
-                .child(tick("大小写", pair.match_case))
-                .child(tick("全字", pair.whole_word))
+                .child(tick(tr("启用"), pair.on))
+                .child(cell(tr("查找"), pair.find, untracked(|| self.pair.get() == id), here).flex_1())
+                .child(cell(tr("替换成"), pair.with, false, here).flex_1())
+                .child(tick(tr("正则"), pair.regex))
+                .child(tick(tr("大小写"), pair.match_case))
+                .child(tick(tr("全字"), pair.whole_word))
         };
         view()
             .flex_1()
-            .child(label((8.0, 6.0, 516.0, 10.0), "只有下面这些改动的差异不算差异，左边是改之前，右边是改之后。补丁里照样写出来。"))
+            .child(label((8.0, 6.0, 516.0, 10.0), tr("只有下面这些改动的差异不算差异，左边是改之前，右边是改之后。补丁里照样写出来。")))
             .child(check((8.0, 24.0, 351.0, 10.0), "启用置换过滤器", move || self.pairs_on.get(), move |on| self.pairs_on.set(on)))
             .child(rows((6.0, 40.0, 516.0, 111.0), move || self.pairs.get(), row))
             .child(push((7.0, 156.0, 50.0, 14.0), "添加", false, move || self.add_pair()))
@@ -244,7 +245,7 @@ pub fn tabs(page: Signal<usize>, titles: &'static [&'static str]) -> impl IntoEl
             .border_color(theme::LINE)
             .bg(move || if page.get() == i { theme::EDITOR } else { theme::CHROME })
             .on_press(move || page.set(i))
-            .child(words(*title))
+            .child(words(tr(title)))
     };
     view().flex_row().gap(px(2.0)).px(px(9.0)).pt(px(6.0)).children(titles.iter().enumerate().map(one).collect::<Vec<_>>())
 }

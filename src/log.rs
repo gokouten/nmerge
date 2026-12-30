@@ -4,6 +4,7 @@ use nsh_base::{editor, editor::{EditorApi, EditorCommand, EditorContextMenuEvent
 use nsh_core::{element::desktop::{MenuItem, popup_menu}, prelude::*};
 
 use crate::{app::App, status::cell, ui::theme};
+use nmerge_core::lang::tr;
 
 /// 最多留这么多行，更早的丢掉。
 const KEEP: usize = 2000;
@@ -44,10 +45,10 @@ pub fn log_pane(app: App) -> impl IntoElement {
             }
         };
         let _ = popup_menu(vec![
-            MenuItem::new("复制(C)").on_select(run(EditorCommand::Copy)),
-            MenuItem::new("全选(A)").on_select(run(EditorCommand::SelectAll)),
+            MenuItem::new(tr("复制(C)")).on_select(run(EditorCommand::Copy)),
+            MenuItem::new(tr("全选(A)")).on_select(run(EditorCommand::SelectAll)),
             MenuItem::separator(),
-            MenuItem::new("全部清除(L)").on_select(move || app.log.set(SharedString::default())),
+            MenuItem::new(tr("全部清除(L)")).on_select(move || app.log.set(SharedString::default())),
         ]);
     };
     view()
@@ -74,10 +75,10 @@ pub fn log_pane(app: App) -> impl IntoElement {
                 .items_center()
                 .justify_between()
                 .bg(theme::INACTIVE_HEADER)
-                .child(cell(|| SharedString::from("输出窗格")))
+                .child(cell(|| SharedString::from(tr("输出窗格"))))
                 .child(
                     nsh_base::button()
-                        .accessibility_label("关闭输出窗格")
+                        .accessibility_label(crate::lang::spoken("关闭输出窗格"))
                         .size(px(16.0))
                         .items_center()
                         .justify_center()
@@ -89,7 +90,7 @@ pub fn log_pane(app: App) -> impl IntoElement {
         .child(
             editor()
                 .component_ref(&content)
-                .accessibility_label("输出窗格")
+                .accessibility_label(crate::lang::spoken("输出窗格"))
                 .value(move || Some(app.log.get()))
                 .read_only(true)
                 .on_context_menu(move |_: &EditorContextMenuEvent| menu())

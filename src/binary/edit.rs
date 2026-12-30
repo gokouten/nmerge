@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use nmerge_core::html_escape;
+use nmerge_core::lang::{fill, tr};
 
 /// 填充时新旧字节怎么合。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -120,18 +121,18 @@ pub fn values(bytes: &[u8], big: bool) -> Vec<(&'static str, String)> {
         first(n).map(|b| {
             let value = u64::from_le_bytes(b);
             let empty = 64 - n as u32 * 8;
-            format!("{value}，带符号 {}", (value << empty) as i64 >> empty)
+            fill!("{value}，带符号 {0}", value, [(value << empty) as i64 >> empty])
         })
     };
     let all = [
-        ("8 位整数", whole(1)),
-        ("16 位整数", whole(2)),
-        ("32 位整数", whole(4)),
-        ("64 位整数", whole(8)),
-        ("32 位小数", first(4).map(|b| written(f32::from_bits(u64::from_le_bytes(b) as u32)))),
-        ("64 位小数", first(8).map(|b| written(f64::from_le_bytes(b)))),
+        (tr("8 位整数"), whole(1)),
+        (tr("16 位整数"), whole(2)),
+        (tr("32 位整数"), whole(4)),
+        (tr("64 位整数"), whole(8)),
+        (tr("32 位小数"), first(4).map(|b| written(f32::from_bits(u64::from_le_bytes(b) as u32)))),
+        (tr("64 位小数"), first(8).map(|b| written(f64::from_le_bytes(b)))),
     ];
-    all.into_iter().map(|(name, value)| (name, value.unwrap_or_else(|| "字节不够".to_owned()))).collect()
+    all.into_iter().map(|(name, value)| (name, value.unwrap_or_else(|| tr("字节不够").to_owned()))).collect()
 }
 
 #[cfg(test)]

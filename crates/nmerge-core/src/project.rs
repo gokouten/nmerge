@@ -3,6 +3,7 @@
 use std::{fmt::Write, io, path::{Path, PathBuf}};
 
 use quick_xml::{Reader, escape::escape, events::Event};
+use crate::lang::{fill, tr};
 
 /// 项目里的一组比较。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,14 +24,14 @@ pub fn is_project(path: &Path) -> bool {
 pub fn load_project(path: &Path) -> io::Result<Vec<Project>> {
     let bytes = std::fs::read(path)?;
     let bad = |e: String| io::Error::new(io::ErrorKind::InvalidData, e);
-    let text = String::from_utf8(bytes).map_err(|_| bad("不是 UTF-8 编码的项目文件".to_owned()))?;
+    let text = String::from_utf8(bytes).map_err(|_| bad(tr("不是 UTF-8 编码的项目文件").to_owned()))?;
     let home = path.parent().unwrap_or(Path::new(""));
     let mut reader = Reader::from_str(text.trim_start_matches('\u{feff}'));
     let (mut all, mut now) = (Vec::new(), None::<Fields>);
     // 正在读的那一项，和它的内容。
     let (mut name, mut value) = (String::new(), String::new());
     loop {
-        match reader.read_event().map_err(|e| bad(format!("项目文件的格式不对：{e}")))? {
+        match reader.read_event().map_err(|e| bad(fill!("项目文件的格式不对：{e}", e)))? {
             Event::Start(start) => {
                 name = start.local_name().as_ref().to_lowercase();
                 value.clear();
@@ -58,7 +59,7 @@ pub fn load_project(path: &Path) -> io::Result<Vec<Project>> {
             _ => {}
         }
     }
-    if all.is_empty() { Err(bad("项目文件里没有要比较的路径".to_owned())) } else { Ok(all) }
+    if all.is_empty() { Err(bad(tr("项目文件里没有要比较的路径").to_owned())) } else { Ok(all) }
 }
 
 #[derive(Default)]

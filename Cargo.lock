@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-app-nmerge"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "base64",
  "chrono",
@@ -2102,6 +2102,7 @@ dependencies = [
  "nsh-testing",
  "regex",
  "serde_json",
+ "sys-locale",
  "windows",
  "winresource",
 ]
@@ -3590,6 +3591,15 @@ dependencies = [
  "serde_derive",
  "thiserror",
  "walkdir",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

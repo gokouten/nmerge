@@ -4,6 +4,7 @@ use nsh_base::{button, input};
 use nsh_core::{element::desktop::{MenuItem, popup_menu}, prelude::{text as text_line, *}};
 
 use crate::ui::{form::{X, Y, close, field, label, open_dialog, push, words}, theme};
+use nmerge_core::lang::{fill, tr};
 
 /// 栏里的控件照 WinMerge 的次序：掩码、菜单、应用、关闭。
 ///
@@ -22,7 +23,7 @@ pub fn bar(
     let wrong = signal(SharedString::from(""));
     let apply = move || {
         let error = go(text.get_untracked().trim().to_owned()).err();
-        wrong.set(error.map_or("".into(), |e| format!("过滤器：{e}").into()));
+        wrong.set(error.map_or("".into(), |e| fill!("过滤器：{e}", e).into()));
     };
     let tool = |title: &'static str, width: f32, on_press: Box<dyn Fn()>| {
         button()
@@ -35,7 +36,7 @@ pub fn bar(
             .border_color(theme::BOX)
             .hover(|s| s.bg(theme::CHROME_HOVER))
             .on_press(on_press)
-            .child(words(title))
+            .child(words(move || tr(title)))
     };
     view()
         .flex_row()
@@ -102,17 +103,17 @@ pub fn ask_range(prefix: &'static str, name: String, quote: &'static str, add: i
             close();
         };
         let about = if !quote.is_empty() {
-            "日期写成 2026-01-31；不限的一头空着。"
+            tr("日期写成 2026-01-31；不限的一头空着。")
         } else if name.with(|n| n.ends_with("Size")) {
-            "可以写 10KB、1.5MB；不限的一头空着。"
+            tr("可以写 10KB、1.5MB；不限的一头空着。")
         } else {
-            "不限的一头空着。"
+            tr("不限的一头空着。")
         };
         view()
             .flex_1()
-            .child(label((7.0, 9.0, 14.0, 10.0), "从"))
+            .child(label((7.0, 9.0, 14.0, 10.0), tr("从")))
             .child(field((22.0, 7.0, 74.0, 14.0), "从", from, true, go))
-            .child(label((102.0, 9.0, 14.0, 10.0), "到"))
+            .child(label((102.0, 9.0, 14.0, 10.0), tr("到")))
             .child(field((117.0, 7.0, 74.0, 14.0), "到", to, false, go))
             .child(label((7.0, 26.0, 186.0, 10.0), about))
             .child(push((88.0, 42.0, 50.0, 14.0), "确定", true, go))
@@ -133,7 +134,7 @@ pub fn ask_text(title: &'static str, add: impl Fn(String) + Copy + 'static) {
         };
         view()
             .flex_1()
-            .child(label((7.0, 9.0, 30.0, 10.0), "文字："))
+            .child(label((7.0, 9.0, 30.0, 10.0), tr("文字：")))
             .child(field((38.0, 7.0, 155.0, 14.0), "要找的文字", value, true, go))
             .child(push((88.0, 28.0, 50.0, 14.0), "确定", true, go))
             .child(push((143.0, 28.0, 50.0, 14.0), "取消", false, close))

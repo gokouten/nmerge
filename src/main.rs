@@ -9,12 +9,13 @@ use nsh_platform_macos as platform;
 #[cfg(target_os = "windows")]
 use nsh_platform_windows as platform;
 
-use nsh_app_nmerge::{explorer, general, settings};
+use nsh_app_nmerge::{explorer, general, lang, settings};
 
 fn main() -> std::process::ExitCode {
     use std::process::Termination;
     env_logger::init();
     let folder = settings::folder();
+    lang::start(&folder);
     if explorer::answered(&folder, &std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>()) {
         return std::process::ExitCode::SUCCESS;
     }

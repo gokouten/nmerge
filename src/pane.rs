@@ -19,6 +19,7 @@ use crate::{
     store::{Compared, Store, side_name},
     ui::theme::{self, Palette, Shade, Swatch},
 };
+use nmerge_core::lang::fill;
 
 /// 这一栏占的宽度比例，由分隔条决定。
 pub fn share(store: Store, side: Side) -> f32 {
@@ -110,7 +111,7 @@ pub fn pane(store: Store, side: Side) -> impl IntoElement {
         .child(
             editing(store, side, nearby)
                 .component_ref(&pane.editor)
-                .accessibility_label(side_name(side))
+                .accessibility_label(move || Some(SharedString::from(side_name(side))))
                 .on_change(move |text: &SharedString| store.edited(side, text.clone()))
                 .on_focus(move || {
                     if let Some(session) = store.session_now() {
@@ -252,7 +253,7 @@ pub fn path_bar(
     on_menu: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
-        .accessibility_label(move || Some(SharedString::from(format!("{}文件：{}", side_name(side), title()))))
+        .accessibility_label(move || Some(SharedString::from(fill!("{0}文件：{1}", [side_name(side), title()]))))
         .on_press(on_press)
         .on_context_menu(move |_: &ContextMenuEvent| on_menu())
         .h(px(20.0))

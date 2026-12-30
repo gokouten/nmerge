@@ -32,6 +32,7 @@ pub use archive::Pack;
 pub use command::{BUTTONS, FolderCommand};
 pub use menu::menu_bar;
 use actions::Counts;
+use nmerge_core::lang::{fill, tr};
 pub use settings::{Expand, FolderSettings, Show};
 pub use view::folder_view;
 
@@ -147,7 +148,7 @@ impl Folder {
             renaming: signal(None),
             running: signal(None),
             busy: signal(false),
-            message: signal("就绪".into()),
+            message: signal(SharedString::default()),
             table: component_ref::<DataTable>(),
             captions: signal(Default::default()),
             owner: Owner::current(),
@@ -176,7 +177,7 @@ impl Folder {
         let name = |r: &PathBuf| {
             let shown = self.shown_root(r);
             let name = shown.file_name().map_or_else(|| shown.display().to_string(), |name| name.to_string_lossy().into_owned());
-            if name.is_empty() { "未命名".to_owned() } else { name }
+            if name.is_empty() { tr("未命名").to_owned() } else { name }
         };
         let mut names: Vec<String> = self.roots.with(|r| self.sides().iter().map(|s| name(&r[s.index()])).collect());
         // 几个文件夹同名时只写一次。
@@ -197,17 +198,17 @@ impl Folder {
         if let Some(caption) = self.captions.with(|c| c[side.index()].clone()) {
             return caption.to_string();
         }
-        Some(self.root_names()[side.index()].clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "点这里选文件夹".to_owned())
+        Some(self.root_names()[side.index()].clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| tr("点这里选文件夹").to_owned())
     }
 
     /// 点路径栏：选一侧的文件夹。
     pub fn pick_root(&self, side: Side) {
         let this = *self;
         self.start(async move {
-            match file_dialog().title(format!("打开{}文件夹", side_name(side))).open_folder().await {
+            match file_dialog().title(fill!("打开{0}文件夹", [side_name(side)])).open_folder().await {
                 Ok(Some(path)) => this.change_root(side, path),
                 Ok(None) => {}
-                Err(e) => this.fail("无法打开对话框", e.to_string()).await,
+                Err(e) => this.fail(tr("无法打开对话框"), e.to_string()).await,
             }
         });
     }
@@ -251,7 +252,7 @@ impl Folder {
         self.stop();
         // 新建的比较还没有选好文件夹。
         if self.roots.with_untracked(|r| r.iter().any(|r| r.as_os_str().is_empty())) {
-            return self.message.set("请点上面的路径栏，选要比较的文件夹".into());
+            return self.message.set(tr("请点上面的路径栏，选要比较的文件夹").into());
         }
         let generation = self.generation.get() + 1;
         self.generation.replace(generation);
@@ -264,7 +265,7 @@ impl Folder {
         batch(|| {
             self.running.set(Some(Running::default()));
             self.renaming.set(None);
-            self.message.set("正在比较".into());
+            self.message.set(tr("正在比较").into());
         });
         self.watch(progress.clone(), generation, started);
         self.start(async move {
@@ -275,8 +276,8 @@ impl Folder {
             this.running.set(None);
             let compared = match compared {
                 Ok(Ok(compared)) => compared,
-                Ok(Err(e)) => return this.fail("无法读取文件夹", e.to_string()).await,
-                Err(e) => return this.fail("无法比较文件夹", e.to_string()).await,
+                Ok(Err(e)) => return this.fail(tr("无法读取文件夹"), e.to_string()).await,
+                Err(e) => return this.fail(tr("无法比较文件夹"), e.to_string()).await,
             };
             let names = untracked(|| this.root_names());
             let names = this.sides().iter().map(|s| names[s.index()].clone()).collect();
@@ -285,9 +286,9 @@ impl Folder {
                 if first {
                     this.expand(this.app.shared.folder.with_untracked(|s| s.expand));
                 }
-                this.message.set(format!("用时 {} 毫秒", started.elapsed().as_millis()).into());
+                this.message.set(fill!("用时 {0} 毫秒", [started.elapsed().as_millis()]).into());
             });
-            this.app.log(format!("比较已完成，用时 {} 毫秒", started.elapsed().as_millis()));
+            this.app.log(fill!("比较已完成，用时 {0} 毫秒", [started.elapsed().as_millis()]));
             this.app.remember(names);
             let same = this.result.with_untracked(|r| !r.items.iter().any(|i| i.is_difference()));
             this.app.finished(same, Doc::Folder(this)).await;
@@ -608,7 +609,7 @@ impl Folder {
             [one] => self.open_item(one),
             ref several if several.len() == self.sides().len() => match self.line_up(several) {
                 Some(paths) => self.app.compare(paths),
-                None => self.start(self.app.tell("无法比较", "请在每一侧各选一个，而且都是文件或都是文件夹。".to_owned())),
+                None => self.start(self.app.tell(tr("无法比较"), tr("请在每一侧各选一个，而且都是文件或都是文件夹。").to_owned())),
             },
             _ => {}
         }
@@ -675,7 +676,7 @@ impl Folder {
         let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(paths).spawn());
         if let Err(e) = started {
             let this = *self;
-            self.start(async move { this.fail("无法打开新窗口", e.to_string()).await });
+            self.start(async move { this.fail(tr("无法打开新窗口"), e.to_string()).await });
         }
     }
 
@@ -720,16 +721,16 @@ impl Folder {
         self.start(async move {
             for side in missing {
                 let path = &paths[side.index()];
-                let body = format!(
-                    "{}没有这个文件夹。要先建一个空的再打开吗？\n{}",
-                    side_name(side),
-                    path.display()
+                let body = fill!(
+                    "{0}没有这个文件夹。要先建一个空的再打开吗？\n{1}",
+                    [side_name(side),
+                    path.display()]
                 );
-                if this.read_only[side.index()].get_untracked() || !this.app.ask("创建文件夹？", body, "创建").await {
+                if this.read_only[side.index()].get_untracked() || !this.app.ask(tr("创建文件夹？"), body, tr("创建")).await {
                     return;
                 }
                 if let Err(e) = std::fs::create_dir_all(path) {
-                    return this.fail("无法创建文件夹", e.to_string()).await;
+                    return this.fail(tr("无法创建文件夹"), e.to_string()).await;
                 }
             }
             this.enter(paths);
@@ -783,7 +784,7 @@ impl Folder {
         let roots = untracked(|| self.root_names());
         let shown = self.app.shared.folder.with_untracked(|s| s.shown_columns(self.three));
         let line = |cells: Vec<String>| cells.join("\t") + "\n";
-        let mut text = line(shown.iter().map(|c| c.title.to_owned()).collect());
+        let mut text = line(shown.iter().map(|c| c.title()).collect());
         let result = self.result.get_untracked();
         for i in self.chosen_in_order() {
             text += &line(shown.iter().map(|c| columns::cell(c.kind, &result.items[i], &roots)).collect());
@@ -855,7 +856,7 @@ impl Folder {
         let this = *self;
         self.start(async move {
             if let Err(e) = if folder { reveal_path(path) } else { open_path(path) }.await {
-                this.fail("无法打开", e).await;
+                this.fail(tr("无法打开"), e).await;
             }
         });
     }

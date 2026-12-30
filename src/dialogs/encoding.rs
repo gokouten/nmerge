@@ -7,6 +7,7 @@ use crate::{
     store::Store,
     ui::form::{check, close, group, label, list, open_dialog, push},
 };
+use nmerge_core::lang::{fill, tr};
 
 /// 按指定编码重新打开，或换一种编码保存。
 pub fn encoding(store: Store) {
@@ -26,7 +27,7 @@ pub fn folder_encoding(folder: Folder) {
     if paths.iter().all(Vec::is_empty) {
         return;
     }
-    let titles = paths.each_ref().map(|p| SharedString::from(format!("选中了 {} 个文件", p.len())));
+    let titles = paths.each_ref().map(|p| SharedString::from(fill!("选中了 {0} 个文件", [p.len()])));
     let known = folder.app.encodings.with(|all| paths.iter().flatten().find_map(|p| all.get(p).cloned()));
     let now = known.map_or(("UTF-8".to_owned(), false), |c| (c.load, c.bom));
     let used = paths.each_ref().map(|p| !p.is_empty());
@@ -55,7 +56,7 @@ fn ask(
         let save = signal(current.clone());
         let bom = signal(has_bom);
         let same = signal(true);
-        let names = || ENCODINGS.iter().map(|(name, title)| (name.to_string(), title.to_string())).collect::<Vec<_>>();
+        let names = || ENCODINGS.iter().map(|(name, title)| (name.to_string(), tr(title).to_string())).collect::<Vec<_>>();
         let done = done.clone();
         let apply = move || {
             let chosen: Vec<Side> = sides.iter().copied().filter(|s| affects[s.index()].get_untracked()).collect();
@@ -79,9 +80,9 @@ fn ask(
             check((12.0, 40.0, 54.0, 10.0), "右侧", move || right.get(), move |v| right.set(v)).into_element(),
             label((70.0, 40.0, 193.0, 10.0), right_title).into_element(),
             group((5.0, 57.0, 265.0, 85.0), "使用哪种编码").into_element(),
-            label((12.0, 69.0, 240.0, 10.0), "打开文件：").into_element(),
+            label((12.0, 69.0, 240.0, 10.0), tr("打开文件：")).into_element(),
             list((12.0, 81.0, 252.0, 14.0), "打开文件的代码页", names(), move || load.get(), move |v| load.set(v.to_owned())).into_element(),
-            label((12.0, 98.0, 240.0, 10.0), "保存文件：").into_element(),
+            label((12.0, 98.0, 240.0, 10.0), tr("保存文件：")).into_element(),
             list(
                 (12.0, 110.0, 252.0, 14.0),
                 "保存文件的代码页",

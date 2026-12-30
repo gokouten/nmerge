@@ -18,6 +18,7 @@ pub use view::image_view;
 
 use crate::{app::App, files::{Content, Files}, ui::theme::{self, Shade}};
 use settings::ZOOMS;
+use nmerge_core::lang::{fill, tr};
 
 /// 比较哪几页，怎样错开。
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -293,7 +294,7 @@ impl Images {
     fn copy_selection(&self) {
         if let Some(png) = self.cut().and_then(|p| p.png()) {
             set_clipboard_image(png_uri(&png));
-            self.files.say("已复制框选的图像");
+            self.files.say(tr("已复制框选的图像"));
         }
     }
 
@@ -301,7 +302,7 @@ impl Images {
     fn paste(&self) {
         let this = *self;
         self.app.start(async move {
-            let Some(copied) = clipboard_picture().await else { return this.files.say("剪贴板里没有图像") };
+            let Some(copied) = clipboard_picture().await else { return this.files.say(tr("剪贴板里没有图像")) };
             let side = this.files.active.get_untracked();
             let page = untracked(|| this.page_of(side));
             let file = this.files.slot(side).content.get_untracked();
@@ -339,18 +340,20 @@ impl Images {
         });
         let pictures = made.await.unwrap_or_default();
         let cells = pictures.iter().map(|p| match p {
-            Some((png, w, h)) => format!("<td><img src=\"{}\" alt=\"\"><br>{w}×{h} 像素</td>", png_uri(png)),
+            Some((png, w, h)) => format!("<td><img src=\"{}\" alt=\"\"><br>{}</td>", png_uri(png), fill!("{w}×{h} 像素", w, h)),
             None => "<td></td>".to_owned(),
         });
         let heads = names.iter().map(|n| format!("<th>{}</th>", html_escape(n)));
         format!(
-            "<!DOCTYPE html>\n<html lang=\"zh\"><head><meta charset=\"utf-8\"><title>nmerge 图像比较报告</title>\n<style>\n\
+            "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><title>{}</title>\n<style>\n\
              body{{font:13px sans-serif;margin:12px}}table{{border-collapse:collapse;width:100%;table-layout:fixed}}\n\
              th{{background:#99b4d1;text-align:left;padding:3px 6px;font-weight:normal;word-break:break-all}}\n\
              td{{vertical-align:top;padding:4px}}img{{max-width:100%;border:1px solid #808080}}\n\
              *{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}\n</style></head><body>\n\
              <p>{}</p>\n<table>\n<tr>{}</tr>\n<tr>{}</tr>\n</table>\n</body></html>\n",
-            if count == 0 { "完全相同".to_owned() } else { format!("有 {count} 处差异") },
+            nmerge_core::lang::current().code(),
+            tr("nmerge 图像比较报告"),
+            if count == 0 { tr("完全相同").to_owned() } else { fill!("有 {count} 处差异", count) },
             heads.collect::<String>(),
             cells.collect::<String>(),
         )
@@ -358,7 +361,7 @@ impl Images {
 
     /// 认出现在看的这几页里的字，另开一个文本比较。
     async fn compare_texts(self) {
-        self.files.say("正在认图里的字……");
+        self.files.say(tr("正在认图里的字……"));
         let sides = self.files.sides();
         let result = untracked(|| self.settings(|s| s.ocr));
         let titles: Vec<SharedString> = sides.iter().map(|s| untracked(|| self.files.slot(*s).title()).into()).collect();
@@ -377,12 +380,12 @@ impl Images {
             match made.await.map_err(|e| e.to_string()).and_then(|m| m) {
                 Ok(path) => given.push((Some(path), true)),
                 Err(e) => {
-                    self.files.say("没有认成");
-                    return self.app.tell("没有认出图里的字", e).await;
+                    self.files.say(tr("没有认成"));
+                    return self.app.tell(tr("没有认出图里的字"), e).await;
                 }
             }
         }
-        self.files.say("就绪");
+        self.files.say("");
         self.app.show_files(crate::app::Kind::Text, given, None, None);
         if let Some(doc) = untracked(|| self.app.doc()) {
             doc.sides().iter().zip(titles).for_each(|(s, title)| doc.set_caption(*s, Some(title)));

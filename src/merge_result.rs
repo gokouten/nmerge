@@ -17,8 +17,11 @@ use crate::{
     store::{Compared, Store, conflict},
     ui::theme::{self, Shade},
 };
+use nmerge_core::lang::{fill, tr};
 
-const LABELS: Labels = Labels { conflict: "〈这里有冲突，还没选〉", unresolved: "〈这里不同，还没选〉", nothing: "〈所选的一侧这里没有行〉" };
+fn labels() -> Labels {
+    Labels { conflict: tr("〈这里有冲突，还没选〉"), unresolved: tr("〈这里不同，还没选〉"), nothing: tr("〈所选的一侧这里没有行〉") }
+}
 
 /// 撤销用的记录合计最多记这么多行，再多就从最早的丢起。
 const REMEMBERED: usize = 10_000_000;
@@ -162,11 +165,11 @@ impl Store {
         }
         let compared = self.fresh();
         if compared.comparison.significant() == 0 {
-            self.say("没有差异，不用合并");
+            self.say(tr("没有差异，不用合并"));
             return None;
         }
         let base = if self.three { Side::Middle } else { Side::Right };
-        let model = MergeResult::new(&compared.comparison, base, LABELS);
+        let model = MergeResult::new(&compared.comparison, base, labels());
         let lines = compared.source.texts.each_ref().map(|t| lines_of(t));
         let text = SharedString::from(model.text(&compared.comparison, &lines.each_ref().map(|t| &t[..])));
         let every = [Side::Left, Side::Right, Side::Middle];
@@ -191,7 +194,7 @@ impl Store {
             self.session.set(Some(session));
             self.view.update(|v| v.result_pane = true);
         });
-        self.say("开始合并：给每处差异选取一侧");
+        self.say(tr("开始合并：给每处差异选取一侧"));
         Some(session)
     }
 
@@ -201,16 +204,16 @@ impl Store {
         if untracked(|| session.is_modified()) {
             let (_, open) = untracked(|| session.left());
             let body = if open > 0 {
-                format!("合并还没做完，有 {open} 处没有选。\n不保存的话，合并结果会丢掉。")
+                fill!("合并还没做完，有 {open} 处没有选。\n不保存的话，合并结果会丢掉。", open)
             } else {
-                "合并结果还没有保存。".to_owned()
+                tr("合并结果还没有保存。").to_owned()
             };
             let dialog = alert_dialog()
-                .title("保存合并结果？")
+                .title(tr("保存合并结果？"))
                 .description(body)
-                .action("save", "保存")
-                .destructive("discard", "不保存")
-                .cancel("cancel", "取消");
+                .action("save", tr("保存"))
+                .destructive("discard", tr("不保存"))
+                .cancel("cancel", tr("取消"));
             match self.app.answer(dialog).await.as_deref() {
                 Some("save") if self.write_result(false).await => {}
                 Some("discard") => {}
@@ -225,7 +228,7 @@ impl Store {
         });
         self.refresh();
         self.focus();
-        self.say("合并已结束");
+        self.say(tr("合并已结束"));
         true
     }
 
@@ -238,7 +241,7 @@ impl Store {
         let chosen = here.map_or_else(|| self.chosen(&compared), |h| vec![h]);
         let chosen: Vec<usize> = chosen.into_iter().filter(|&i| !compared.comparison.hunks[i].ignored).collect();
         if chosen.is_empty() {
-            return self.say("先选中一处差异");
+            return self.say(tr("先选中一处差异"));
         }
         for &hunk in &chosen {
             self.change_result(session, |m, texts, now| m.toggle(hunk, side, &compared.comparison, texts, now));
@@ -274,7 +277,7 @@ impl Store {
             edits
         });
         let (conflicts, _) = untracked(|| session.left());
-        self.say(format!("自动合并了 {count} 处，还有 {conflicts} 处冲突"));
+        self.say(fill!("自动合并了 {count} 处，还有 {conflicts} 处冲突", count, conflicts));
         self.current.set(None);
         self.next_conflict(true);
     }
@@ -302,18 +305,18 @@ impl Store {
         let Some(session) = self.session_now() else { return true };
         let (_, open) = untracked(|| session.left());
         if open > 0 {
-            let body = format!("还有 {open} 处没有选。\n其中的冲突会写成冲突标记（<<<<<<<），以后可以重新打开接着合并；不冲突的取改过的那一侧。");
-            if !self.app.ask("还没合并完，现在就保存？", body, "保存").await {
+            let body = fill!("还有 {open} 处没有选。\n其中的冲突会写成冲突标记（<<<<<<<），以后可以重新打开接着合并；不冲突的取改过的那一侧。", open);
+            if !self.app.ask(tr("还没合并完，现在就保存？"), body, tr("保存")).await {
                 return false;
             }
         }
         let path = match session.path.get_untracked().filter(|_| !elsewhere) {
             Some(path) => path,
-            None => match file_dialog().title("合并结果另存为").file_name(untracked(|| session.file_name()).unwrap_or_else(|| "合并结果".to_owned())).save_file().await {
+            None => match file_dialog().title(tr("合并结果另存为")).file_name(untracked(|| session.file_name()).unwrap_or_else(|| tr("合并结果").to_owned())).save_file().await {
                 Ok(Some(path)) => path,
                 Ok(None) => return false,
                 Err(e) => {
-                    self.fail("无法打开对话框", e).await;
+                    self.fail(tr("无法打开对话框"), e).await;
                     return false;
                 }
             },
@@ -362,7 +365,7 @@ impl Store {
         if travel && !session.accept(api.value().into()) {
             // 太早的步骤已经丢掉，不知道那时每行的来历。
             api.run(back);
-            self.say("不能再往回撤销了");
+            self.say(tr("不能再往回撤销了"));
         }
         true
     }
@@ -372,7 +375,7 @@ impl Store {
             if let Some(api) = session.api() {
                 api.run(EditorCommand::Undo);
             }
-            self.say("先给这处差异选取一侧，再修改");
+            self.say(tr("先给这处差异选取一侧，再修改"));
         }
     }
 }
@@ -380,11 +383,11 @@ impl Store {
 /// 记号的文字和颜色：取自哪一侧、自己写的，还是没选。
 fn mark(origin: Origin) -> (&'static str, u32) {
     match origin {
-        Origin::From(Side::Left, _) => ("左", 0x1f6fc4),
-        Origin::From(Side::Middle, _) => ("中", 0x1e8f8a),
-        Origin::From(Side::Right, _) => ("右", 0x8a3fc0),
-        Origin::Edited => ("改", 0x2c8a3a),
-        Origin::Unresolved => ("？", 0xcc2b1d),
+        Origin::From(Side::Left, _) => (tr("左"), 0x1f6fc4),
+        Origin::From(Side::Middle, _) => (tr("中"), 0x1e8f8a),
+        Origin::From(Side::Right, _) => (tr("右"), 0x8a3fc0),
+        Origin::Edited => (tr("改"), 0x2c8a3a),
+        Origin::Unresolved => (tr("？"), 0xcc2b1d),
         Origin::Nothing => ("", 0x808080),
     }
 }
@@ -407,10 +410,10 @@ fn marks(store: Store, session: Session) -> Vec<EditorDecoration> {
         while start < count {
             let (hunk, (name, color)) = kind(start);
             let end = (start + 1..count).find(|&i| kind(i) != kind(start)).unwrap_or(count);
-            if hunk.is_some() || name == "改" {
+            if hunk.is_some() || name == tr("改") {
                 let mut line = EditorDecoration::default();
                 line.range = EditorRange::new(at(start, 0), at(end - 1, u32::from(end - start > 1)));
-                let shade = if name == "？" { Shade::Difference } else { Shade::Ignored };
+                let shade = if name == tr("？") { Shade::Difference } else { Shade::Ignored };
                 line.line_style = Some(background(rgb(palette[shade].back)));
                 let mut strip = EditorGutterMark::default();
                 strip.style = Some(StyleRefinement::default().bg(rgb(color)).w(px(5.0)).into());
@@ -466,12 +469,12 @@ pub fn result_pane(store: Store, session: Session) -> impl IntoElement {
                 .px_1()
                 .justify_center()
                 .bg(move || if session.focused.get() { theme::ACTIVE_HEADER } else { theme::INACTIVE_HEADER })
-                .child(cell(move || SharedString::from(format!("{}合并结果", if session.is_modified() { "* " } else { "" })))),
+                .child(cell(move || SharedString::from(fill!("{0}合并结果", [if session.is_modified() { "* " } else { "" }])))),
         )
         .child(
             editor()
                 .component_ref(&session.editor)
-                .accessibility_label("合并结果")
+                .accessibility_label(crate::lang::spoken("合并结果"))
                 .value(move || Some(session.text.get()))
                 .on_change(move |text: &SharedString| store.typed_in_result(session, text.clone()))
                 .on_focus(move || session.focused.set(true))
@@ -516,13 +519,13 @@ pub fn result_pane(store: Store, session: Session) -> impl IntoElement {
 /// 结果的状态栏：没解决的有几处、存到哪里、光标、编码和换行符。
 fn status(store: Store, session: Session) -> impl IntoElement {
     let left = computed(move || session.left());
-    let count = move || SharedString::from(format!("冲突：{}，没选的：{}", left.get().0, left.get().1));
-    let path = move || SharedString::from(session.path.with(|p| p.as_ref().map_or("还没定保存位置".to_owned(), |p| p.display().to_string())));
+    let count = move || SharedString::from(fill!("冲突：{0}，没选的：{1}", [left.get().0, left.get().1]));
+    let path = move || SharedString::from(session.path.with(|p| p.as_ref().map_or(tr("还没定保存位置").to_owned(), |p| p.display().to_string())));
     let caret = move || {
         let (line, column) = session.caret.get();
-        SharedString::from(format!("行：{}  列：{}", line + 1, column + 1))
+        SharedString::from(fill!("行：{0}  列：{1}", [line + 1, column + 1]))
     };
-    let eol = move || SharedString::from(session.eol.get().map_or("各行原来的换行符", eol_name));
+    let eol = move || SharedString::from(session.eol.get().map_or(tr("各行原来的换行符"), eol_name));
     let encoding = store.owner.run(|| computed(move || {
         session.model.with(|_| ());
         SharedString::from(untracked(|| store.result_file(session).0.encoding_name()))
@@ -544,11 +547,11 @@ fn status(store: Store, session: Session) -> impl IntoElement {
 /// 选取某一侧的菜单文字。
 pub fn choose_label(side: Side, all: bool) -> &'static str {
     match (side, all) {
-        (Side::Left, false) => "选取左侧",
-        (Side::Middle, false) => "选取中间",
-        (Side::Right, false) => "选取右侧",
-        (Side::Left, true) => "没解决的冲突都取左侧",
-        (Side::Middle, true) => "没解决的冲突都取中间",
-        (Side::Right, true) => "没解决的冲突都取右侧",
+        (Side::Left, false) => tr("选取左侧"),
+        (Side::Middle, false) => tr("选取中间"),
+        (Side::Right, false) => tr("选取右侧"),
+        (Side::Left, true) => tr("没解决的冲突都取左侧"),
+        (Side::Middle, true) => tr("没解决的冲突都取中间"),
+        (Side::Right, true) => tr("没解决的冲突都取右侧"),
     }
 }

@@ -8,6 +8,7 @@ use std::{
 };
 
 use nsh_core::{element::os, keymap::{Key, Keystroke}, platform::Os, prelude::*};
+use nmerge_core::lang::{fill, tr};
 
 /// 选项页里能改的快捷键：默认的键和做什么。几种比较里同一个键各有用处的写在一起，改的时候一起改。
 pub const NAMES: &[(&str, &str)] = &[
@@ -166,7 +167,7 @@ fn with_command(mut keys: Keystroke) -> Keystroke {
 }
 
 fn taken_by_system(keys: Keystroke) -> Option<&'static str> {
-    SYSTEM.iter().find(|(k, _)| Keystroke::parse_with(k, true) == Ok(keys)).map(|(_, what)| *what)
+    SYSTEM.iter().find(|(k, _)| Keystroke::parse_with(k, true) == Ok(keys)).map(|(_, what)| tr(what))
 }
 
 pub fn shown(keys: Keystroke) -> String {
@@ -206,7 +207,7 @@ impl KeySettings {
 
     /// 除了 `id`，还有谁用着 `keys`。
     fn user_of(&self, keys: Keystroke, id: &str) -> Option<&'static str> {
-        NAMES.iter().find(|(other, _)| *other != id && self.now(other, Os::MacOs) == Some(keys)).map(|(_, name)| *name)
+        NAMES.iter().find(|(other, _)| *other != id && self.now(other, Os::MacOs) == Some(keys)).map(|(_, name)| tr(name))
     }
 
     /// macOS 上这一项有什么冲突。
@@ -216,14 +217,14 @@ impl KeySettings {
         if self.command && !self.own.contains_key(id) {
             let wanted = base(id).map(with_command)?;
             if let Some(what) = taken_by_system(wanted) {
-                let still = if taken_by_system(now).is_some() { "Ctrl 也被占用" } else { "先保留 Ctrl" };
-                return Some(format!("{} 是系统的“{what}”，{still}", label(wanted)));
+                let still = if taken_by_system(now).is_some() { tr("Ctrl 也被占用") } else { tr("先保留 Ctrl") };
+                return Some(fill!("{0} 是系统的“{what}”，{still}", what, still, [label(wanted)]));
             }
         }
         if let Some(what) = taken_by_system(now) {
-            return Some(format!("{} 是系统的“{what}”", label(now)));
+            return Some(fill!("{0} 是系统的“{what}”", what, [label(now)]));
         }
-        self.user_of(now, id).map(|other| format!("和“{other}”重复"))
+        self.user_of(now, id).map(|other| fill!("和“{other}”重复", other))
     }
 
     pub fn changed(&self, id: &str) -> bool {
@@ -274,12 +275,15 @@ impl KeySettings {
     }
 }
 
-pub const FILE_NAME: &str = "nmerge 快捷键.txt";
+pub const FILE_NAME: &str = "nmerge shortcuts.txt";
+/// 0.15 用的名字。
+const OLD_NAME: &str = "nmerge 快捷键.txt";
 
-/// iCloud 云盘里放快捷键的文件；没有打开 iCloud 云盘时没有。
-pub fn cloud_file() -> Option<PathBuf> {
+/// iCloud 云盘里放快捷键的文件；没有打开 iCloud 云盘时没有。`save` 是要存，否则是要读。
+pub fn cloud_file(save: bool) -> Option<PathBuf> {
     let drive = std::env::home_dir()?.join("Library/Mobile Documents/com~apple~CloudDocs");
-    drive.is_dir().then(|| drive.join("nmerge").join(FILE_NAME))
+    let [new, old] = [FILE_NAME, OLD_NAME].map(|name| drive.join("nmerge").join(name));
+    drive.is_dir().then(|| if !save && !new.exists() && old.exists() { old } else { new })
 }
 
 /// 能不能当快捷键：单独的字母、方向键这些要留给输入和列表。

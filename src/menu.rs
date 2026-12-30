@@ -2,7 +2,7 @@
 //!
 //! 还没实现的命令也列出来，但不可选，这样位置不会随版本变动。
 
-use nmerge_core::{Eol, PluginKind, Side, Whitespace};
+use nmerge_core::{Eol, lang::Lang, PluginKind, Side, Whitespace};
 use nsh_core::{
     desktop::MenuRole,
     element::{desktop::{MenuItem, set_application_menu}, os},
@@ -38,6 +38,7 @@ pub enum Row {
 }
 
 use Row::{Languages, Line, More, Recent, RecentProjects, Run, Todo};
+use nmerge_core::lang::tr;
 
 const L: Side = Side::Left;
 const R: Side = Side::Right;
@@ -375,9 +376,9 @@ pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
     rows.into_iter()
         .flat_map(|row| match row {
             Line => vec![Entry::Line],
-            Todo(label) => vec![Entry::Item(label.to_owned(), None)],
-            More(label, rows) => vec![Entry::More(label, entries(rows, app))],
-            Run(label, command) => vec![Entry::Item(label.to_owned(), Some(command))],
+            Todo(label) => vec![Entry::Item(tr(label).to_owned(), None)],
+            More(label, rows) => vec![Entry::More(tr(label), entries(rows, app))],
+            Run(label, command) => vec![Entry::Item(tr(label).to_owned(), Some(command))],
             Recent => recent(app),
             RecentProjects => recent_projects(app),
             Row::Plugins(listed) => plugins::entries(listed, app),
@@ -392,7 +393,7 @@ pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
 fn recent_projects(app: App) -> Vec<Entry> {
     let all = app.shared.projects.get();
     if all.is_empty() {
-        return vec![Entry::Item("< 空 >".to_owned(), None)];
+        return vec![Entry::Item(tr("< 空 >").to_owned(), None)];
     }
     all.iter().enumerate().map(|(i, path)| Entry::Item(format!("{} {path}", i + 1), Some(Command::RecentProject(i)))).collect()
 }
@@ -400,7 +401,7 @@ fn recent_projects(app: App) -> Vec<Entry> {
 fn recent(app: App) -> Vec<Entry> {
     let pairs = app.shared.recent.get();
     if pairs.is_empty() {
-        return vec![Entry::Item("< 空 >".to_owned(), None)];
+        return vec![Entry::Item(tr("< 空 >").to_owned(), None)];
     }
     let item = |(i, paths): (usize, &Vec<String>)| {
         Entry::Item(format!("{} {}", i + 1, paths.join(" - ")), Some(Command::Recent(i)))
@@ -482,7 +483,7 @@ pub fn languages(store: Store, side: Side) -> Vec<MenuItem> {
 }
 
 fn language_rows(side: Side) -> Vec<Row> {
-    let automatic = [("按文件名判断", None)];
+    let automatic = [(tr("按文件名判断"), None)];
     let all = automatic.into_iter().chain(LANGUAGES.iter().map(|(label, name)| (*label, Some(*name))));
     all.map(|(label, name)| Run(label, Language(side, name))).collect()
 }
@@ -502,14 +503,14 @@ fn eols() -> Vec<Row> {
 /// 文本栏的右键菜单。
 pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     let to = |s: Side| match s {
-        Side::Left => "复制到左侧(L)",
-        Side::Middle => "复制到中间",
-        Side::Right => "复制到右侧(R)",
+        Side::Left => tr("复制到左侧(L)"),
+        Side::Middle => tr("复制到中间"),
+        Side::Right => tr("复制到右侧(R)"),
     };
     let from = |s: Side| match s {
-        Side::Left => "从左侧复制",
-        Side::Middle => "从中间复制",
-        Side::Right => "从右侧复制",
+        Side::Left => tr("从左侧复制"),
+        Side::Middle => tr("从中间复制"),
+        Side::Right => tr("从右侧复制"),
     };
     let others = || store.sides().iter().copied().filter(move |s| *s != side);
     let mut rows: Vec<Row> = others().map(|s| Run(to(s), CopyBetween(side, s))).collect();
@@ -517,13 +518,13 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
     let lines = |from: Side, to: Side| {
         let title = match (from, to) {
             (_, to) if to == side => match from {
-                Side::Left => "从左侧复制选中的行",
-                Side::Middle => "从中间复制选中的行",
-                Side::Right => "从右侧复制选中的行",
+                Side::Left => tr("从左侧复制选中的行"),
+                Side::Middle => tr("从中间复制选中的行"),
+                Side::Right => tr("从右侧复制选中的行"),
             },
-            (_, Side::Left) => "把选中的行复制到左侧",
-            (_, Side::Middle) => "把选中的行复制到中间",
-            (_, Side::Right) => "把选中的行复制到右侧",
+            (_, Side::Left) => tr("把选中的行复制到左侧"),
+            (_, Side::Middle) => tr("把选中的行复制到中间"),
+            (_, Side::Right) => tr("把选中的行复制到右侧"),
         };
         Run(title, CopyLines(from, to))
     };
@@ -576,11 +577,13 @@ pub fn context(store: Store, side: Side) -> Vec<MenuItem> {
 }
 
 pub fn help() -> Vec<Row> {
+    let mut languages = vec![Run("跟随系统(S)", Interface(None)), Line];
+    languages.extend(Lang::ALL.map(|l| Run(l.name(), Interface(Some(l)))));
     vec![
         Run("nmerge 帮助(W)", Website("#readme")),
         Line,
         Run("更新记录(R)", Website("/commits/main")),
-        Todo("翻译(T)"),
+        More("界面语言(T)", languages),
         Line,
         Run("配置(C)", ShowConfiguration),
         Line,

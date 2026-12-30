@@ -9,6 +9,8 @@ use nsh_core::{
     prelude::*,
 };
 
+use nmerge_core::lang::{tr, tr_or};
+
 use super::{icons::Icon, theme};
 
 /// 对话框单位换成点（9 磅 Segoe UI）。
@@ -34,7 +36,7 @@ pub fn open_dialog<E: IntoElement + 'static>(
     content: impl Fn() -> E + 'static,
 ) {
     let mut attributes = WindowAttributes::default();
-    attributes.title = Some(title.to_owned());
+    attributes.title = Some(tr_or(title).to_owned());
     attributes.resizable = Some(false);
     let _ = open_window(
         window()
@@ -69,7 +71,7 @@ pub fn group(place: Place, title: &'static str) -> impl IntoElement {
     at(place)
         .child(view().absolute().left_0().right_0().bottom_0().top(px(7.0)).border_1().border_color(theme::LINE))
         .child(
-            view().absolute().left(px(8.0)).top_0().px(px(3.0)).bg(theme::CHROME).child(words(title)),
+            view().absolute().left(px(8.0)).top_0().px(px(3.0)).bg(theme::CHROME).child(words(move || tr(title))),
         )
 }
 
@@ -81,7 +83,7 @@ pub fn check(
 ) -> impl IntoElement {
     at(place).justify_center().child(
         checkbox()
-            .accessibility_label(title)
+            .accessibility_label(crate::lang::spoken(title))
             .checked(get)
             .on_change(move |on: &bool| set(*on))
             .flex_row()
@@ -91,7 +93,7 @@ pub fn check(
                 s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX)
             })
             .indicator(when(get, || words("✓").text_size(px(10.0))))
-            .child(words(title)),
+            .child(words(move || tr(title))),
     )
 }
 
@@ -119,7 +121,7 @@ pub fn choice(
                     .border_color(theme::BOX)
                     .child(when(get, || view().size(px(7.0)).rounded(px(4.0)).bg(theme::SELECTION))),
             )
-            .child(words(title)),
+            .child(words(move || tr(title))),
     )
 }
 
@@ -146,7 +148,7 @@ pub fn push(place: Place, title: &'static str, default: bool, on_press: impl Fn(
         .hover(|s| s.bg(theme::CHROME_HOVER))
         .active(|s| s.bg(theme::CHROME_PRESSED))
         .on_press(move || on_press())
-        .child(words(title))
+        .child(words(move || tr(title)))
 }
 
 /// 单行输入框。`name` 给读屏软件。
@@ -171,7 +173,7 @@ pub fn typed_field(
 ) -> impl IntoElement {
     at(place).child(
         input()
-            .label(name)
+            .label(move || tr(name))
             .value(move || value.get())
             .on_change(move |v: &str| {
                 value.set(v.to_owned());
@@ -195,7 +197,7 @@ pub fn typed_field(
 pub fn drop_button(place: Place, name: &'static str, on_press: impl Fn() + 'static) -> impl IntoElement {
     at(place).child(
         button()
-            .accessibility_label(name)
+            .accessibility_label(crate::lang::spoken(name))
             .flex_1()
             .items_center()
             .justify_center()
@@ -264,7 +266,7 @@ pub fn list(
     let items: Vec<SelectItem> = items.into_iter().map(|(v, t)| SelectItem::new(v, t)).collect();
     at(place).child(
         select()
-            .accessibility_label(name)
+            .accessibility_label(crate::lang::spoken(name))
             .items(items)
             .value(move || nsh_base::SelectValue::from(get()))
             .on_change(move |v: &Option<SharedString>| {
@@ -315,7 +317,7 @@ pub fn slide(
     let width = place.2 * X - 2.0;
     at(place).justify_center().child(
         slider()
-            .accessibility_label(name)
+            .accessibility_label(crate::lang::spoken(name))
             .max(f64::from(most))
             .value(move || SliderValue::Single(f64::from(get())))
             .on_change(move |v: &SliderValue| {

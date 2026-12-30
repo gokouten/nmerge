@@ -3,6 +3,7 @@
 use regex::{Regex, RegexBuilder};
 
 use crate::condition::{Condition, Facts, OF_ITEMS};
+use crate::lang::fill;
 
 /// 一条掩码：`*` 任意多个字符，`?` 一个字符，不分大小写。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +100,7 @@ impl FilterFile {
                         both[folder].patterns.push((Pattern(regex), key.ends_with('!')));
                         continue;
                     }
-                    Err(_) => format!("正则表达式不对：{value}"),
+                    Err(_) => fill!("正则表达式不对：{value}", value),
                 },
                 "fe" | "de" => match Condition::parse(value, OF_ITEMS) {
                     Ok(condition) => {
@@ -110,7 +111,7 @@ impl FilterFile {
                 },
                 _ => continue,
             };
-            wrong(format!("过滤器“{}”里{error}", self.name));
+            wrong(fill!("过滤器“{0}”里{error}", error, [self.name]));
         }
         both
     }
@@ -198,7 +199,7 @@ impl Filter {
                             rules.files.files.push((of_files, exclude));
                             rules.folders.files.push((of_folders, exclude));
                         }
-                        None => wrong(format!("没有叫“{name}”的过滤器")),
+                        None => wrong(fill!("没有叫“{name}”的过滤器", name)),
                     }
                     continue;
                 }

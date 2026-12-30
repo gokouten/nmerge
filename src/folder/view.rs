@@ -24,6 +24,7 @@ use crate::{
         tool_button::ToolSize,
     },
 };
+use nmerge_core::lang::{fill, tr};
 
 pub fn folder_view(folder: Folder) -> impl IntoElement {
     let shared = folder.app.shared;
@@ -43,7 +44,7 @@ pub fn folder_view(folder: Folder) -> impl IntoElement {
 /// 一侧的根文件夹路径。
 fn root_path(folder: Folder, side: Side) -> impl IntoElement {
     button()
-        .accessibility_label(move || Some(SharedString::from(format!("{}文件夹：{}", side_name(side), folder.shown_title(side)))))
+        .accessibility_label(move || Some(SharedString::from(fill!("{0}文件夹：{1}", [side_name(side), folder.shown_title(side)]))))
         .on_press(move || folder.pick_root(side))
         .flex_1()
         .min_w(px(0.0))
@@ -78,7 +79,7 @@ fn progress(folder: Folder) -> impl IntoElement {
             .border_color(theme::BOX)
             .hover(|s| s.bg(theme::CHROME_HOVER))
             .on_press(on_press)
-            .child(cell(title))
+            .child(cell(move || SharedString::from(tr(title))))
     };
     view()
         .px_2()
@@ -92,9 +93,9 @@ fn progress(folder: Folder) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap(px(16.0))
-                .child(words(|r| format!("条目总计：{}", r.total)))
-                .child(words(|r| format!("已比较条目：{}", r.done)))
-                .child(words(|r| format!("{} 条目/秒", r.per_second)))
+                .child(words(|r| fill!("条目总计：{0}", [r.total])))
+                .child(words(|r| fill!("已比较条目：{0}", [r.done])))
+                .child(words(|r| fill!("{0} 条目/秒", [r.per_second])))
                 .child(words(|r| super::shown_path(&r.current)).flex_1())
                 .child(dynamic(move || {
                     let paused = folder.running.with(|r| r.as_ref().is_some_and(|r| r.paused));
@@ -146,7 +147,7 @@ fn list(folder: Folder) -> impl IntoElement {
                 .map(|c| {
                     let mut column = DataTableColumn::default();
                     column.key = c.key.into();
-                    column.title = Some(c.title.into());
+                    column.title = Some(c.title().into());
                     column.width = Some(px(widths.get(c.key).copied().unwrap_or(c.width)));
                     column.align = if c.right { DataTableAlign::End } else { DataTableAlign::Start };
                     column.sortable = true;
@@ -194,7 +195,7 @@ fn list(folder: Folder) -> impl IntoElement {
     };
     data_table()
         .component_ref(&folder.table)
-        .accessibility_label("比较结果")
+        .accessibility_label(crate::lang::spoken("比较结果"))
         .columns(table_columns)
         .data(data)
         .row_classes(row_classes)
@@ -311,7 +312,7 @@ fn name_cell(folder: Folder, row: usize) -> impl IntoElement {
         let open = folder.is_expanded(index);
         let expander: AnyElement = if opens {
             button()
-                .accessibility_label(if open { "收起" } else { "展开" })
+                .accessibility_label(if open { tr("收起") } else { tr("展开") })
                 .size(px(11.0))
                 .mx(px(3.0))
                 .items_center()
@@ -354,7 +355,7 @@ fn rename_field(folder: Folder, name: String) -> impl IntoElement {
         folder.focus();
     });
     input()
-        .label("新的名字")
+        .label(move || tr("新的名字"))
         .value(move || value.get())
         .on_change(move |v: &str| value.set(v.to_owned()))
         .on_submit(move |_: &str| folder.finish_rename(&value.get_untracked()))
@@ -376,18 +377,18 @@ fn status(folder: Folder) -> impl IntoElement {
     let message = move || {
         // 与 WinMerge 相同：选了几个时显示个数，否则显示上一次操作的消息。
         let n = folder.counts.get().selected;
-        if n > 1 { SharedString::from(format!("已选 {n} 个条目")) } else { folder.message.get() }
+        if n > 1 { SharedString::from(fill!("已选 {n} 个条目", n)) } else if folder.message.with(|m| m.is_empty()) { tr("就绪").into() } else { folder.message.get() }
     };
     let place = move || {
         let total = folder.rows.with(|r| r.len());
         let at = folder.lead.get().and_then(|i| folder.rows.with(|r| r.iter().position(|&x| x == i)));
         SharedString::from(match at {
-            Some(row) => format!("第 {} 项，共 {total} 项", row + 1),
-            None => format!("共 {total} 项"),
+            Some(row) => fill!("第 {0} 项，共 {total} 项", total, [row + 1]),
+            None => fill!("共 {total} 项", total),
         })
     };
     let locked = move |side: Side| {
-        let text = move || if folder.read_only[side.index()].get() { format!("{}只读", side_name(side)) } else { String::new() };
+        let text = move || if folder.read_only[side.index()].get() { fill!("{0}只读", [side_name(side)]) } else { String::new() };
         let label = match side {
             Side::Left => "左侧只读",
             Side::Right => "右侧只读",
