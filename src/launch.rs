@@ -366,6 +366,15 @@ impl App {
     /// 用这个返回值结束程序。
     pub fn exit(&self, code: i32) -> ! {
         crate::app::clean_up();
+        // 这里不在主线程上。`process::exit` 会跑各个库的退出清理，主线程要是正在画图就会崩溃，所以直接结束。
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+            let _ = (std::io::stdout().flush(), std::io::stderr().flush());
+            // SAFETY: 只是结束进程。
+            unsafe { libc::_exit(code) }
+        }
+        #[cfg(not(unix))]
         std::process::exit(code)
     }
 }

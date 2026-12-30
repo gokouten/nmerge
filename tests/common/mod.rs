@@ -78,6 +78,13 @@ fn launch_on(os: Os, name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>
 }
 
 impl Case {
+    /// 等对话框出来，按 `on_dialog` 回答。框架只在走一步时回答，光等着不回答；机器忙时对话框会晚出来。
+    #[allow(dead_code)]
+    pub fn answer_dialog(&mut self) {
+        self.app.wait_until("对话框", Duration::from_secs(20), |s| !s.dialogs().is_empty()).unwrap();
+        self.keys(&[]);
+    }
+
     pub fn keys(&mut self, keys: &[&str]) {
         self.app.press_keys(keys).unwrap();
     }

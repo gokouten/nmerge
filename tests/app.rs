@@ -25,6 +25,7 @@ fn open_mixed(name: &str, left: &str, right: &str, answer: &'static str) -> Case
     });
     let uris = [&t.left, &t.right].map(|p| format!("file://{}", p.display())).to_vec();
     t.app.drop_files("左侧", uris).unwrap();
+    t.answer_dialog();
     t
 }
 

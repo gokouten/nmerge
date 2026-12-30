@@ -2121,6 +2121,7 @@ dependencies = [
  "chrono",
  "env_logger",
  "image",
+ "libc",
  "log",
  "nmerge-core",
  "nsh-base",
