@@ -20,7 +20,7 @@ WinMerge를 본보기로 만든 Windows, macOS, Linux용 파일·폴더 비교 �
 
 ## 설치
 
-macOS에서 [Homebrew](https://brew.sh) 사용:
+macOS 또는 Linux에서 [Homebrew](https://brew.sh) 사용:
 
 ```sh
 brew tap gokouten/nmerge https://github.com/gokouten/nmerge
@@ -32,6 +32,13 @@ Windows에서 [Chocolatey](https://chocolatey.org) 사용(관리자 터미널에
 ```powershell
 choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
 choco install nmerge
+```
+
+Ubuntu 24.04, Debian 13 이상에서 .deb 패키지 사용:
+
+```sh
+curl -LO https://github.com/gokouten/nmerge/releases/latest/download/nmerge-Linux-amd64.deb
+sudo apt install ./nmerge-Linux-amd64.deb
 ```
 
 이렇게 설치하면 터미널에서 `nmerge` 명령도 쓸 수 있습니다. [Releases](https://github.com/gokouten/nmerge/releases)에서 내려받아도 됩니다.

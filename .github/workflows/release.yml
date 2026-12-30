@@ -88,7 +88,7 @@ jobs:
       NAME: nmerge-${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang dpkg-dev imagemagick
       - run: cargo build --release
       - run: |
           mkdir "$NAME"
@@ -96,10 +96,14 @@ jobs:
           strip "$NAME/nmerge"
           cp README.md "$NAME/"
           tar czf "$NAME-Linux.tar.gz" "$NAME"
+      # 名字里没有版本号，README 里的下载地址才能一直用。
+      - run: bash ci/deb.sh target/release/nsh-app-nmerge "${{ needs.version.outputs.name }}" nmerge-Linux-amd64.deb
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux
-          path: nmerge-*-Linux.tar.gz
+          path: |
+            nmerge-*-Linux.tar.gz
+            nmerge-Linux-amd64.deb
           if-no-files-found: error
 
   publish:
@@ -124,7 +128,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           - **macOS**: Apple silicon and Intel. The app is not signed with an Apple developer certificate, so macOS blocks the first launch: open it once, then go to System Settings > Privacy & Security and click "Open Anyway".
           - **Windows**: 64-bit. Unzip and run `nmerge.exe`.
-          - **Linux**: 64-bit, needs GTK 4.
+          - **Linux**: 64-bit. `nmerge-Linux-amd64.deb` is for Ubuntu 24.04, Debian 13 and newer; the tar.gz is for other distributions and needs GTK 4 and glibc 2.39.
           EOF
           gh release create "v$VERSION" "$RUNNER_TEMP"/packages/* --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "nmerge $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

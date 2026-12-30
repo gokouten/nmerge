@@ -39,6 +39,42 @@ jobs:
           brew style --cask gokouten/nmerge/nmerge
           brew audit --cask gokouten/nmerge/nmerge
 
+  linux-brew:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-1 xvfb
+      - name: 用 brew 安装、运行、卸载
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew update
+          brew tap gokouten/nmerge "https://github.com/$GITHUB_REPOSITORY"
+          brew install --cask gokouten/nmerge/nmerge
+          xvfb-run -a bash ci/installed.sh
+          brew uninstall --cask --zap gokouten/nmerge/nmerge
+          ! command -v nmerge
+
+  linux-deb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:24.04", "debian:13"]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 用 apt 安装、运行、卸载
+        run: |
+          apt-get update
+          apt-get install -y curl ca-certificates xvfb xauth
+          curl -fLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/nmerge-Linux-amd64.deb"
+          apt-get install -y ./nmerge-Linux-amd64.deb
+          xvfb-run -a bash ci/installed.sh
+          apt-get remove -y nmerge
+          test ! -e /usr/bin/nmerge
+
   choco:
     runs-on: windows-latest
     timeout-minutes: 20

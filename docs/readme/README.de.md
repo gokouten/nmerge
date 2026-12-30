@@ -20,7 +20,7 @@ Die Oberfläche ist mit [NSH](https://github.com/longbridge/nsh) gebaut, die Ver
 
 ## Installation
 
-Mit [Homebrew](https://brew.sh) unter macOS:
+Mit [Homebrew](https://brew.sh) unter macOS oder Linux:
 
 ```sh
 brew tap gokouten/nmerge https://github.com/gokouten/nmerge
@@ -32,6 +32,13 @@ Mit [Chocolatey](https://chocolatey.org) unter Windows, in einem Administrator-T
 ```powershell
 choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
 choco install nmerge
+```
+
+Unter Ubuntu 24.04, Debian 13 oder neuer mit dem .deb-Paket:
+
+```sh
+curl -LO https://github.com/gokouten/nmerge/releases/latest/download/nmerge-Linux-amd64.deb
+sudo apt install ./nmerge-Linux-amd64.deb
 ```
 
 Damit steht im Terminal auch der Befehl `nmerge` bereit. Oder ein Paket von [Releases](https://github.com/gokouten/nmerge/releases) herunterladen:

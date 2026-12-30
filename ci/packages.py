@@ -18,10 +18,41 @@ ROOT = Path(__file__).resolve().parent.parent
 ABOUT = "WinMerge-style file and folder comparison and merging"
 
 CASK = '''cask "nmerge" do
-  version "{version}"
-  sha256 "{mac}"
+  os macos: "macOS.zip", linux: "Linux.tar.gz"
 
-  url "{download}/v#{{version}}/nmerge-#{{version}}-macOS.zip"
+  version "{version}"
+  sha256 arm:          "{mac}",
+         intel:        "{mac}",
+         x86_64_linux: "{linux}"
+
+  on_macos do
+    app "nmerge.app"
+    binary "#{{appdir}}/nmerge.app/Contents/MacOS/nmerge"
+
+    zap trash: "~/Library/Application Support/nmerge"
+
+    caveats <<~EOS
+      nmerge is not signed with an Apple developer certificate, so macOS blocks
+      the first launch. Open it once, then go to
+        System Settings > Privacy & Security
+      and click "Open Anyway".
+    EOS
+  end
+  on_linux do
+    depends_on arch: :x86_64
+
+    binary "nmerge-#{{version}}/nmerge"
+
+    zap trash: "~/.config/nmerge"
+
+    caveats <<~EOS
+      nmerge uses the GTK 4 of your Linux distribution, not the one from
+      Homebrew. If it does not start, install GTK 4 with the system's package
+      manager. It needs glibc 2.39 or newer.
+    EOS
+  end
+
+  url "{download}/v#{{version}}/nmerge-#{{version}}-#{{os}}"
   name "nmerge"
   desc "File and folder comparison and merging tool"
   homepage "https://github.com/{repo}"
@@ -30,20 +61,6 @@ CASK = '''cask "nmerge" do
     url :url
     strategy :github_latest
   end
-
-  depends_on :macos
-
-  app "nmerge.app"
-  binary "#{{appdir}}/nmerge.app/Contents/MacOS/nmerge"
-
-  zap trash: "~/Library/Application Support/nmerge"
-
-  caveats <<~EOS
-    nmerge is not signed with an Apple developer certificate, so macOS blocks
-    the first launch. Open it once, then go to
-      System Settings > Privacy & Security
-    and click "Open Anyway".
-  EOS
 end
 '''
 
@@ -200,6 +217,7 @@ def main():
     values = dict(
         version=a.version, full=full, repo=REPO, raw=RAW, about=ABOUT, download=a.download,
         mac=sha256(a.folder / f"nmerge-{a.version}-macOS.zip"),
+        linux=sha256(a.folder / f"nmerge-{a.version}-Linux.tar.gz"),
         win=sha256(a.folder / f"nmerge-{a.version}-Windows.zip"),
     )
     write("Casks/nmerge.rb", CASK.format(**values))

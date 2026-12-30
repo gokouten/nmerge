@@ -20,7 +20,7 @@ La interfaz está hecha con [NSH](https://github.com/longbridge/nsh) y el motor 
 
 ## Instalación
 
-Con [Homebrew](https://brew.sh) en macOS:
+Con [Homebrew](https://brew.sh) en macOS o Linux:
 
 ```sh
 brew tap gokouten/nmerge https://github.com/gokouten/nmerge
@@ -32,6 +32,13 @@ Con [Chocolatey](https://chocolatey.org) en Windows, en una terminal de administ
 ```powershell
 choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
 choco install nmerge
+```
+
+En Ubuntu 24.04, Debian 13 o posterior, con el paquete .deb:
+
+```sh
+curl -LO https://github.com/gokouten/nmerge/releases/latest/download/nmerge-Linux-amd64.deb
+sudo apt install ./nmerge-Linux-amd64.deb
 ```
 
 Así también tendrás el comando `nmerge` en la terminal. O descarga un paquete desde [Releases](https://github.com/gokouten/nmerge/releases):
