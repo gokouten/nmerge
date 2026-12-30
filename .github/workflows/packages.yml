@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths: [Casks/**, choco/**, .github/workflows/packages.yml]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -43,6 +44,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: 等 GitHub 的缓存换成新版（最多约 5 分钟）
+        shell: bash
+        run: |
+          at=choco/feed/registration/nmerge/index.json
+          for _ in $(seq 40); do
+              curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/$at" | tr -d '\r' | cmp -s - <(tr -d '\r' < $at) && exit 0
+              sleep 10
+          done
+          exit 1
       - name: 按 README 的写法安装
         shell: pwsh
         run: |
