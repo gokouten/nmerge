@@ -73,6 +73,7 @@ const PAGES: [(Page, &str, f32); 17] = [
 
 #[derive(Clone, Copy)]
 struct Draft {
+    app: App,
     options: Signal<Options>,
     view: Signal<ViewOptions>,
     folder: Signal<FolderSettings>,
@@ -161,6 +162,7 @@ pub fn options(app: App) {
     open_dialog("options", "选项", (454.0, 332.0), move || {
         let page = signal(Page::General);
         let draft = Draft {
+            app,
             options: signal(shared.options.get_untracked()),
             view: signal(shared.view.get_untracked()),
             folder: signal(shared.folder.get_untracked()),
@@ -568,6 +570,8 @@ fn explorer_menu(d: Draft) -> Vec<AnyElement> {
         check((14.0, 32.0, 296.0, 10.0), "有“先选这个”，再右键点另一个来比较", move || e.get().steps, move |on| e.update(|e| e.steps = on))
             .into_element(),
         label((14.0, 48.0, 296.0, 10.0), "Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。").into_element(),
+        group((6.0, 164.0, 310.0, 44.0), "最近的条目").into_element(),
+        push((16.0, 180.0, 290.0, 14.0), "清除所有最近的条目", false, move || d.app.forget_recent()).into_element(),
         push((230.0, 280.0, 88.0, 14.0), "默认", false, move || e.set(Listed::default())).into_element(),
     ]
 }

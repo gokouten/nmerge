@@ -47,6 +47,22 @@ if [ -d nmerge.app ]; then
     sleep 5
     screencapture -x shots/reopened.png
     [ "$(windows)" != "" ] || { echo "== 窗口没有重新打开"; failed=1; }
+    # 顶部菜单栏里的“最近的文件或文件夹”，上面几次比较都该在里面。
+    osascript -e 'tell application "System Events" to tell process "nmerge"' -e 'click menu bar item "文件(F)" of menu bar 1' -e 'delay 1' \
+        -e 'click menu item "最近的文件或文件夹(I)" of menu 1 of menu bar item "文件(F)" of menu bar 1' -e 'delay 1' -e 'end tell' &
+    sleep 5
+    screencapture -x shots/recent.png
+    osascript -e 'tell application "System Events" to key code 53' -e 'delay 1' -e 'tell application "System Events" to key code 53'
+    wait $!
+    sleep 1
+    # 打开对话框往下长一截，列出最近的比较。
+    osascript -e 'tell application "System Events" to keystroke "o" using control down'
+    sleep 2
+    ask 'click checkbox "显示最近的比较" of window "选择要比较的内容"'
+    sleep 2
+    screencapture -x shots/open-recent.png
+    osascript -e 'tell application "System Events" to key code 53'
+    sleep 1
     # 选项里的“快捷键”一页：换成 ⌘，只看有冲突的，给第一项录一个新的。坐标从对话框的内容算起。
     press() { osascript -e "tell application \"System Events\" to $1"; sleep 2; }
     press 'keystroke "," using control down'

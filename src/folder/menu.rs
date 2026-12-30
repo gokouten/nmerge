@@ -70,7 +70,8 @@ fn file() -> Vec<Row> {
         Line,
         own("文件编码(F)...", F::Encoding),
         Line,
-        More("最近比较过的(I)", vec![Recent]),
+        More("最近的项目", vec![Row::RecentProjects]),
+        More("最近的文件或文件夹(I)", vec![Recent, Line, Run("清除所有最近的条目", ForgetRecent)]),
         Line,
         Run("退出(X)", Exit),
     ]

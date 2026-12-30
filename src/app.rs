@@ -121,6 +121,8 @@ pub struct Shared {
     pub keys: Signal<KeySettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
+    /// 最近打开或保存过的项目文件。
+    pub projects: Signal<Vec<String>>,
 }
 
 /// 用哪种编码打开，又用哪种保存。
@@ -302,6 +304,7 @@ impl App {
             binary: signal(BinarySettings::default()),
             web: signal(WebSettings::default()),
             recent: signal(Vec::new()),
+            projects: signal(Vec::new()),
         };
         crate::keys::remember(shared.keys);
         settings::keep(shared, fresh, file);
@@ -705,6 +708,20 @@ impl App {
         }
     }
 
+    pub fn open_recent_project(&self, index: usize) {
+        let Some(path) = self.shared.projects.with_untracked(|p| p.get(index).map(PathBuf::from)) else { return };
+        let app = *self;
+        self.start(async move { app.show_project(path).await });
+    }
+
+    /// 最近的文件、文件夹和项目都不要了。
+    pub fn forget_recent(&self) {
+        batch(|| {
+            self.shared.recent.set(Vec::new());
+            self.shared.projects.set(Vec::new());
+        });
+    }
+
     /// 关闭标签；有没保存的修改时先问。
     pub fn close(&self, id: u32) {
         let app = *self;
@@ -848,7 +865,12 @@ impl App {
     pub fn remember(&self, paths: Vec<String>) {
         let skip = self.launch.with(|l| l.forget) && !self.launched.get();
         if !skip {
-            settings::remember(self.shared, paths);
+            // 命令行里可以写相对的，下次启动时就不在这个文件夹里了。
+            let whole = |p: String| match std::path::absolute(&p) {
+                Ok(path) if !is_url(&p) => path.display().to_string(),
+                _ => p,
+            };
+            settings::remember(self.shared, paths.into_iter().map(whole).collect());
         }
     }
 

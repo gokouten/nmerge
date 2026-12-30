@@ -18,7 +18,8 @@ use crate::{
 
 const SETTINGS: &str = "settings";
 const RECENT: &str = "recent";
-const RECENT_COUNT: usize = 10;
+/// 与 WinMerge 默认的一样多。
+const RECENT_COUNT: usize = 15;
 /// 命令行里用 `-inifile` 指定的设置文件。
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 
@@ -90,7 +91,10 @@ pub fn keep(shared: Shared, fresh: bool, file: Option<PathBuf>) {
     shared.rules.update(RuleSettings::compile);
     if let Some(saved) = read(RECENT) {
         let all = saved.lines().map(|l| l.split('\t').map(str::to_owned).collect::<Vec<_>>());
-        shared.recent.set(all.filter(|paths| matches!(paths.len(), 2 | 3)).collect());
+        // 只有一个路径的是项目文件。
+        let (projects, recent): (Vec<_>, Vec<_>) = all.partition(|paths: &Vec<String>| paths.len() == 1);
+        shared.recent.set(recent.into_iter().filter(|paths: &Vec<String>| matches!(paths.len(), 2 | 3)).collect());
+        shared.projects.set(projects.into_iter().flatten().filter(|p| !p.is_empty()).collect());
     }
     effect(move || write(SETTINGS, describe(shared)));
     if !own {
@@ -98,7 +102,8 @@ pub fn keep(shared: Shared, fresh: bool, file: Option<PathBuf>) {
     }
     effect(move || {
         let lines = shared.recent.with(|r| r.iter().map(|paths| paths.join("\t") + "\n").collect::<String>());
-        write(RECENT, lines);
+        let projects = shared.projects.with(|p| p.iter().map(|path| path.clone() + "\n").collect::<String>());
+        write(RECENT, lines + &projects);
     });
 }
 
@@ -426,9 +431,18 @@ pub fn restore(shared: Shared, name: &str, value: &str) {
 
 /// 记下刚比较的几个文件或文件夹，最近的排在最前。
 pub fn remember(shared: Shared, paths: Vec<String>) {
-    shared.recent.update(|r| {
-        r.retain(|p| *p != paths);
-        r.insert(0, paths);
+    first(shared.recent, paths);
+}
+
+/// 记下刚打开或保存的项目。
+pub fn remember_project(shared: Shared, path: &Path) {
+    first(shared.projects, path.display().to_string());
+}
+
+fn first<T: Clone + PartialEq + 'static>(list: Signal<Vec<T>>, new: T) {
+    list.update(|r| {
+        r.retain(|old| *old != new);
+        r.insert(0, new);
         r.truncate(RECENT_COUNT);
     });
 }

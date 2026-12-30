@@ -12,6 +12,9 @@ use crate::{
     files::{Content, Files},
 };
 
+/// “最近的”最多列几个。
+const MOST: usize = 15;
+
 /// `is` 认出是哪个标签里的；几个窗口一起显示时，点到的不一定是活动的。
 pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
     let Some(tab) = app.tabs.with_untracked(|tabs| tabs.iter().find(|t| is(&t.doc)).copied()) else { return };
@@ -19,6 +22,7 @@ pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
     let doc = tab.doc;
     let at = doc.sides().iter().position(|s| *s == side).unwrap_or(0);
     let path = untracked(|| doc.files())[at].0.clone();
+    let at_now = path.as_ref().and_then(|p| std::path::absolute(p).ok());
     let title = untracked(|| doc.title(side));
     let copy = |label: &str, text: Option<String>| {
         MenuItem::new(label).disabled(text.is_none()).on_select(move || {
@@ -64,6 +68,25 @@ pub fn path_menu(app: App, side: Side, is: impl Fn(&Doc) -> bool) {
             MenuItem::new("打开(O)...").on_select(move || OpenSide(side).run(app)),
             MenuItem::new("保存(S)").disabled(!untracked(|| SaveSide(side).enabled(app))).on_select(move || SaveSide(side).run(app)),
         ]);
+    }
+    // 最近用过的，点一个就在这一栏里打开，和 WinMerge 一样只写名字。
+    let recent = app.shared.recent.with_untracked(|r| {
+        let mut all: Vec<PathBuf> = Vec::new();
+        for path in r.iter().flatten().filter(|p| !crate::web::is_url(p)).map(PathBuf::from) {
+            if Some(&path) != at_now.as_ref() && !all.contains(&path) && path.exists() && path.is_dir() == folder {
+                all.push(path);
+            }
+        }
+        all.truncate(MOST);
+        all
+    });
+    if !recent.is_empty() {
+        let item = |(i, path): (usize, PathBuf)| {
+            let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+            MenuItem::new(format!("{} {name}", i + 1)).on_select(move || doc.open_path(side, path.clone()))
+        };
+        let label = if folder { "最近的文件夹(I)" } else { "最近的文件(I)" };
+        all.extend([MenuItem::separator(), MenuItem::submenu(label, recent.into_iter().enumerate().map(item).collect::<Vec<_>>())]);
     }
     let _ = popup_menu(all);
 }

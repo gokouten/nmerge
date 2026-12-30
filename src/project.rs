@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use nmerge_core::{Project, load_project, save_project};
 use nsh_core::prelude::*;
 
-use crate::app::{App, Doc};
+use crate::{app::{App, Doc}, settings};
 
 impl App {
     pub fn open_project(&self) {
@@ -40,7 +40,9 @@ impl App {
 
     /// 项目里的每一组各开一个标签。
     pub async fn show_project(self, path: PathBuf) {
-        for project in self.read_project(path).await.unwrap_or_default() {
+        let Some(projects) = self.read_project(path.clone()).await else { return };
+        settings::remember_project(self.shared, &std::path::absolute(&path).unwrap_or(path));
+        for project in projects {
             if let Some((missing, _)) = project.paths.iter().find(|(p, _)| !p.exists()) {
                 self.tell("已不存在", missing.display().to_string()).await;
                 continue;
@@ -85,6 +87,8 @@ impl App {
         };
         if let Some(e) = failed {
             self.tell("无法保存项目", format!("{}\n{e}", picked.display())).await;
+        } else {
+            settings::remember_project(self.shared, &picked);
         }
     }
 }

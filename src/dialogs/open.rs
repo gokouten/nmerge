@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use nmerge_core::{Choice, Choices, PluginKind, Project};
 use nsh_base::button;
-use nsh_core::{element::desktop::{MenuItem, popup_menu}, keymap::When, prelude::*};
+use nsh_core::{desktop::WindowFrame, element::desktop::{MenuItem, current_window, popup_menu}, element::os, keymap::When, platform::Os, prelude::*};
 
 use super::choose_plugin;
 use crate::{
@@ -76,8 +76,47 @@ fn used(app: App, i: usize, typed: &str) -> Vec<String> {
     all
 }
 
+/// 最近的比较，新的在前。
+fn recent_list(app: App, pick: impl Fn(usize, u32) + Copy + 'static) -> impl IntoElement {
+    let line = move |(i, paths): (usize, &Vec<String>)| {
+        let name = |p: &String| Path::new(p).file_name().map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned());
+        let names = paths.iter().map(name).collect::<Vec<_>>().join(" - ");
+        view()
+            .role(AccessibilityRole::Button)
+            .flex_row()
+            .items_center()
+            .px(px(3.0))
+            .h(px(18.0))
+            .hover(|s| s.bg(theme::CHROME_HOVER))
+            .on_press(move |p: &PressEvent| pick(i, p.clicks))
+            .child(words(names).number_of_lines(1).w(px(190.0)))
+            .child(words(paths.join(" - ")).number_of_lines(1).flex_1())
+            .into_element()
+    };
+    let lines = move || {
+        let lines = app.shared.recent.with(|r| r.iter().enumerate().map(line).collect::<Vec<_>>());
+        view().children(if lines.is_empty() { vec![words("还没有比较过").into_element()] } else { lines })
+    };
+    view()
+        .absolute()
+        .left(px(6.0 * X))
+        .top(px(HEIGHT * Y))
+        .w(px(454.0 * X))
+        .h(px((MORE - 6.0) * Y))
+        .bg(theme::EDITOR)
+        .border_1()
+        .border_color(theme::BOX)
+        .child(scroll().flex_1().child(dynamic(lines)))
+}
+
+/// 对话框的高度，和下面“最近的比较”多出来的。
+const HEIGHT: f32 = 242.0;
+const MORE: f32 = 86.0;
+
 pub fn open(app: App) {
-    open_dialog("open", "选择要比较的内容", (466.0, 242.0), move || {
+    let general = app.shared.general;
+    let height = if general.with_untracked(|g| g.show_recent) { HEIGHT + MORE } else { HEIGHT };
+    open_dialog("open", "选择要比较的内容", (466.0, height), move || {
         // 先填上正在比较的几个。
         let now = untracked(|| app.doc().map_or_else(Vec::new, |d| d.files()));
         let shown = |(path, read_only): (Option<PathBuf>, bool)| (path.map_or_else(String::new, |p| p.display().to_string()), read_only);
@@ -106,7 +145,6 @@ pub fn open(app: App) {
                 });
             }
         };
-        let general = app.shared.general;
         // 设置里不要边输入边检查时，等按了“比较”再说。
         let pressed = signal(false);
         let judged = move || verdict(&paths.map(|p| p.get()));
@@ -231,6 +269,31 @@ pub fn open(app: App) {
         };
         // 每组旁边的交换按钮：1 与 2、2 与 3、1 与 3。
         let swaps = [("交换组1与组2", 0, 1), ("交换组2与组3", 1, 2), ("交换组1与组3", 0, 2)];
+        let window = current_window();
+        // 勾上时窗口往下长一截，正好放下清单。
+        let show_recent = move |on: bool| {
+            general.update(|g| g.show_recent = on);
+            if let Some(state) = window.state() {
+                let content = px(if on { HEIGHT + MORE } else { HEIGHT } * Y);
+                // Linux 上设的是里面的高度，别处连标题栏一起算。
+                let bar = if os() == Os::Linux { px(0.0) } else { state.bounds.size.height - state.content_bounds.size.height };
+                window.set_bounds(WindowFrame { height: Some(content + bar), ..WindowFrame::default() });
+            }
+        };
+        // 点一下填进上面，连点两下就比较。
+        let pick_recent = move |i: usize, clicks: u32| {
+            let Some(all) = app.shared.recent.with_untracked(|r| r.get(i).cloned()) else { return };
+            hide();
+            batch(|| {
+                for n in 0..3 {
+                    paths[n].set(all.get(n).cloned().unwrap_or_default());
+                    read_only[n].set(false);
+                }
+            });
+            if clicks == 2 {
+                compare();
+            }
+        };
         let mut all: Vec<AnyElement> = Vec::new();
         for (i, (swap_label, a, b)) in swaps.into_iter().enumerate() {
             let top = 6.0 + 48.0 * i as f32;
@@ -282,6 +345,8 @@ pub fn open(app: App) {
             .into_element(),
             label((236.0, 180.0, 220.0, 10.0), "只用在文件上，空着时看插件设置").into_element(),
             push((10.0, 197.0, 100.0, 20.0), "项目 ▾", false, project).into_element(),
+            check((116.0, 202.0, 150.0, 10.0), "显示最近的比较", move || general.with(|g| g.show_recent), show_recent).into_element(),
+            when(move || general.with(|g| g.show_recent), move || recent_list(app, pick_recent)).into_element(),
             push((316.0, 197.0, 70.0, 20.0), "比较", true, compare).into_element(),
             push((390.0, 197.0, 70.0, 20.0), "取消", false, close).into_element(),
             label((6.0, 224.0, 440.0, 12.0), status).into_element(),

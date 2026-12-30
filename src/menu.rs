@@ -30,13 +30,14 @@ pub enum Row {
     More(&'static str, Vec<Row>),
     /// 最近比较过的文件，运行时才知道有哪些。
     Recent,
+    RecentProjects,
     /// 活动窗格可选的语言。
     Languages,
     /// 现有的插件。
     Plugins(Listed),
 }
 
-use Row::{Languages, Line, More, Recent, Run, Todo};
+use Row::{Languages, Line, More, Recent, RecentProjects, Run, Todo};
 
 const L: Side = Side::Left;
 const R: Side = Side::Right;
@@ -93,7 +94,8 @@ fn file() -> Vec<Row> {
             kinds
         }),
         Line,
-        More("最近比较过的(I)", vec![Recent]),
+        More("最近的项目", vec![RecentProjects]),
+        More("最近的文件或文件夹(I)", vec![Recent, Line, Run("清除所有最近的条目", ForgetRecent)]),
         Line,
         Run("退出(X)", Exit),
     ]
@@ -377,6 +379,7 @@ pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
             More(label, rows) => vec![Entry::More(label, entries(rows, app))],
             Run(label, command) => vec![Entry::Item(label.to_owned(), Some(command))],
             Recent => recent(app),
+            RecentProjects => recent_projects(app),
             Row::Plugins(listed) => plugins::entries(listed, app),
             Languages => match app.doc() {
                 Some(Doc::Text(store)) => entries(language_rows(store.active.get()), app),
@@ -386,10 +389,18 @@ pub fn entries(rows: Vec<Row>, app: App) -> Vec<Entry> {
         .collect()
 }
 
+fn recent_projects(app: App) -> Vec<Entry> {
+    let all = app.shared.projects.get();
+    if all.is_empty() {
+        return vec![Entry::Item("< 空 >".to_owned(), None)];
+    }
+    all.iter().enumerate().map(|(i, path)| Entry::Item(format!("{} {path}", i + 1), Some(Command::RecentProject(i)))).collect()
+}
+
 fn recent(app: App) -> Vec<Entry> {
     let pairs = app.shared.recent.get();
     if pairs.is_empty() {
-        return vec![Entry::Item("（还没有）".to_owned(), None)];
+        return vec![Entry::Item("< 空 >".to_owned(), None)];
     }
     let item = |(i, paths): (usize, &Vec<String>)| {
         Entry::Item(format!("{} {}", i + 1, paths.join(" - ")), Some(Command::Recent(i)))
@@ -674,7 +685,7 @@ pub fn dropdown(of: Command, app: App) -> Vec<MenuItem> {
             Run("打开中间文件...", OpenSide(M)),
             Run("打开右侧文件...", OpenSide(R)),
             Line,
-            More("最近比较过的(I)", vec![Recent]),
+            More("最近的文件或文件夹(I)", vec![Recent]),
         ],
         Save => vec![
             Run("保存左侧(L)", SaveSide(L)),

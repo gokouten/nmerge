@@ -53,16 +53,18 @@ pub struct GeneralSettings {
     /// 按“比较”后关掉打开对话框。
     pub close_open: bool,
     pub complete: Complete,
+    /// 打开对话框下面列出最近的比较。
+    pub show_recent: bool,
 }
 
 impl Default for GeneralSettings {
     fn default() -> GeneralSettings {
-        GeneralSettings { verify: true, single: Single::Off, ask_many: false, open_first: false, close_open: true, complete: Complete::Files }
+        GeneralSettings { verify: true, single: Single::Off, ask_many: false, open_first: false, close_open: true, complete: Complete::Files, show_recent: false }
     }
 }
 
 impl GeneralSettings {
-    pub fn describe(&self) -> [(&'static str, String); 6] {
+    pub fn describe(&self) -> [(&'static str, String); 7] {
         [
             ("open_verify", self.verify.to_string()),
             ("single_instance", name_in(&SINGLE, self.single).to_owned()),
@@ -70,6 +72,7 @@ impl GeneralSettings {
             ("open_at_start", self.open_first.to_string()),
             ("open_closes", self.close_open.to_string()),
             ("open_completes", name_in(&COMPLETE, self.complete).to_owned()),
+            ("open_shows_recent", self.show_recent.to_string()),
         ]
     }
 
@@ -82,6 +85,7 @@ impl GeneralSettings {
             "open_at_start" => self.open_first = on,
             "open_closes" => self.close_open = on,
             "open_completes" => self.complete = pick(&COMPLETE, value, self.complete),
+            "open_shows_recent" => self.show_recent = on,
             _ => {}
         }
     }

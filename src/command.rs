@@ -172,6 +172,9 @@ pub enum Command {
     Encoding,
     /// 打开最近的第几对文件。
     Recent(usize),
+    RecentProject(usize),
+    /// 忘掉最近的文件和项目。
+    ForgetRecent,
     Highlight,
     /// 指定一栏的语言；`None` 按文件名判断。
     Language(Side, Option<&'static str>),
@@ -378,7 +381,8 @@ impl Command {
         }
         match self {
             Plugin(command) => command.enabled(app),
-            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewWeb(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
+            ForgetRecent => app.shared.recent.with(|r| !r.is_empty()) || app.shared.projects.with(|p| !p.is_empty()),
+            New | New3 | NewTable(_) | NewImage(_) | NewBinary(_) | NewWeb(_) | NewFolder(_) | Open | OpenConflict | OpenProject | OpenClipboard | GeneratePatch | Exit | Options | Recent(_) | RecentProject(_) | SelectFont | DefaultFont | Website(_) | ShowConfiguration | About | Toolbar(_) | StatusBar | TabBar | OutputPane => true,
             // macOS 的菜单栏归系统管。
             MenuBar => os() != Os::MacOs,
             CloseTab | CloseAllTabs | Arrange(_) => app.doc().is_some(),
@@ -466,6 +470,8 @@ impl Command {
             Exit => app.leave(quit),
             Options => dialogs::options(app),
             Recent(i) => app.open_recent(i),
+            RecentProject(i) => app.open_recent_project(i),
+            ForgetRecent => app.forget_recent(),
             SelectFont => dialogs::font(app.shared),
             DefaultFont => {
                 app.shared.font.set(theme::FONT.into());
