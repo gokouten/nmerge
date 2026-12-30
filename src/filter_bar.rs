@@ -111,9 +111,9 @@ pub fn ask_range(prefix: &'static str, name: String, quote: &'static str, add: i
         };
         view()
             .flex_1()
-            .child(label((7.0, 9.0, 14.0, 10.0), tr("从")))
+            .child(label((3.0, 9.0, 18.0, 10.0), tr("从")))
             .child(field((22.0, 7.0, 74.0, 14.0), "从", from, true, go))
-            .child(label((102.0, 9.0, 14.0, 10.0), tr("到")))
+            .child(label((99.0, 9.0, 17.0, 10.0), tr("到")))
             .child(field((117.0, 7.0, 74.0, 14.0), "到", to, false, go))
             .child(label((7.0, 26.0, 186.0, 10.0), about))
             .child(push((88.0, 42.0, 50.0, 14.0), "确定", true, go))

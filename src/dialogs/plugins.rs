@@ -134,7 +134,7 @@ pub fn choose_plugin(app: App, kind: PluginKind, now: String, names: Vec<String>
             .child(field((92.0, 134.0, 207.0, 13.0), "流水线", pipeline, true, apply.clone()))
             .child(drop_button((299.0, 134.0, 13.0, 13.0), "用过的流水线", recent))
             .child(label((7.0, 146.0, 305.0, 8.0), move || wrong.get()))
-            .child(push((7.0, 155.0, 80.0, 14.0), "插件设置...", false, move || plugins(app)))
+            .child(push((7.0, 155.0, 82.0, 14.0), "插件设置...", false, move || plugins(app)))
             .child(push((91.0, 155.0, 58.0, 14.0), "存成插件...", false, alias))
             .child(push((153.0, 155.0, 20.0, 14.0), "|", false, move || {
                 let now = pipeline.get_untracked();

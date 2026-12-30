@@ -9,7 +9,7 @@ use crate::{
     command::Command::Web,
     menu::items,
     pane::{length, splitter},
-    status::{cell, divider, row, summary},
+    status::{cell, said, divider, row, summary},
     ui::{form::words, scrollbar::scrollbar, theme},
 };
 use nmerge_core::lang::{fill, tr};
@@ -59,7 +59,7 @@ pub fn web_view(pages: Pages) -> impl IntoElement {
         )
         .child(when(
             move || pages.app.shared.view.with(|v| v.status_bar),
-            move || row().child(cell(pages.message).flex_1()).child(divider()).child(cell(count)),
+            move || row().child(said(pages.message).flex_1()).child(divider()).child(cell(count)),
         ))
 }
 

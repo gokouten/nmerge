@@ -226,14 +226,14 @@ ROT13：字母挪 13 位	ROT13 : lettres décalées de 13
 按位或	OU bit à bit
 按位与	ET bit à bit
 按位异或	XOR bit à bit
-用什么填：	Remplir avec :
-用什么填	Remplir avec
+用什么填：	Remplir de :
+用什么填	Remplir de
 选区	Sélection
 从：	De :
 从	De
 到：	À :
 到	À
-和原来的怎么合	Combinaison avec les anciens octets
+和原来的怎么合	Combiner avec l’ancien
 按位编辑	Modifier les bits
 位置 {0} 的字节：	Octet en {0} :
 值：0x{0}，{v}，带符号 {1}	Valeur : 0x{0}, {v}, signée {1}
@@ -284,13 +284,13 @@ ROT13：字母挪 13 位	ROT13 : lettres décalées de 13
 只要十六进制数	Chiffres hexadécimaux seuls
 看看是什么数	Voir comme nombres
 从位置 {0} 开始的字节：	Octets à partir de {0} :
-高位在前	Octet fort en premier
+高位在前	Big-endian
 {name}：{value}	{name}:{value}
 显示设置	Réglages d’affichage
 每行多少个字节（1 到 64）：	Octets par ligne (1 à 64) :
 每行多少个字节	Octets par ligne
-多字节的数：	Nombres sur plusieurs octets :
-低位在前	Octet faible en premier
+多字节的数：	Multi-octets :
+低位在前	Little-endian
 请填 1 到 64	Saisissez 1 à 64
 查找	Rechercher
 查找内容：	Rechercher :
@@ -492,9 +492,9 @@ C/C++ 源代码	Source C/C++
 第一个路径	Premier chemin
 第二个路径	Deuxième chemin
 第三个路径	Troisième chemin
-解包插件	Extensions de dépaquetage
-预比较插件	Extensions de prétraitement
-对齐插件	Extensions d’alignement
+解包插件	Dépaquetage
+预比较插件	Prétraitement
+对齐插件	Alignement
 网页已选好	Pages web choisies
 网址只能和网址或网页文件比较	Une adresse web ne se compare qu’à une adresse ou à un fichier de page web
 第一个路径不对	Le premier chemin est incorrect
@@ -594,7 +594,7 @@ C/C++ 源代码	Source C/C++
 右键点文件或文件夹时	Clic droit sur un fichier ou un dossier
 有“用 nmerge 比较”，选中两三个一起比较	« Comparer avec nmerge », avec deux ou trois éléments
 有“先选这个”，再右键点另一个来比较	« Choisir d’abord celui-ci », puis clic droit sur l’autre
-Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Sous Windows 11, voir « Afficher d’autres options ». Si nmerge.exe est déplacé, désactivez puis réactivez.
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Windows 11 : « Afficher d’autres options ». nmerge.exe déplacé ? Décocher, recocher.
 最近的条目	Éléments récents
 清除所有最近的条目	Effacer les éléments récents
 默认代码页	Encodage par défaut
@@ -786,7 +786,7 @@ TSV 文件	Fichiers TSV
 流水线	Chaîne
 用过的流水线	Chaînes récentes
 插件设置...	Réglages des extensions...
-存成插件...	Enregistrer comme extension...
+存成插件...	Vers extension...
 插件	Extensions
 自带	Intégrée
 自动用 {0}	Utiliser {0} automatiquement
@@ -1305,7 +1305,7 @@ Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 
 颜色容差	Tolérance
 检测插入、删掉	Ajouts/suppressions
 叠加	Superposer
-另一张占	Part de l’autre
+另一张占	Part
 页	Page
 页码	Numéro de page
 差异缩略图	Vue d’ensemble des différences
@@ -1469,7 +1469,7 @@ Ctrl 也被占用	Ctrl est aussi pris
 前 5 个	Les 5 premiers
 前 5 个以后的	Après les 5 premiers
 这一列里的文字	Texte de cette colonne
-定位窗格	Volet de position
+定位窗格	Position
 全部清除(L)	Tout effacer
 关闭输出窗格	Fermer le volet de sortie
 新建(3 个窗格)	Nouveau (3 volets)
@@ -1524,7 +1524,7 @@ Ctrl 也被占用	Ctrl est aussi pris
 垂直拆分(E)	Diviser verticalement
 显示过滤器栏(Y)	Afficher la barre de filtre
 对比窗格(P)	Volet de détail
-定位窗格(C)	Volet de position
+定位窗格(C)	Position
 合并结果窗格	Volet du résultat
 下一处冲突(X)	Conflit suivant
 上一处冲突(V)	Conflit précédent
@@ -1573,11 +1573,11 @@ Ctrl 也被占用	Ctrl est aussi pris
 预比较：按文件名自动	Prétraitement : selon le nom
 解包：自己指定	Dépaquetage : choisir
 解包：按文件名自动	Dépaquetage : selon le nom
-解包插件(U)	Extensions de dépaquetage
+解包插件(U)	Dépaquetage
 经解包插件编辑(E)...	Modifier avec dépaquetage...
-预比较插件(P)	Extensions de prétraitement
+预比较插件(P)	Prétraitement
 指定预比较插件...	Choisir le prétraitement...
-对齐插件(A)	Extensions d’alignement
+对齐插件(A)	Alignement
 指定对齐插件...	Choisir l’alignement...
 脚本(S)	Scripts
 用脚本改写(T)...	Transformer avec un script...

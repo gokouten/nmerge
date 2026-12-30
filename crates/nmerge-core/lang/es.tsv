@@ -229,11 +229,11 @@ ROT13：字母挪 13 位	ROT13: letras movidas 13 puestos
 用什么填：	Rellenar con:
 用什么填	Rellenar con
 选区	Selección
-从：	Desde:
-从	Desde
-到：	Hasta:
-到	Hasta
-和原来的怎么合	Cómo combinar con los bytes anteriores
+从：	De:
+从	De
+到：	A:
+到	A
+和原来的怎么合	Combinar con lo anterior
 按位编辑	Editar bits
 位置 {0} 的字节：	Byte en {0}:
 值：0x{0}，{v}，带符号 {1}	Valor: 0x{0}, {v}, con signo {1}
@@ -268,7 +268,7 @@ ROT13：字母挪 13 位	ROT13: letras movidas 13 puestos
 剪贴板里的文字：	Texto del portapapeles:
 剪贴板里的文字	Texto del portapapeles
 怎么粘贴	Cómo pegar
-改写	Sobrescribir
+改写	Reemplazar
 插入	Insertar
 粘贴几遍：	Cuántas veces pegar:
 粘贴几遍	Cuántas veces pegar
@@ -284,13 +284,13 @@ ROT13：字母挪 13 位	ROT13: letras movidas 13 puestos
 只要十六进制数	Solo dígitos hexadecimales
 看看是什么数	Ver como números
 从位置 {0} 开始的字节：	Bytes desde {0}:
-高位在前	Byte alto primero
+高位在前	Big-endian
 {name}：{value}	{name}:{value}
 显示设置	Ajustes de visualización
 每行多少个字节（1 到 64）：	Bytes por fila (1 a 64):
 每行多少个字节	Bytes por fila
-多字节的数：	Números de varios bytes:
-低位在前	Byte bajo primero
+多字节的数：	Varios bytes:
+低位在前	Little-endian
 请填 1 到 64	Escribe de 1 a 64
 查找	Buscar
 查找内容：	Buscar:
@@ -301,8 +301,8 @@ ROT13：字母挪 13 位	ROT13: letras movidas 13 puestos
 查找内容（十六进制数，或引号里的文字）：	Buscar (hexadecimal o texto entre comillas):
 替换为（空着就是删掉）：	Reemplazar con (vacío borra):
 替换为	Reemplazar con
-后面的全部换	Reemplazar hacia delante
-前面的全部换	Reemplazar hacia atrás
+后面的全部换	Todos adelante
+前面的全部换	Todos atrás
 转到	Ir a
 第几个字节：	Número de byte:
 从 0 数起，十六进制写成 0x1F	Desde 0; hexadecimal como 0x1F
@@ -492,9 +492,9 @@ C/C++ 源代码	Código C/C++
 第一个路径	Primera ruta
 第二个路径	Segunda ruta
 第三个路径	Tercera ruta
-解包插件	Complementos de desempaquetado
-预比较插件	Complementos de preproceso
-对齐插件	Complementos de alineación
+解包插件	Desempaquetado
+预比较插件	Preproceso
+对齐插件	Alineación
 网页已选好	Páginas web elegidas
 网址只能和网址或网页文件比较	Una dirección web solo se compara con otra o con un archivo de página web
 第一个路径不对	La primera ruta no es correcta
@@ -594,7 +594,7 @@ C/C++ 源代码	Código C/C++
 右键点文件或文件夹时	Clic derecho en un archivo o carpeta
 有“用 nmerge 比较”，选中两三个一起比较	Mostrar «Comparar con nmerge» (elige dos o tres)
 有“先选这个”，再右键点另一个来比较	Mostrar «Elegir este primero» y luego clic en el otro
-Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	En Windows 11 están en «Mostrar más opciones». Si mueves nmerge.exe, desactívalas y actívalas de nuevo.
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Windows 11: en «Mostrar más opciones». ¿Moviste nmerge.exe? Quita y pon otra vez.
 最近的条目	Elementos recientes
 清除所有最近的条目	Borrar elementos recientes
 默认代码页	Codificación predeterminada
@@ -775,9 +775,9 @@ TSV 文件	Archivos TSV
 选择预比较插件	Elegir complemento de preproceso
 选择对齐插件	Elegir complemento de alineación
 选择脚本	Elegir script
-插件名称	Nombre del complemento
+插件名称	Nombre
 （还没有用过的）	(ninguno usado aún)
-插件名称：	Nombre del complemento:
+插件名称：	Nombre:
 适用的文件：	Para archivos:
 说明：	Descripción:
 列出全部插件，不管适不适合这种文件	Mostrar todos, también los de otros archivos
@@ -786,7 +786,7 @@ TSV 文件	Archivos TSV
 流水线	Cadena
 用过的流水线	Cadenas recientes
 插件设置...	Ajustes de complementos...
-存成插件...	Guardar como complemento...
+存成插件...	Guardar así...
 插件	Complementos
 自带	Integrado
 自动用 {0}	Usar {0} automáticamente
@@ -794,11 +794,11 @@ TSV 文件	Archivos TSV
 照选中的再做一个...	Duplicar el elegido...
 这是自带的插件，只能改适用的文件和参数；要改做法，用“添加”里的“照选中的再做一个”。	Complemento integrado: solo se cambian archivos y argumentos. Para lo demás, «Añadir» > «Duplicar el elegido».
 启用插件	Activar complementos
-插件类型：	Tipo de complemento:
-插件类型	Tipo de complemento
+插件类型：	Tipo:
+插件类型	Tipo
 适用的文件	Para archivos
-默认的参数：	Argumentos predeterminados:
-默认的参数	Argumentos predeterminados
+默认的参数：	Argumentos:
+默认的参数	Argumentos
 打勾的插件按文件名自动用上	Los marcados se usan solos según el nombre del archivo
 添加 ▾	Añadir ▾
 帮助	Ayuda
@@ -1305,7 +1305,7 @@ Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 
 颜色容差	Tolerancia
 检测插入、删掉	Inserción/borrado
 叠加	Superponer
-另一张占	La otra ocupa
+另一张占	Parte
 页	Página
 页码	Número de página
 差异缩略图	Vista general de diferencias
@@ -1469,7 +1469,7 @@ Ctrl 也被占用	Ctrl también está ocupado
 前 5 个	Los 5 primeros
 前 5 个以后的	Tras los 5 primeros
 这一列里的文字	Texto en esta columna
-定位窗格	Panel de ubicación
+定位窗格	Ubicación
 全部清除(L)	Borrar todo
 关闭输出窗格	Cerrar panel de salida
 新建(3 个窗格)	Nuevo (3 paneles)
@@ -1524,7 +1524,7 @@ Ctrl 也被占用	Ctrl también está ocupado
 垂直拆分(E)	Dividir verticalmente
 显示过滤器栏(Y)	Mostrar barra de filtro
 对比窗格(P)	Panel de detalle
-定位窗格(C)	Panel de ubicación
+定位窗格(C)	Ubicación
 合并结果窗格	Panel de resultado
 下一处冲突(X)	Conflicto siguiente
 上一处冲突(V)	Conflicto anterior
@@ -1573,11 +1573,11 @@ Ctrl 也被占用	Ctrl también está ocupado
 预比较：按文件名自动	Preproceso: por nombre
 解包：自己指定	Desempaquetado: elegir
 解包：按文件名自动	Desempaquetado: por nombre
-解包插件(U)	Complementos de desempaquetado
+解包插件(U)	Desempaquetado
 经解包插件编辑(E)...	Editar con desempaquetador...
-预比较插件(P)	Complementos de preproceso
+预比较插件(P)	Preproceso
 指定预比较插件...	Elegir preproceso...
-对齐插件(A)	Complementos de alineación
+对齐插件(A)	Alineación
 指定对齐插件...	Elegir alineación...
 脚本(S)	Scripts
 用脚本改写(T)...	Transformar con script...

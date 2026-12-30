@@ -35,7 +35,7 @@ pub fn location_pane(store: Store) -> impl IntoElement {
                 .px_1()
                 .justify_center()
                 .bg(theme::INACTIVE_HEADER)
-                .child(text(|| tr("定位窗格")).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
+                .child(crate::ui::form::fitted(|| tr("定位窗格"))),
         )
         .child(
             view()

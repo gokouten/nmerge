@@ -28,6 +28,11 @@ pub fn words(content: impl IntoReactive<SharedString>) -> Text {
     text(content).text_size(theme::UI_TEXT).text_color(theme::TEXT)
 }
 
+/// 一行字，放不下时缩小一些。控件的大小是照中文定的，别的语言常常长一截。
+pub fn fitted(content: impl IntoReactive<SharedString>) -> Text {
+    words(content).number_of_lines(1).shrink_to_fit(0.75)
+}
+
 /// 打开一个固定大小的对话框窗口；已经开着就切过去。Esc 关闭。
 pub fn open_dialog<E: IntoElement + 'static>(
     id: &str,
@@ -59,7 +64,7 @@ pub fn close() {
 }
 
 pub fn label(place: Place, content: impl IntoReactive<SharedString>) -> impl IntoElement {
-    at(place).justify_center().child(words(content).number_of_lines(1))
+    at(place).justify_center().child(fitted(content))
 }
 
 pub fn icon(place: Place, icon: Icon) -> impl IntoElement {
@@ -71,7 +76,7 @@ pub fn group(place: Place, title: &'static str) -> impl IntoElement {
     at(place)
         .child(view().absolute().left_0().right_0().bottom_0().top(px(7.0)).border_1().border_color(theme::LINE))
         .child(
-            view().absolute().left(px(8.0)).top_0().px(px(3.0)).bg(theme::CHROME).child(words(move || tr(title))),
+            view().absolute().left(px(8.0)).max_w(px(place.2 * X - 12.0)).top_0().px(px(3.0)).bg(theme::CHROME).child(fitted(move || tr(title))),
         )
 }
 
@@ -93,7 +98,7 @@ pub fn check(
                 s.size(px(13.0)).items_center().justify_center().bg(theme::EDITOR).border_1().border_color(theme::BOX)
             })
             .indicator(when(get, || words("✓").text_size(px(10.0))))
-            .child(words(move || tr(title))),
+            .child(fitted(move || tr(title)).flex_1().min_w(px(0.0))),
     )
 }
 
@@ -121,7 +126,7 @@ pub fn choice(
                     .border_color(theme::BOX)
                     .child(when(get, || view().size(px(7.0)).rounded(px(4.0)).bg(theme::SELECTION))),
             )
-            .child(words(move || tr(title))),
+            .child(fitted(move || tr(title)).flex_1().min_w(px(0.0))),
     )
 }
 
@@ -148,7 +153,7 @@ pub fn push(place: Place, title: &'static str, default: bool, on_press: impl Fn(
         .hover(|s| s.bg(theme::CHROME_HOVER))
         .active(|s| s.bg(theme::CHROME_PRESSED))
         .on_press(move || on_press())
-        .child(words(move || tr(title)))
+        .child(fitted(move || tr(title)).max_w(px(w * X - 6.0)))
 }
 
 /// 单行输入框。`name` 给读屏软件。
@@ -261,7 +266,7 @@ pub fn list(
         .bg(theme::EDITOR)
         .border_1()
         .border_color(theme::BOX)
-        .child(words(title).number_of_lines(1).flex_1())
+        .child(fitted(title).flex_1().min_w(px(0.0)))
         .child(words("▾"));
     let items: Vec<SelectItem> = items.into_iter().map(|(v, t)| SelectItem::new(v, t)).collect();
     at(place).child(

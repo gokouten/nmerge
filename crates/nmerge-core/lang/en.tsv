@@ -233,7 +233,7 @@ ROT13：字母挪 13 位	ROT13: letters moved by 13
 从	From
 到：	To:
 到	To
-和原来的怎么合	How to combine with the old bytes
+和原来的怎么合	Combine with old bytes
 按位编辑	Edit bits
 位置 {0} 的字节：	Byte at {0}:
 值：0x{0}，{v}，带符号 {1}	Value: 0x{0}, {v}, signed {1}
@@ -284,13 +284,13 @@ ROT13：字母挪 13 位	ROT13: letters moved by 13
 只要十六进制数	Hexadecimal digits only
 看看是什么数	Show as numbers
 从位置 {0} 开始的字节：	Bytes from {0}:
-高位在前	High byte first
+高位在前	Big-endian
 {name}：{value}	{name}:{value}
 显示设置	Display settings
 每行多少个字节（1 到 64）：	Bytes per row (1 to 64):
 每行多少个字节	Bytes per row
-多字节的数：	Numbers of several bytes:
-低位在前	Low byte first
+多字节的数：	Multi-byte:
+低位在前	Little-endian
 请填 1 到 64	Enter 1 to 64
 查找	Find
 查找内容：	Find what:
@@ -594,7 +594,7 @@ C/C++ 源代码	C/C++ source
 右键点文件或文件夹时	Right-clicking a file or folder
 有“用 nmerge 比较”，选中两三个一起比较	Show “Compare with nmerge”; select two or three to compare them
 有“先选这个”，再右键点另一个来比较	Show “Select this first”, then right-click the other one
-Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	On Windows 11 these are under “Show more options”. After moving nmerge.exe, turn them off and on again.
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Windows 11: under “Show more options”. Moved nmerge.exe? Turn off and on again.
 最近的条目	Recent items
 清除所有最近的条目	Clear all recent items
 默认代码页	Default codepage
@@ -1301,9 +1301,9 @@ Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 
 标出来	Highlight
 闪动	Blink
 方块边长	Block size
-标得多深	Highlight strength
-颜色容差	Color tolerance
-检测插入、删掉	Insert/delete detection
+标得多深	Strength
+颜色容差	Tolerance
+检测插入、删掉	Insert/delete
 叠加	Overlay
 另一张占	Other image
 页	Page

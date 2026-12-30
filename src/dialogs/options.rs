@@ -22,7 +22,7 @@ use crate::{
     store::ViewOptions,
     table::TableSettings,
     ui::{
-        form::{check, choice, close, field, group, label, list, open_dialog, push, words},
+        form::{check, choice, close, field, fitted, group, label, list, open_dialog, push, words},
         colors::{ColorMode, Colors, INKS, MODES, built_in, plain_inks},
         theme::{self, Shade, Swatch},
     },
@@ -271,7 +271,7 @@ pub fn options(app: App) {
                 .justify_center()
                 .bg(move || if page.get() == p { theme::CHROME_PRESSED } else { theme::EDITOR })
                 .on_press(move || page.set(p))
-                .child(text(tr(title)).text_size(theme::UI_TEXT).text_color(theme::TEXT))
+                .child(fitted(move || tr(title)))
         });
         view()
             .flex_1()

@@ -233,7 +233,7 @@ ROT13：字母挪 13 位	ROT13: Buchstaben um 13 verschoben
 从	Von
 到：	Bis:
 到	Bis
-和原来的怎么合	Verknüpfung mit den alten Bytes
+和原来的怎么合	Mit altem verknüpfen
 按位编辑	Bits bearbeiten
 位置 {0} 的字节：	Byte an Position {0}:
 值：0x{0}，{v}，带符号 {1}	Wert: 0x{0}, {v}, mit Vorzeichen {1}
@@ -267,8 +267,8 @@ ROT13：字母挪 13 位	ROT13: Buchstaben um 13 verschoben
 带选项粘贴	Einfügen mit Optionen
 剪贴板里的文字：	Text in der Zwischenablage:
 剪贴板里的文字	Text in der Zwischenablage
-怎么粘贴	Art des Einfügens
-改写	Überschreiben
+怎么粘贴	Einfügen
+改写	Ersetzen
 插入	Einfügen
 粘贴几遍：	Wie oft einfügen:
 粘贴几遍	Wie oft einfügen
@@ -284,13 +284,13 @@ ROT13：字母挪 13 位	ROT13: Buchstaben um 13 verschoben
 只要十六进制数	Nur Hexadezimalziffern
 看看是什么数	Als Zahlen anzeigen
 从位置 {0} 开始的字节：	Bytes ab {0}:
-高位在前	Höchstes Byte zuerst
+高位在前	Big-Endian
 {name}：{value}	{name}:{value}
 显示设置	Anzeigeeinstellungen
 每行多少个字节（1 到 64）：	Bytes je Zeile (1 bis 64):
 每行多少个字节	Bytes je Zeile
-多字节的数：	Zahlen aus mehreren Bytes:
-低位在前	Niedrigstes Byte zuerst
+多字节的数：	Mehrere Bytes:
+低位在前	Little-Endian
 请填 1 到 64	Bitte 1 bis 64 eingeben
 查找	Suchen
 查找内容：	Suchen nach:
@@ -301,8 +301,8 @@ ROT13：字母挪 13 位	ROT13: Buchstaben um 13 verschoben
 查找内容（十六进制数，或引号里的文字）：	Suchen nach (hexadezimal oder Text in Anführungszeichen):
 替换为（空着就是删掉）：	Ersetzen durch (leer löscht):
 替换为	Ersetzen durch
-后面的全部换	Alle danach ersetzen
-前面的全部换	Alle davor ersetzen
+后面的全部换	Alle danach
+前面的全部换	Alle davor
 转到	Gehe zu
 第几个字节：	Byte-Nummer:
 从 0 数起，十六进制写成 0x1F	Zählt ab 0; hexadezimal als 0x1F
@@ -492,9 +492,9 @@ C/C++ 源代码	C/C++-Quelltext
 第一个路径	Erster Pfad
 第二个路径	Zweiter Pfad
 第三个路径	Dritter Pfad
-解包插件	Entpacker-Plugins
-预比较插件	Vorverarbeitungs-Plugins
-对齐插件	Ausrichtungs-Plugins
+解包插件	Entpacker
+预比较插件	Vorverarbeitung
+对齐插件	Ausrichtung
 网页已选好	Webseiten ausgewählt
 网址只能和网址或网页文件比较	Webadressen lassen sich nur mit Webadressen oder Webseiten-Dateien vergleichen
 第一个路径不对	Der erste Pfad stimmt nicht
@@ -594,7 +594,7 @@ C/C++ 源代码	C/C++-Quelltext
 右键点文件或文件夹时	Rechtsklick auf Datei oder Ordner
 有“用 nmerge 比较”，选中两三个一起比较	„Mit nmerge vergleichen“ zeigen; zwei oder drei auswählen
 有“先选这个”，再右键点另一个来比较	„Dies zuerst wählen“ zeigen, dann das andere anklicken
-Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Unter Windows 11 stehen sie unter „Weitere Optionen anzeigen“. Nach dem Verschieben von nmerge.exe aus- und wieder einschalten.
+Windows 11 上这些在“显示更多选项”里。挪动 nmerge.exe 以后要去掉再重新加上。	Windows 11: unter „Weitere Optionen“. nmerge.exe verschoben? Aus- und einschalten.
 最近的条目	Letzte Einträge
 清除所有最近的条目	Letzte Einträge löschen
 默认代码页	Standard-Codepage
@@ -727,8 +727,8 @@ TSV 文件	TSV-Dateien
 其他表格文件	Andere Tabellendateien
 指定的分隔符	Eigenes Trennzeichen
 引号里可以换行	Zeilenumbrüche in Anführungszeichen erlaubt
-引号：	Zitat:
-引号	Zitat
+引号：	Anführungszeichen:
+引号	Anführungszeichen
 （没有）	(keine)
 还有没保存的修改。\n补丁按磁盘上的文件生成，先保存再来。	Es gibt ungespeicherte Änderungen.\nPatches entstehen aus den Dateien auf dem Datenträger, bitte zuerst speichern.
 补丁生成器	Patch erzeugen
@@ -786,7 +786,7 @@ TSV 文件	TSV-Dateien
 流水线	Pipeline
 用过的流水线	Letzte Pipelines
 插件设置...	Plugin-Einstellungen...
-存成插件...	Als Plugin speichern...
+存成插件...	Als Plugin...
 插件	Plugins
 自带	Eingebaut
 自动用 {0}	{0} automatisch verwenden
@@ -1305,7 +1305,7 @@ Windows 里没有装能认字的语言包。请到“设置 → 时间和语言 
 颜色容差	Farbtoleranz
 检测插入、删掉	Einfüge-Erkennung
 叠加	Überlagern
-另一张占	Anteil des anderen
+另一张占	Anteil
 页	Seite
 页码	Seitenzahl
 差异缩略图	Übersicht der Unterschiede
@@ -1469,7 +1469,7 @@ Ctrl 也被占用	Ctrl ist auch belegt
 前 5 个	Die ersten 5
 前 5 个以后的	Nach den ersten 5
 这一列里的文字	Text in dieser Spalte
-定位窗格	Positionsbereich
+定位窗格	Übersicht
 全部清除(L)	Alles löschen
 关闭输出窗格	Ausgabebereich schließen
 新建(3 个窗格)	Neu (3 Bereiche)
@@ -1524,7 +1524,7 @@ Ctrl 也被占用	Ctrl ist auch belegt
 垂直拆分(E)	Vertikal teilen
 显示过滤器栏(Y)	Filterleiste anzeigen
 对比窗格(P)	Detailbereich
-定位窗格(C)	Positionsbereich
+定位窗格(C)	Übersicht
 合并结果窗格	Ergebnisbereich
 下一处冲突(X)	Nächster Konflikt
 上一处冲突(V)	Vorheriger Konflikt
@@ -1573,11 +1573,11 @@ Ctrl 也被占用	Ctrl ist auch belegt
 预比较：按文件名自动	Vorverarbeitung: nach Dateiname
 解包：自己指定	Entpacker: selbst wählen
 解包：按文件名自动	Entpacker: nach Dateiname
-解包插件(U)	Entpacker-Plugins
+解包插件(U)	Entpacker
 经解包插件编辑(E)...	Mit Entpacker bearbeiten...
-预比较插件(P)	Vorverarbeitungs-Plugins
+预比较插件(P)	Vorverarbeitung
 指定预比较插件...	Vorverarbeitung wählen...
-对齐插件(A)	Ausrichtungs-Plugins
+对齐插件(A)	Ausrichtung
 指定对齐插件...	Ausrichtung wählen...
 脚本(S)	Skripte
 用脚本改写(T)...	Mit Skript umwandeln...

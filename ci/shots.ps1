@@ -9,7 +9,10 @@ $cases = [ordered]@{
     three  = @("$s/左/a.rs", "$s/base.rs", "$s/右/a.rs")
     folder = @("$s/左", "$s/右")
     system = @("$s/左", "$s/右")
-    svg    = @("-t", "image", "$s/左/图.svg", "$s/右/图.svg")
+    chinese = @("-cfg", "language=zh-CN", "$s/左/a.rs", "$s/右/a.rs")
+    german = @("-cfg", "language=de", "$s/左/a.rs", "$s/右/a.rs")
+    options = @("-cfg", "language=de", "$s/左/a.rs", "$s/右/a.rs")
+    svg    = @("-cfg", "language=system", "-t", "image", "$s/左/图.svg", "$s/右/图.svg")
     image  = @("$s/左/图.png", "$s/右/图.png")
     binary = @("$s/左/数据.bin", "$s/右/数据.bin")
     web    = @("-t", "webpage", "$s/左/页.html", "$s/右/页.html")
@@ -31,6 +34,10 @@ foreach ($name in $cases.Keys) {
         Start-Sleep 2
         [System.Windows.Forms.SendKeys]::SendWait("{UP 6}{ENTER}")
         Start-Sleep 5
+    }
+    if ($name -eq "options") {
+        [System.Windows.Forms.SendKeys]::SendWait("^,")
+        Start-Sleep 3
     }
     $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
