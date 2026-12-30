@@ -20,7 +20,7 @@
 
 ## 安装
 
-macOS，用 [Homebrew](https://brew.sh)：
+macOS 或 Linux，用 [Homebrew](https://brew.sh)：
 
 ```sh
 brew tap gokouten/nmerge https://github.com/gokouten/nmerge
@@ -32,6 +32,13 @@ Windows，用 [Chocolatey](https://chocolatey.org)，在管理员终端里：
 ```powershell
 choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
 choco install nmerge
+```
+
+Ubuntu 24.04、Debian 13 或更新的系统，用 .deb 包：
+
+```sh
+curl -LO https://github.com/gokouten/nmerge/releases/latest/download/nmerge-Linux-amd64.deb
+sudo apt install ./nmerge-Linux-amd64.deb
 ```
 
 这样装好后，终端里也有 `nmerge` 命令。也可以从 [Releases](https://github.com/gokouten/nmerge/releases) 下载：

@@ -20,7 +20,7 @@ WinMerge を手本にした、Windows・macOS・Linux 用のファイル／フ�
 
 ## インストール
 
-macOS：[Homebrew](https://brew.sh) を使う場合
+macOS・Linux：[Homebrew](https://brew.sh) を使う場合
 
 ```sh
 brew tap gokouten/nmerge https://github.com/gokouten/nmerge
@@ -32,6 +32,13 @@ Windows：[Chocolatey](https://chocolatey.org) を使う場合（管理者のタ
 ```powershell
 choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
 choco install nmerge
+```
+
+Ubuntu 24.04、Debian 13 以降：.deb パッケージを使う場合
+
+```sh
+curl -LO https://github.com/gokouten/nmerge/releases/latest/download/nmerge-Linux-amd64.deb
+sudo apt install ./nmerge-Linux-amd64.deb
 ```
 
 この方法ではターミナルで `nmerge` コマンドも使えます。[Releases](https://github.com/gokouten/nmerge/releases) からダウンロードすることもできます。
