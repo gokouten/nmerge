@@ -19,9 +19,9 @@ trash = "5"
 quick-xml = "0.43"
 # 读写压缩包。
 flate2 = "1"
-sevenz-rust2 = { version = "0.20", default-features = false }
+sevenz-rust2 = { version = "0.30", default-features = false }
 tar = "0.4"
-zip = { version = "7", default-features = false, features = ["deflate", "time"] }
+zip = { version = "9", default-features = false, features = ["deflate", "time"] }
 md-5 = "0.11.0"
 sha1 = "0.11.0"
 sha2 = "0.11.3"

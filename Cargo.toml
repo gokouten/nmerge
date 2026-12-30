@@ -8,8 +8,8 @@ publish = false
 members = ["crates/nmerge-core"]
 
 [dependencies]
-nsh-core = "0.11.0"
-nsh-base = "0.11.0"
+nsh-core = "0.11.1"
+nsh-base = "0.11.1"
 nmerge-core = { path = "crates/nmerge-core" }
 env_logger = "0.11"
 log = "0.4"
@@ -27,21 +27,21 @@ winresource = "0.1"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
-nsh-engine = { version = "0.11.0", default-features = false }
-nsh-testing = { version = "0.11.0", default-features = false }
+nsh-engine = { version = "0.11.1", default-features = false }
+nsh-testing = { version = "0.11.1", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["svg", "webview"] }
+nsh-platform-linux = { version = "0.11.1", default-features = false, features = ["svg", "webview"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.11.0", default-features = false, features = ["svg"] }
+nsh-platform-macos = { version = "0.11.1", default-features = false, features = ["svg"] }
 # 读 Vision 认出来的文字。
 serde_json = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.11.0", default-features = false, features = ["svg", "webview"] }
+nsh-platform-windows = { version = "0.11.1", default-features = false, features = ["svg", "webview"] }
 # 认图里的字，和系统的右键菜单。
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams",
     "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Registry",
     "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",

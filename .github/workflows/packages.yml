@@ -13,10 +13,10 @@ permissions:
 
 jobs:
   brew:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew update
       - run: brew tap gokouten/nmerge "https://github.com/$GITHUB_REPOSITORY"
       - run: brew install --cask gokouten/nmerge/nmerge
@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-1 xvfb
       - name: 用 brew 安装、运行、卸载
         run: |
@@ -64,7 +64,7 @@ jobs:
         system: ["ubuntu:24.04", "debian:13"]
     container: ${{ matrix.system }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: 用 apt 安装、运行、卸载
         run: |
           apt-get update
@@ -79,7 +79,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
       - name: 等 GitHub 的缓存换成新版（最多约 5 分钟）

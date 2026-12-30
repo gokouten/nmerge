@@ -18,14 +18,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - name: 换成最新的稳定版 Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             target
-          key: windows-${{ hashFiles('Cargo.lock') }}
-          restore-keys: windows-
+          key: windows-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-${{ steps.rust.outputs.version }}-
       - run: cargo build --release
       - name: 不依赖另装的 VC++ 运行库
         shell: bash
@@ -35,7 +42,7 @@ jobs:
         run: ./ci/shots.ps1
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: windows
@@ -45,24 +52,31 @@ jobs:
 
   macos:
     # 苹果芯片的机器常常排不上，Intel 的同样免费；两种程序都在这里编。
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - name: 换成最新的稳定版 Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             target
-          key: macos-intel-${{ hashFiles('Cargo.lock') }}
-          restore-keys: macos-intel-
+          key: macos-intel-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-intel-${{ steps.rust.outputs.version }}-
       - name: 编译并打成 nmerge.app
         run: bash ci/bundle.sh
       - name: 启动并截图
         run: bash ci/shots.sh nmerge.app/Contents/MacOS/nmerge
       - run: cargo test --workspace --no-fail-fast
         if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: macos

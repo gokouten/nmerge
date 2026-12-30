@@ -16,7 +16,7 @@ jobs:
     outputs:
       name: ${{ steps.read.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: read
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,14 +36,21 @@ jobs:
     env:
       NAME: nmerge-${{ needs.version.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - name: 换成最新的稳定版 Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             target
-          key: windows-${{ hashFiles('Cargo.lock') }}
-          restore-keys: windows-
+          key: windows-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-${{ steps.rust.outputs.version }}-
       - run: cargo build --release
       - shell: bash
         run: |
@@ -52,7 +59,7 @@ jobs:
           cp target/release/nsh-app-nmerge.exe "$NAME/nmerge.exe"
           cp README.md "$NAME/"
           7z a "$NAME-Windows.zip" "$NAME"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-windows
           path: nmerge-*-Windows.zip
@@ -61,20 +68,27 @@ jobs:
   macos:
     needs: version
     # 依赖没有缓存时，这里要编半个多小时。
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - name: 换成最新的稳定版 Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             target
-          key: macos-intel-${{ hashFiles('Cargo.lock') }}
-          restore-keys: macos-intel-
+          key: macos-intel-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-intel-${{ steps.rust.outputs.version }}-
       - run: bash ci/bundle.sh
       - run: mv nmerge-macOS.zip "nmerge-${{ needs.version.outputs.name }}-macOS.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-macos
           path: nmerge-*-macOS.zip
@@ -87,8 +101,13 @@ jobs:
     env:
       NAME: nmerge-${{ needs.version.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang dpkg-dev imagemagick
+      - name: 换成最新的稳定版 Rust
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
       - run: cargo build --release
       - run: |
           mkdir "$NAME"
@@ -98,7 +117,7 @@ jobs:
           tar czf "$NAME-Linux.tar.gz" "$NAME"
       # 名字里没有版本号，README 里的下载地址才能一直用。
       - run: bash ci/deb.sh target/release/nsh-app-nmerge "${{ needs.version.outputs.name }}" nmerge-Linux-amd64.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-linux
           path: |
@@ -115,10 +134,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: package-*
           merge-multiple: true

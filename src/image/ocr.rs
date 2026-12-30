@@ -96,7 +96,7 @@ mod system {
             for word in line.Words()? {
                 let r = word.BoundingRect()?;
                 let place = [r.X, r.Y, r.X + r.Width, r.Y + r.Height].map(|v| v.round() as u32 * times);
-                words.push(Word { text: word.Text()?.to_string(), place });
+                words.push(Word { text: word.Text()?.to_string_lossy(), place });
             }
             lines.push(words);
         }

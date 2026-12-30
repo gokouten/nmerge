@@ -157,7 +157,7 @@ type Zip<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
 fn office(bytes: &[u8]) -> Result<String, String> {
     let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| tr("不是新格式的 Office 文档。").to_owned())?;
-    let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    let names: Vec<String> = zip.file_names().filter_map(Result::ok).map(Into::into).collect();
     let has = |name: &str| names.iter().any(|n| n == name);
     if has("word/document.xml") {
         return paragraphs(&part(&mut zip, "word/document.xml")?);
