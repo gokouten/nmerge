@@ -20,6 +20,22 @@
 
 ## 安装
 
+macOS，用 [Homebrew](https://brew.sh)：
+
+```sh
+brew tap gokouten/nmerge https://github.com/gokouten/nmerge
+brew install --cask gokouten/nmerge/nmerge
+```
+
+Windows，用 [Chocolatey](https://chocolatey.org)，在管理员终端里：
+
+```powershell
+choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
+choco install nmerge
+```
+
+这样装好后，终端里也有 `nmerge` 命令。也可以从 [Releases](https://github.com/gokouten/nmerge/releases) 下载：
+
 - **Windows**：解压后运行 `nmerge.exe`，不用另外安装别的东西。
 - **macOS**：解压后把 `nmerge.app` 拖进“应用程序”，苹果芯片和 Intel 都能用。程序没有用开发者证书签名，第一次会被系统拦下：先双击一次，再到“系统设置 > 隐私与安全性”往下翻，点“仍要打开”。
 - **Linux**：需要 GTK 4；网页对比还要 WebKitGTK 6.0。

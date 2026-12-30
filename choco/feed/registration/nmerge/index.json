@@ -1,0 +1,39 @@
+{
+  "count": 1,
+  "items": [
+    {
+      "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/registration/nmerge/index.json#page",
+      "@type": "catalog:CatalogPage",
+      "count": 1,
+      "lower": "0.15.0",
+      "upper": "0.15.0",
+      "items": [
+        {
+          "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/registration/nmerge/0.15.0.json",
+          "@type": "Package",
+          "catalogEntry": {
+            "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/registration/nmerge/0.15.0.json#entry",
+            "@type": "PackageDetails",
+            "id": "nmerge",
+            "version": "0.15.0",
+            "authors": "gokouten",
+            "description": "WinMerge-style file and folder comparison and merging",
+            "summary": "WinMerge-style file and folder comparison and merging",
+            "projectUrl": "https://github.com/gokouten/nmerge",
+            "tags": [
+              "nmerge",
+              "diff",
+              "merge"
+            ],
+            "listed": true,
+            "published": "2026-01-01T00:00:00Z",
+            "packageContent": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/flat/nmerge/0.15.0/nmerge.0.15.0.nupkg",
+            "dependencyGroups": []
+          },
+          "packageContent": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/flat/nmerge/0.15.0/nmerge.0.15.0.nupkg",
+          "registration": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/registration/nmerge/index.json"
+        }
+      ]
+    }
+  ]
+}

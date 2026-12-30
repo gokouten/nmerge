@@ -20,6 +20,22 @@ WinMerge를 본보기로 만든 Windows, macOS, Linux용 파일·폴더 비교 �
 
 ## 설치
 
+macOS에서 [Homebrew](https://brew.sh) 사용:
+
+```sh
+brew tap gokouten/nmerge https://github.com/gokouten/nmerge
+brew install --cask gokouten/nmerge/nmerge
+```
+
+Windows에서 [Chocolatey](https://chocolatey.org) 사용(관리자 터미널에서 실행):
+
+```powershell
+choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
+choco install nmerge
+```
+
+이렇게 설치하면 터미널에서 `nmerge` 명령도 쓸 수 있습니다. [Releases](https://github.com/gokouten/nmerge/releases)에서 내려받아도 됩니다.
+
 - **Windows**: 압축을 풀고 `nmerge.exe`를 실행합니다. 따로 설치할 것은 없습니다.
 - **macOS**: 압축을 풀고 `nmerge.app`을 응용 프로그램으로 끌어다 놓습니다. Apple 실리콘과 Intel을 모두 지원합니다. 개발자 인증서로 서명하지 않아 처음에는 차단됩니다. 한 번 두 번 클릭한 뒤 시스템 설정 > 개인정보 보호 및 보안에서 아래로 내려 “그래도 열기”를 누르세요.
 - **Linux**: GTK 4가 필요합니다. 웹 페이지 비교에는 WebKitGTK 6.0도 필요합니다.
