@@ -1,9 +1,10 @@
 # 手动点 Run workflow 才运行：编译三个系统的安装包，发成 GitHub Release，再更新 brew 和 choco 的安装包。
 # 版本号取自 Cargo.toml；这个版本已经发过就停下。
-name: 发布新版
+name: 试编译安装包
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [release-try]
 
 permissions:
   contents: read
@@ -101,41 +102,19 @@ jobs:
           path: nmerge-*-Linux.tar.gz
           if-no-files-found: error
 
-  publish:
+  look:
     needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
           merge-multiple: true
           path: ${{ runner.temp }}/packages
-      - name: 发布 Release
-        run: |
-          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
-          - **macOS**: Apple silicon and Intel. The app is not signed with an Apple developer certificate, so macOS blocks the first launch: open it once, then go to System Settings > Privacy & Security and click "Open Anyway".
-          - **Windows**: 64-bit. Unzip and run `nmerge.exe`.
-          - **Linux**: 64-bit, needs GTK 4.
-          EOF
-          gh release create "v$VERSION" "$RUNNER_TEMP"/packages/* --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "nmerge $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-      - name: 更新 brew 和 choco 的安装包
-        run: |
-          python3 ci/packages.py "$VERSION" "$RUNNER_TEMP/packages"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Casks choco
-          git commit -m "Homebrew and Chocolatey packages for $VERSION"
-          git push origin HEAD:main
-
-  check:
-    needs: publish
-    uses: ./.github/workflows/packages.yml
+      - run: |
+          ls -l "$RUNNER_TEMP/packages"
+          for z in "$RUNNER_TEMP"/packages/*.zip; do unzip -l "$z"; done
+          tar tzvf "$RUNNER_TEMP"/packages/*.tar.gz
+          python3 ci/packages.py ${{ needs.version.outputs.name }} "$RUNNER_TEMP/packages"
+          git status --short
