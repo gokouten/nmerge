@@ -58,7 +58,7 @@ if [ -d nmerge.app ]; then
     # 打开对话框往下长一截，列出最近的比较。
     osascript -e 'tell application "System Events" to keystroke "o" using control down'
     sleep 2
-    ask 'click checkbox "显示最近的比较" of window "选择要比较的内容"'
+    ask 'click checkbox 5 of window "选择要比较的内容"'
     sleep 2
     screencapture -x shots/open-recent.png
     osascript -e 'tell application "System Events" to key code 53'
