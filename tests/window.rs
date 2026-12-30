@@ -78,3 +78,27 @@ fn comparisons_can_be_tiled_and_enlarged_again() {
     t.app.wait_until("边框没了", Duration::from_secs(5), |s| !s.texts().iter().any(|t| *t == "□")).unwrap();
     t.see("有 1 处差异");
 }
+
+/// macOS 关掉窗口后程序还在 Dock 里，点图标要重新打开自己的窗口。
+#[test]
+fn the_window_comes_back_after_closing() {
+    let mut t = open("reopen", "a\n", "b\n");
+    t.app.press_window_close("main").unwrap();
+    assert!(t.app.window_ids().unwrap().is_empty());
+    t.app.reopen().unwrap();
+    assert_eq!(t.app.window_ids().unwrap(), ["main"]);
+    // 和刚启动一样，不带着上次的标签。
+    assert!(!t.app.screen().texts().iter().any(|x| x.contains("right.txt")));
+    t.menu("新建(N)");
+    // 开着的时候再点，窗口还是那一个。
+    t.app.reopen().unwrap();
+    assert_eq!(t.app.window_ids().unwrap(), ["main"]);
+}
+
+#[test]
+fn unsaved_changes_are_asked_about_before_the_window_closes() {
+    let mut t = open("close-asks", "a\n", "b\n");
+    t.keys(&["alt+right"]);
+    t.app.press_window_close("main").unwrap();
+    assert_eq!(t.app.window_ids().unwrap(), ["main"]);
+}

@@ -253,6 +253,8 @@ impl Tab {
 pub struct App {
     pub shared: Shared,
     pub tabs: Signal<Vec<Tab>>,
+    /// 主窗口开着。macOS 上关掉窗口后程序还在 Dock 里，见 [`App::put_away`]。
+    pub shown: Signal<bool>,
     /// 正在看的标签的 id。
     pub active: Signal<u32>,
     /// 平铺和层叠时每个标签摆在哪里。
@@ -316,7 +318,7 @@ impl App {
             colors.with_untracked(|c| c.tint(&mut tokens));
             set_tokens(tokens);
         });
-        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), choices: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
+        App { launch: stored(Launch::default()), launched: stored(false), exit_code: stored(0), encodings: stored(BTreeMap::new()), choices: stored(BTreeMap::new()), shared, tabs: signal(Vec::new()), shown: signal(true), active: signal(0), frames: signal(Frames::default()), asking: signal(0), log: signal(SharedString::default()), owner: Owner::current(), ids: stored(0) }
     }
 
     /// 运行一个后台任务。任务归主窗口，发起它的对话框或标签关掉后仍会做完。
@@ -758,6 +760,18 @@ impl App {
             }
         }
         true
+    }
+
+    /// 关掉主窗口，标签也都关掉。程序留在 Dock 里时，再打开就和刚启动一样。
+    pub fn put_away(&self) {
+        let tabs = self.tabs.get_untracked();
+        batch(|| {
+            self.shown.set(false);
+            self.tabs.update(Vec::clear);
+            self.active.set(0);
+        });
+        tabs.into_iter().for_each(|tab| self.release(tab));
+        self.launch.replace(Launch::default());
     }
 
     /// 全部标签都可以关时做 `finish`（关窗口或退出）。提问还没答完时不重复问。

@@ -94,6 +94,11 @@ fn option(arg: &str) -> Option<String> {
 }
 
 impl Launch {
+    /// 命令行给了要比较的东西。
+    pub fn has_work(&self) -> bool {
+        !self.paths.is_empty() || self.new || self.clipboard
+    }
+
     pub fn parse(args: impl IntoIterator<Item = String>) -> Launch {
         let mut args: VecDeque<String> = args.into_iter().collect();
         let mut l = Launch::default();
@@ -216,12 +221,13 @@ impl App {
         places.filter(|p| !crate::web::is_url(&p.to_string_lossy())).for_each(|p| *p = cwd.join(&p));
         (launch.quiet, launch.exit_code, launch.close_if_same) = (false, false, None);
         self.launched.replace(false);
+        self.shown.set(true);
         self.launch(launch);
     }
 
     /// 启动时什么也没给，设置里又要求先选文件。
     pub fn opens_with_dialog(&self) -> bool {
-        let empty = self.launch.with(|l| l.paths.is_empty() && !l.new && !l.clipboard && !l.quiet);
+        let empty = self.launch.with(|l| !l.has_work() && !l.quiet);
         empty && self.shared.general.with_untracked(|g| g.open_first)
     }
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use nmerge_core::{Eol, Hunk, Odd, Side, Whitespace, is_archive};
 use nsh_base::editor::EditorCommand;
 use nsh_core::{
-    element::{desktop::{current_window, on_quit_request, quit}, os},
+    element::{desktop::{on_quit_request, quit}, os},
     keymap::When,
     platform::Os,
     prelude::*,
@@ -432,6 +432,10 @@ impl Command {
         if !untracked(|| self.enabled(app)) {
             return;
         }
+        // macOS 的菜单在窗口关掉后还能用。
+        if self != Exit {
+            app.shown.set(true);
+        }
         let view = |f: &dyn Fn(&mut ViewOptions)| app.shared.view.update(|v| f(v));
         match self {
             New => {
@@ -459,7 +463,7 @@ impl Command {
             Open => dialogs::open(app),
             OpenClipboard => app.open_clipboard(),
             GeneratePatch => dialogs::patch(app),
-            Exit => close_window(app),
+            Exit => app.leave(quit),
             Options => dialogs::options(app),
             Recent(i) => app.open_recent(i),
             SelectFont => dialogs::font(app.shared),
@@ -794,8 +798,7 @@ fn kind(doc: &Doc) -> Kind {
 
 /// 关窗口；有没保存的修改时先问。
 pub fn close_window(app: App) {
-    let window = current_window();
-    app.leave(move || window.close());
+    app.leave(move || app.put_away());
 }
 
 /// 退出（Ctrl+Q、macOS 的 Command+Q）同样先问。没有这个，NSH 会直接退出，丢掉修改。

@@ -1,7 +1,8 @@
 //! nmerge：对标 WinMerge 的文件和文件夹对比工具。界面用 NSH，对比引擎在 `nmerge-core`。
 
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use nsh_core::{desktop::{WindowAttributes, WindowMode}, element::desktop::{current_window, window}, prelude::*};
+use nsh_core::{desktop::{QuitMode, WindowAttributes, WindowMode}, element::desktop::{current_window, WindowRef, on_reopen, set_quit_mode, window}, prelude::*};
 
 mod app;
 mod binary;
@@ -76,13 +77,34 @@ pub struct WorkspaceProps {
 pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
     let launch = launch::Launch::parse(props.files.get_untracked());
     let (minimized, mode) = (launch.minimized, if launch.maximized { WindowMode::Maximized } else { WindowMode::Normal });
+    let minimized = Cell::new(minimized);
+    if launch.has_work() {
+        // macOS 上也关窗口就退出，等着结果的程序（比如 Git）才能接着走。
+        set_quit_mode(QuitMode::LastWindowClosed);
+    }
     let app = State::new(launch.fresh, launch.settings.clone());
     app.launch(launch);
     general::listen(app);
     command::ask_before_quitting(app);
     menu::install(app);
+    let main = Rc::new(RefCell::new(None::<WindowRef>));
+    let front = main.clone();
+    // 点 macOS 的 Dock 图标。窗口关着就重新打开，不然系统只会把程序切到前面。
+    on_reopen(move || {
+        if app.shown.get_untracked() {
+            front.borrow().iter().for_each(WindowRef::focus);
+        } else {
+            app.shown.set(true);
+        }
+    });
     window()
         .id("main")
+        .open(app.shown)
+        .on_open_change(move |change| {
+            if !change.open {
+                app.put_away();
+            }
+        })
         .default_size(size(px(1100.0), px(720.0)))
         .default_mode(mode)
         .attributes(move || {
@@ -97,7 +119,8 @@ pub fn Workspace(props: WorkspaceProps) -> impl IntoElement {
         })
         .on_close_press(move |_| command::close_window(app))
         .content(move || {
-            if minimized {
+            main.replace(Some(current_window()));
+            if minimized.replace(false) {
                 current_window().minimize();
             }
             if app.opens_with_dialog() {

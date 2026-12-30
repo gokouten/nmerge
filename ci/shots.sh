@@ -35,6 +35,18 @@ if [ -d nmerge.app ]; then
     open -n nmerge.app
     sleep 8
     screencapture -x shots/opened.png || echo "截图失败"
+    # 关掉窗口，再像点 Dock 图标那样打开。
+    ask() { osascript -e "tell application \"System Events\" to tell process \"nmerge\" to $1"; }
+    windows() { ask "get {name, size} of windows" | tr -d ', '; }
+    echo "== 窗口：$(windows)"
+    ask 'click (first button of window 1 whose subrole is "AXCloseButton")' || failed=1
+    sleep 3
+    screencapture -x shots/closed.png
+    [ "$(windows)" = "" ] || { echo "== 窗口没有关掉"; windows; failed=1; }
+    open nmerge.app
+    sleep 5
+    screencapture -x shots/reopened.png
+    [ "$(windows)" != "" ] || { echo "== 窗口没有重新打开"; failed=1; }
     if pgrep -x nmerge; then
         echo "== nmerge.app：打开了"
         pkill -x nmerge
