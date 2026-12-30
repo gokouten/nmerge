@@ -609,7 +609,19 @@ pub fn location_context(store: Store, row: u32) -> Vec<MenuItem> {
 /// macOS 的菜单栏由系统画。
 pub fn install(app: App) {
     if os() == Os::MacOs {
-        effect(move || set_application_menu(items(bar(app), app)));
+        effect(move || {
+            let menus = bar(app).into_iter().filter_map(|row| {
+                let More(title, rows) = row else { return None };
+                let mut inside = items(rows, app);
+                // “窗口”菜单里有这几项，NSH 才不会在最后再加一个“窗口”菜单。
+                if title == "窗口(W)" {
+                    inside.push(MenuItem::separator());
+                    inside.extend([MenuRole::Minimize, MenuRole::Zoom, MenuRole::ToggleFullScreen, MenuRole::Close].map(MenuItem::role));
+                }
+                Some(MenuItem::submenu(tr(title), inside))
+            });
+            set_application_menu(menus.collect::<Vec<_>>());
+        });
     }
 }
 

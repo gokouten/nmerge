@@ -833,7 +833,8 @@ impl App {
         struct Asking(App);
         impl Drop for Asking {
             fn drop(&mut self) {
-                if self.0.owner.is_live() {
+                // 程序结束时任务最后才丢掉，那时信号已经没有了。
+                if try_os().is_some() && self.0.owner.is_live() {
                     self.0.asking.update(|n| *n -= 1);
                 }
             }

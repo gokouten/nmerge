@@ -55,7 +55,8 @@ fn undoing_a_copy_brings_back_the_line_endings() {
     let uris = [&t.left, &t.right].map(|p| format!("file://{}", p.display())).to_vec();
     t.app.drop_files("左侧", uris).unwrap();
     // 差异数先显示，然后才问；问的时候快捷键不管用，要等答完。
-    t.app.wait_until("答完", std::time::Duration::from_secs(5), |_| answered.load(std::sync::atomic::Ordering::SeqCst)).unwrap();
+    t.answer_dialog();
+    assert!(answered.load(std::sync::atomic::Ordering::SeqCst));
     t.app.settle();
     t.see("有 1 处差异");
     t.keys(&["alt+down", "alt+right"]);

@@ -49,6 +49,9 @@ if [ -d nmerge.app ]; then
     sleep 5
     screencapture -x shots/reopened.png
     [ "$(windows)" != "" ] || { echo "== 窗口没有重新打开"; failed=1; }
+    menus=$(ask 'get name of menu bar items of menu bar 1')
+    echo "== 菜单栏：$menus"
+    [ "$(echo "$menus" | tr ',' '\n' | grep -c Window)" = 1 ] || { echo "== Window 菜单应该只有一个"; failed=1; }
     # 顶部菜单栏里的“最近的文件或文件夹”，上面几次比较都该在里面。
     osascript -e 'tell application "System Events" to tell process "nmerge"' -e 'click menu bar item "File" of menu bar 1' -e 'delay 1' \
         -e 'click menu item "Recent files or folders" of menu 1 of menu bar item "File" of menu bar 1' -e 'delay 1' -e 'end tell' &
