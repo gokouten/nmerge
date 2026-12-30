@@ -6,16 +6,6 @@ cask "nmerge" do
          intel:        "d6f6f11195a6bad4143f1468e9e6588969739ee1ba32f4ad0b658dd13a0f0c61",
          x86_64_linux: "d31051c9cc4704eb9ce98f3fb71b3e466189a73fc205c588791207ef6cae49dd"
 
-  url "https://github.com/gokouten/nmerge/releases/download/v#{version}/nmerge-#{version}-#{os}"
-  name "nmerge"
-  desc "File and folder comparison and merging tool"
-  homepage "https://github.com/gokouten/nmerge"
-
-  livecheck do
-    url :url
-    strategy :github_latest
-  end
-
   on_macos do
     app "nmerge.app"
     binary "#{appdir}/nmerge.app/Contents/MacOS/nmerge"
@@ -41,5 +31,15 @@ cask "nmerge" do
       Homebrew. If it does not start, install GTK 4 with the system's package
       manager. It needs glibc 2.39 or newer.
     EOS
+  end
+
+  url "https://github.com/gokouten/nmerge/releases/download/v#{version}/nmerge-#{version}-#{os}"
+  name "nmerge"
+  desc "File and folder comparison and merging tool"
+  homepage "https://github.com/gokouten/nmerge"
+
+  livecheck do
+    url :url
+    strategy :github_latest
   end
 end

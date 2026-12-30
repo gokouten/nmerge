@@ -13,22 +13,5 @@ jobs:
           brew trust --cask gokouten/nmerge/nmerge
           brew style --cask gokouten/nmerge/nmerge; echo "style=$?"
           brew audit --cask gokouten/nmerge/nmerge; echo "audit=$?"
+          brew style --fix --cask gokouten/nmerge/nmerge; cat "$(brew --repo gokouten/nmerge)/Casks/nmerge.rb"
         shell: bash {0}
-  brew:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, macos-15-intel]}}
-    runs-on: "${{ matrix.os }}"
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: package-*, merge-multiple: true, path: srv/v0.15, run-id: 52705821278, github-token: "${{ github.token }}"}
-      - run: |
-          python3 ci/packages.py 0.15 srv/v0.15 --download http://localhost:8123
-          (cd srv && nohup python3 -m http.server 8123 >/dev/null 2>&1 &)
-          git config user.name t; git config user.email t@t; git add Casks; git commit -qm t; git checkout -B main
-          if [ "$RUNNER_OS" = Linux ]; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
-          brew update; brew tap gokouten/nmerge "$PWD"
-          brew install --cask gokouten/nmerge/nmerge
-          command -v nmerge
-          brew uninstall --cask --zap gokouten/nmerge/nmerge
-          if command -v nmerge; then exit 1; fi

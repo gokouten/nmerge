@@ -25,16 +25,6 @@ CASK = '''cask "nmerge" do
          intel:        "{mac}",
          x86_64_linux: "{linux}"
 
-  url "{download}/v#{{version}}/nmerge-#{{version}}-#{{os}}"
-  name "nmerge"
-  desc "File and folder comparison and merging tool"
-  homepage "https://github.com/{repo}"
-
-  livecheck do
-    url :url
-    strategy :github_latest
-  end
-
   on_macos do
     app "nmerge.app"
     binary "#{{appdir}}/nmerge.app/Contents/MacOS/nmerge"
@@ -60,6 +50,16 @@ CASK = '''cask "nmerge" do
       Homebrew. If it does not start, install GTK 4 with the system's package
       manager. It needs glibc 2.39 or newer.
     EOS
+  end
+
+  url "{download}/v#{{version}}/nmerge-#{{version}}-#{{os}}"
+  name "nmerge"
+  desc "File and folder comparison and merging tool"
+  homepage "https://github.com/{repo}"
+
+  livecheck do
+    url :url
+    strategy :github_latest
   end
 end
 '''
