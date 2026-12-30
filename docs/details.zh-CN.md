@@ -65,6 +65,7 @@ cargo test --workspace
 | `src/dialogs/`、`src/ui/form.rs` | 打开、查找、替换、转到、选项、标记、颜色、补丁、代码页、字体、关于等对话框 |
 | `src/search.rs`、`src/settings.rs` | 查找和书签；保存设置和最近的文件 |
 | `tests/` | 不开窗口的界面测试 |
+| `Casks/`、`choco/` | brew 和 choco 的安装包，由 `ci/packages.py` 生成，不要手改。发新版：Release 发出后运行 `python3 ci/packages.py 版本号 安装包所在文件夹`，再提交 |
 | `ci/` | 在 GitHub 的机器上启动程序并截图 |
 
 ## 项目和窗口

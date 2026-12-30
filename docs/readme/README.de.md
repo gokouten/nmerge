@@ -20,6 +20,22 @@ Die Oberfläche ist mit [NSH](https://github.com/longbridge/nsh) gebaut, die Ver
 
 ## Installation
 
+Mit [Homebrew](https://brew.sh) unter macOS:
+
+```sh
+brew tap gokouten/nmerge https://github.com/gokouten/nmerge
+brew install --cask gokouten/nmerge/nmerge
+```
+
+Mit [Chocolatey](https://chocolatey.org) unter Windows, in einem Administrator-Terminal:
+
+```powershell
+choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
+choco install nmerge
+```
+
+Damit steht im Terminal auch der Befehl `nmerge` bereit. Oder ein Paket von [Releases](https://github.com/gokouten/nmerge/releases) herunterladen:
+
 - **Windows**: entpacken und `nmerge.exe` starten. Sonst muss nichts installiert werden.
 - **macOS**: entpacken und `nmerge.app` in den Ordner „Programme“ ziehen. Läuft auf Apple Silicon und Intel. Die App ist nicht mit einem Entwicklerzertifikat signiert und wird beim ersten Mal blockiert: einmal doppelklicken, dann in den Systemeinstellungen unter „Datenschutz & Sicherheit“ nach unten blättern und „Dennoch öffnen“ wählen.
 - **Linux**: benötigt GTK 4, für Webseiten zusätzlich WebKitGTK 6.0.

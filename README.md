@@ -21,6 +21,22 @@ The interface is built with [NSH](https://github.com/longbridge/nsh); the compar
 
 ## Install
 
+With [Homebrew](https://brew.sh) on macOS:
+
+```sh
+brew tap gokouten/nmerge https://github.com/gokouten/nmerge
+brew install --cask gokouten/nmerge/nmerge
+```
+
+With [Chocolatey](https://chocolatey.org) on Windows, in an administrator terminal:
+
+```powershell
+choco source add -n=nmerge -s="https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/index.json"
+choco install nmerge
+```
+
+This also adds an `nmerge` command to the terminal. Or download a package from [Releases](https://github.com/gokouten/nmerge/releases):
+
 - **Windows**: unzip and run `nmerge.exe`. Nothing else has to be installed.
 - **macOS**: unzip and drag `nmerge.app` to Applications. It runs on Apple silicon and Intel.
   The app is not signed with a developer certificate, so macOS blocks it the first time: double-click it once,

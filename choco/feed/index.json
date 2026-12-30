@@ -1,0 +1,17 @@
+{
+  "version": "3.0.0",
+  "resources": [
+    {
+      "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/flat/",
+      "@type": "PackageBaseAddress/3.0.0"
+    },
+    {
+      "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/registration/",
+      "@type": "RegistrationsBaseUrl/3.4.0"
+    },
+    {
+      "@id": "https://raw.githubusercontent.com/gokouten/nmerge/main/choco/feed/search.json",
+      "@type": "SearchQueryService/3.4.0"
+    }
+  ]
+}
