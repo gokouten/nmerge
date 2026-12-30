@@ -44,7 +44,16 @@ pub fn start_args(name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)])
     launch(name, args, files, files.len())
 }
 
+/// 当作 macOS 来打开。
+pub fn start_mac_args(name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)]) -> Case {
+    launch_on(Os::MacOs, name, args, files, files.len())
+}
+
 fn launch(name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)], opened: usize) -> Case {
+    launch_on(Os::Linux, name, args, files, opened)
+}
+
+fn launch_on(os: Os, name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)], opened: usize) -> Case {
     let dir = std::env::temp_dir().join(format!("nmerge-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {
@@ -58,7 +67,7 @@ fn launch(name: &str, args: &[&str], files: &[(&str, impl AsRef<[u8]>)], opened:
     let root = Root::new::<Workspace>(move || WorkspaceProps { files: paths.clone().into() });
     // 默认是手机，换成桌面才有窗口。
     let mut config = EngineConfig::new(root);
-    config.environment.os = Os::Linux;
+    config.environment.os = os;
     config.environment.idiom = Idiom::Desktop;
     let mut app = Headless::start(config).unwrap();
     // 空窗口也显示“完全相同”，所以先等文件读进来。

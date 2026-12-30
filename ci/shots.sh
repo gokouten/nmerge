@@ -47,6 +47,20 @@ if [ -d nmerge.app ]; then
     sleep 5
     screencapture -x shots/reopened.png
     [ "$(windows)" != "" ] || { echo "== 窗口没有重新打开"; failed=1; }
+    # 选项里的“快捷键”一页：换成 ⌘，只看有冲突的，给第一项录一个新的。坐标从对话框的内容算起。
+    press() { osascript -e "tell application \"System Events\" to $1"; sleep 2; }
+    press 'keystroke "," using control down'
+    read -r x y <<< "$(ask 'get position of window "选项"' | tr -d ,)"
+    echo "== 选项在 $x $y"
+    point() { press "click at {$((x + $1)), $((y + 28 + $2))}"; }
+    point 41 322
+    point 201 18
+    point 201 60
+    point 300 86
+    screencapture -x shots/keys.png
+    point 260 356
+    press 'keystroke "f" using {option down, command down}'
+    screencapture -x shots/recorded.png
     if pgrep -x nmerge; then
         echo "== nmerge.app：打开了"
         pkill -x nmerge

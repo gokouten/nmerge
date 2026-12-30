@@ -1,8 +1,10 @@
 //! 选项。左边选页，右边改设置，按“确定”才生效。
 
+use std::io::ErrorKind;
+
 use nmerge_core::{Condition, DiffAlgorithm, ENCODINGS, InlineLevel, Marks, Options, Whitespace};
-use nsh_base::button;
-use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}}, prelude::*};
+use nsh_base::{button, shortcut_input};
+use nsh_core::{element::{AnyElement, desktop::{MenuItem, popup_menu}, os}, platform::Os, prelude::*};
 
 use super::{folder::reset_compare_page, table::{character, shown}};
 use crate::{
@@ -13,13 +15,14 @@ use crate::{
     general::{COMPLETE, GeneralSettings, SINGLE},
     folder::{FolderSettings, settings::{DETECTIONS, EXPANDS, METHODS, RENAME_KEYS}},
     explorer::{self, Listed},
+    keys::{self, KeySettings, NAMES},
     image::{ImageSettings, OCR_RESULTS, OcrResult, chosen, named},
     web::WebSettings,
     settings::{self, COPY_UNITS, ESC, RELOAD, name_in},
     store::ViewOptions,
     table::TableSettings,
     ui::{
-        form::{check, choice, close, field, group, label, list, open_dialog, push},
+        form::{check, choice, close, field, group, label, list, open_dialog, push, words},
         colors::{ColorMode, Colors, INKS, MODES, built_in, plain_inks},
         theme::{self, Shade, Swatch},
     },
@@ -44,10 +47,11 @@ enum Page {
     Explorer,
     Codepage,
     Backup,
+    Keys,
 }
 
 /// 页、名字、缩进。
-const PAGES: [(Page, &str, f32); 16] = [
+const PAGES: [(Page, &str, f32); 17] = [
     (Page::General, "常规", 0.0),
     (Page::Compare, "比较", 0.0),
     (Page::Folder, "文件夹", 14.0),
@@ -64,6 +68,7 @@ const PAGES: [(Page, &str, f32); 16] = [
     (Page::Explorer, "资源管理器", 0.0),
     (Page::Codepage, "代码页", 0.0),
     (Page::Backup, "备份文件", 0.0),
+    (Page::Keys, "快捷键", 0.0),
 ];
 
 #[derive(Clone, Copy)]
@@ -75,6 +80,7 @@ struct Draft {
     colors: Signal<Colors>,
     general: Signal<GeneralSettings>,
     codepage: Signal<CodepageSettings>,
+    keys: Signal<KeySettings>,
     /// 自定义的代码页。
     custom: Signal<String>,
     backup_dir: Signal<String>,
@@ -162,6 +168,7 @@ pub fn options(app: App) {
             colors: signal(shared.colors.get_untracked()),
             general: signal(shared.general.get_untracked()),
             codepage: signal(shared.codepage.get_untracked()),
+            keys: signal(shared.keys.get_untracked()),
             custom: signal(match shared.codepage.get_untracked().assume {
                 Assume::Custom(name) => name,
                 _ => "GBK".to_owned(),
@@ -240,6 +247,7 @@ pub fn options(app: App) {
                 });
                 shared.colors.set(colors);
                 shared.codepage.set(draft.codepage.get_untracked());
+                shared.keys.set(draft.keys.get_untracked());
                 shared.general.set(draft.general.get_untracked());
                 shared.folder.set(folder);
                 shared.options.set(options);
@@ -247,8 +255,13 @@ pub fn options(app: App) {
             });
             close();
         };
-        // 资源管理器只有 Windows 有。
-        let tree = PAGES.into_iter().filter(|p| cfg!(windows) || p.0 != Page::Explorer).map(move |(p, title, indent)| {
+        // 资源管理器只有 Windows 有，Ctrl 换 ⌘ 只有 macOS 有。
+        let here = |page: Page| match page {
+            Page::Explorer => cfg!(windows),
+            Page::Keys => os() == Os::MacOs,
+            _ => true,
+        };
+        let tree = PAGES.into_iter().filter(move |p| here(p.0)).map(move |(p, title, indent)| {
             button()
                 .h(px(20.0))
                 .pl(px(6.0 + indent))
@@ -289,6 +302,7 @@ pub fn options(app: App) {
                     Page::Explorer => explorer_menu(draft),
                     Page::Codepage => codepage(draft),
                     Page::Backup => backup(draft),
+                    Page::Keys => keys(draft),
                 })
             })))
             .child(push((289.0, 309.0, 50.0, 14.0), "确定", true, apply))
@@ -613,6 +627,135 @@ fn backup(d: Draft) -> Vec<AnyElement> {
             d.backup_dir.set(String::new());
         })
         .into_element(),
+    ]
+}
+
+/// 快捷键的文件放在哪里。
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Cloud,
+    Chosen,
+}
+
+/// 存或读快捷键的文件，结果写在 `told` 里。读进来的也要按“确定”才生效。
+fn keys_file(place: Place, save: bool, k: Signal<KeySettings>, told: Signal<String>) {
+    spawn(async move {
+        let file = match place {
+            Place::Cloud => keys::cloud_file().ok_or("这台 Mac 没有打开 iCloud 云盘，可以在系统设置里打开。"),
+            Place::Chosen => {
+                let dialog = file_dialog().title(if save { "导出快捷键" } else { "导入快捷键" });
+                let chosen = if save { dialog.file_name(keys::FILE_NAME).save_file().await } else { dialog.open_file().await };
+                let Ok(Some(file)) = chosen else { return };
+                Ok(file)
+            }
+        };
+        let file = match file {
+            Ok(file) => file,
+            Err(why) => return told.set(why.to_owned()),
+        };
+        let (new, path) = (k.get_untracked(), file.clone());
+        // iCloud 上的文件可能要先下载。
+        let done = blocking(move || if save { new.save(&path).map(|()| None) } else { KeySettings::load(&path).map(Some) }).await;
+        let done = done.unwrap_or_else(|e| Err(std::io::Error::other(e)));
+        told.set(match done {
+            Ok(None) if place == Place::Cloud => "存好了，在 iCloud 云盘的 nmerge 文件夹里。".to_owned(),
+            Ok(None) => format!("存好了：{}", file.display()),
+            Ok(Some(new)) => {
+                k.set(new);
+                "读进来了，按“确定”生效。".to_owned()
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => "iCloud 云盘里还没有存过快捷键，或者还没有同步过来。".to_owned(),
+            Err(e) => format!("没有成功：{e}"),
+        });
+    });
+}
+
+fn keys(d: Draft) -> Vec<AnyElement> {
+    let k = d.keys;
+    let (only, chosen, told) = (signal(false), signal(None::<&'static str>), signal(String::new()));
+    let count = move || k.with(|k| NAMES.iter().filter(|n| k.conflict(n.0).is_some()).count());
+    let line = move |(id, name): (&'static str, &'static str)| {
+        button()
+            .flex_row()
+            .items_center()
+            .h(px(18.0))
+            .px(px(3.0))
+            .bg(move || if chosen.get() == Some(id) { theme::CHROME_PRESSED } else { theme::EDITOR })
+            .on_press(move || chosen.set(Some(id)))
+            .child(words(name).number_of_lines(1).w(px(182.0)))
+            .child(words(move || k.with(|k| k.now(id, Os::MacOs).map_or_else(String::new, keys::shown))).w(px(54.0)))
+            .child(words(move || k.with(|k| k.conflict(id).unwrap_or_default())).number_of_lines(1).flex_1())
+            .into_element()
+    };
+    let lines = move || {
+        let all = NAMES.iter().copied().filter(|n| !only.get() || k.with(|k| k.conflict(n.0).is_some()));
+        view().children(all.map(line).collect::<Vec<_>>())
+    };
+    // 焦点在里面时，按什么都只当作新的快捷键。
+    let press = shortcut_input()
+        .accessibility_label("新的快捷键")
+        .placeholder("先在上面选一项")
+        .disabled(move || chosen.get().is_none())
+        .value(move || {
+            let now = chosen.get().and_then(|id| k.with(|k| k.now(id, Os::MacOs)));
+            Some(SharedString::from(now.map_or_else(String::new, |now| now.to_string())))
+        })
+        .on_change(move |new: &SharedString| {
+            let Some(id) = chosen.get_untracked() else { return };
+            match keys::usable(new) {
+                Some(new) => {
+                    told.set(String::new());
+                    k.update(|k| k.change(id, Some(new)));
+                }
+                None => told.set("快捷键里要有 ⌃、⌥、⌘ 或 F1 到 F24。".to_owned()),
+            }
+        })
+        .app_class("absolute left-[12px] top-[342px] w-[136px] h-[22px] justify-center px-1 bg-white dark:bg-[#1e1e1e] border border-[#7a7a7a] text-xs text-black dark:text-[#e4e4e4] focus:border-2 focus:border-[#0078d7]");
+    vec![
+        check((7.0, 6.0, 310.0, 10.0), "用 ⌘ 替换 Ctrl", move || k.with(|k| k.command), move |on| k.update(|k| k.command = on)).into_element(),
+        label((7.0, 18.0, 310.0, 10.0), "不替换时和 Windows 上一样用 Ctrl。撤销、复制、粘贴这些一直也能用 ⌘。").into_element(),
+        check((7.0, 32.0, 120.0, 10.0), "只列出有冲突的", move || only.get(), move |on| only.set(on)).into_element(),
+        label((130.0, 32.0, 187.0, 10.0), move || match count() {
+            0 => SharedString::from("没有冲突"),
+            n => format!("有 {n} 个和系统或别的快捷键冲突").into(),
+        })
+        .into_element(),
+        view()
+            .absolute()
+            .left(px(11.0))
+            .top(px(74.0))
+            .w(px(466.0))
+            .h(px(258.0))
+            .bg(theme::EDITOR)
+            .border_1()
+            .border_color(theme::BOX)
+            .child(scroll().flex_1().child(dynamic(lines)))
+            .into_element(),
+        press.into_element(),
+        label((104.0, 215.0, 143.0, 10.0), move || match chosen.get().and_then(|id| NAMES.iter().find(|n| n.0 == id)) {
+            Some((_, name)) => format!("← 点一下再按：{name}").into(),
+            None => SharedString::default(),
+        })
+        .into_element(),
+        push((250.0, 213.0, 68.0, 14.0), "改回默认", false, move || {
+            if let Some(id) = chosen.get_untracked() {
+                k.update(|k| k.change(id, None));
+            }
+        })
+        .into_element(),
+        group((7.0, 233.0, 311.0, 42.0), "几台 Mac 之间用一样的快捷键").into_element(),
+        push((14.0, 244.0, 72.0, 14.0), "存到 iCloud", false, move || {
+            keys_file(Place::Cloud, true, k, told);
+        })
+        .into_element(),
+        push((90.0, 244.0, 72.0, 14.0), "从 iCloud 读取", false, move || {
+            keys_file(Place::Cloud, false, k, told);
+        })
+        .into_element(),
+        push((166.0, 244.0, 72.0, 14.0), "导出...", false, move || keys_file(Place::Chosen, true, k, told)).into_element(),
+        push((242.0, 244.0, 72.0, 14.0), "导入...", false, move || keys_file(Place::Chosen, false, k, told)).into_element(),
+        label((14.0, 261.0, 298.0, 10.0), move || SharedString::from(told.get())).into_element(),
+        push((230.0, 280.0, 88.0, 14.0), "默认", false, move || k.set(KeySettings::default())).into_element(),
     ]
 }
 

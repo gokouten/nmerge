@@ -417,9 +417,9 @@ fn native(entries: Vec<Entry>, app: App) -> Vec<MenuItem> {
             };
             let mut item = item.disabled(!command.enabled(app)).on_select(move || command.run(app));
             // macOS 的菜单快捷键在对话框里也管用，单独的回车和删除键会抢走对话框的。
-            let bare = |k: &&str| cfg!(target_os = "macos") && matches!(*k, "enter" | "delete");
+            let bare = |k: &String| cfg!(target_os = "macos") && matches!(k.as_str(), "enter" | "delete");
             if let Some(keys) = command.shortcut(app).filter(|k| !bare(k)) {
-                item = item.shortcut(keys);
+                item = item.shortcut(keys.as_str());
             }
             match command.checked(app) {
                 Some(on) => item.checked(on),

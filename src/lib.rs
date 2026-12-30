@@ -19,6 +19,7 @@ mod frames;
 pub mod general;
 mod history;
 mod image;
+mod keys;
 mod launch;
 mod line_filter;
 mod location;

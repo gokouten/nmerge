@@ -72,7 +72,7 @@ fn drawn(entries: Vec<Entry>, app: App) -> Vec<AnyElement> {
             .child(drawn(rows, app))
             .into_element(),
         Entry::Item(label, command) => {
-            let keys = command.and_then(|c| c.shortcut(app)).and_then(|k| Shortcut::parse(k, false).ok());
+            let keys = command.and_then(|c| c.shortcut(app)).and_then(|k| Shortcut::parse(&k, false).ok());
             let checked = command.and_then(|c| c.checked(app));
             menu_item()
                 .app_class(ITEM)

@@ -281,7 +281,7 @@ const IN_LIST: &[(&str, Command)] = &[
     ("shift+up", Folder(FolderCommand::Extend(-1))),
 ];
 
-/// 文本对比的快捷键。都与 WinMerge 相同，macOS 上 `mod` 是 Command。
+/// 文本对比的快捷键。都与 WinMerge 相同，macOS 上见 [`crate::keys`]。
 const IN_TEXT: &[(&str, Command)] = &[
     ("mod+s", Save),
     ("mod+shift+l", FilterBar),
@@ -362,13 +362,13 @@ const IN_TEXT: &[(&str, Command)] = &[
 
 impl Command {
     /// 菜单里显示的快捷键：第一个。
-    pub fn shortcut(self, app: App) -> Option<&'static str> {
+    pub fn shortcut(self, app: App) -> Option<String> {
         let own: &[&[(&'static str, Command)]] = match app.doc() {
             Some(Doc::Text(_) | Doc::Image(_) | Doc::Binary(_) | Doc::Web(_)) => &[IN_TEXT],
             Some(Doc::Folder(_)) => &[IN_FOLDER, IN_LIST],
             None => &[],
         };
-        own.iter().copied().chain([SHARED]).flatten().find(|(_, c)| *c == self).map(|(k, _)| here(k, os()))
+        own.iter().copied().chain([SHARED]).flatten().find(|(_, c)| *c == self).and_then(|(k, _)| app.shared.keys.with(|s| s.in_menu(k, os()))).map(|k| k.to_string())
     }
 
     pub fn enabled(self, app: App) -> bool {
@@ -878,44 +878,24 @@ fn escape(app: App) {
     }
 }
 
-/// 这个快捷键在 `os` 上换成什么。macOS 把 Command+H 留给“隐藏”，用那边“查找并替换”惯用的键。
-fn here(keys: &'static str, os: Os) -> &'static str {
-    match keys {
-        "mod+h" if os == Os::MacOs => "mod+alt+f",
-        _ => keys,
-    }
-}
-
-/// 文字里提到的快捷键，在 macOS 上换成那边的写法。
-pub fn keys_in(label: &'static str) -> String {
-    let mut label = label.to_owned();
-    if os() == Os::MacOs {
-        let names = [
-            ("Ctrl+Alt+", "⌃⌥"), ("Ctrl+Shift+", "⇧⌘"), ("Alt+Shift+", "⌥⇧"), ("Ctrl+", "⌘"), ("Alt+", "⌥"),
-            ("Shift+", "⇧"), ("Right)", "→)"), ("Left)", "←)"), ("Up)", "↑)"), ("Down)", "↓)"),
-        ];
-        for (from, to) in names {
-            label = label.replace(from, to);
-        }
-    }
-    label
-}
-
 fn bind(app: App, keys: &[(&'static str, Command)]) {
     for &(keys, command) in keys {
-        let keys = here(keys, os());
         let repeat = matches!(
             command,
             Undo | Redo | Next | Previous | ZoomIn | ZoomOut | Paste | Folder(FolderCommand::Extend(_))
         );
         let options = KeyOptions { when: When::Always, repeat, over_focused: true.into(), ..KeyOptions::default() };
-        on_key_with(keys, options, move |_| command.run(app));
+        for keys in app.shared.keys.with(|k| k.all(keys, os())) {
+            on_key_with(&keys.to_string(), options.clone(), move |_| command.run(app));
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use nsh_core::keymap::Keystroke;
+    use nsh_core::keymap::Key;
+
+    use crate::keys::{KeySettings, NAMES};
 
     use super::*;
 
@@ -925,9 +905,11 @@ mod tests {
         let all = [SHARED, IN_TEXT, IN_FOLDER, IN_LIST, MERGE_KEYS, RESULT_KEYS];
         for os in [Os::Windows, Os::Linux, Os::MacOs] {
             for (keys, _) in all.iter().copied().flatten() {
-                let keys = here(keys, os);
-                let parsed = Keystroke::parse_with(keys, os == Os::MacOs).unwrap();
-                assert_eq!(parsed.reserved(os), None, "{keys} {os:?}");
+                let now = KeySettings::default().now(keys, os).unwrap();
+                assert_eq!(now.reserved(os), None, "{keys} {os:?}");
+                // 单独的方向键、回车这些不给改。
+                let plain = now.modifiers.holds_shortcut() || matches!(now.key, Key::F(_));
+                assert!(!plain || *keys == "f10" || NAMES.iter().any(|n| n.0 == *keys), "{keys}");
             }
         }
     }

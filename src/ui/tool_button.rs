@@ -75,6 +75,6 @@ pub fn tool_button(
                 .bg(theme::EDITOR)
                 .border_1()
                 .border_color(theme::LINE)
-                .child(text(crate::command::keys_in(label)).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
+                .child(text(move || crate::keys::keys_in(label)).text_size(theme::UI_TEXT).text_color(theme::TEXT)),
         )
 }

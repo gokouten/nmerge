@@ -18,6 +18,7 @@ use crate::{
     dialogs,
     binary::{Binaries, BinarySettings},
     codepage::CodepageSettings,
+    keys::KeySettings,
     command::ToFile,
     files::Content,
     general::GeneralSettings,
@@ -117,6 +118,7 @@ pub struct Shared {
     pub general: Signal<GeneralSettings>,
     pub plugins: Signal<PluginSettings>,
     pub codepage: Signal<CodepageSettings>,
+    pub keys: Signal<KeySettings>,
     /// 最近比较过的文件或文件夹，每项从左到右是两个或三个路径。
     pub recent: Signal<Vec<Vec<String>>>,
 }
@@ -294,12 +296,14 @@ impl App {
             general: signal(GeneralSettings::default()),
             plugins: signal(PluginSettings::default()),
             codepage: signal(CodepageSettings::default()),
+            keys: signal(KeySettings::default()),
             table: signal(TableSettings::default()),
             image: signal(ImageSettings::default()),
             binary: signal(BinarySettings::default()),
             web: signal(WebSettings::default()),
             recent: signal(Vec::new()),
         };
+        crate::keys::remember(shared.keys);
         settings::keep(shared, fresh, file);
         // 读文件的地方很多，由引擎统一记着。
         effect(move || shared.codepage.with(|c| TextFile::read_unknown_as(c.ready())));
