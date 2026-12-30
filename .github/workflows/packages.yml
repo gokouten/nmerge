@@ -1,17 +1,10 @@
-name: 试装
+name: 看有没有 macOS 机器
 on: {push: {branches: [packages-try]}}
-permissions: {contents: read, actions: read}
+permissions: {contents: read}
 jobs:
-  style:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+  mac:
+    strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-15]}}
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew update; git checkout -B main; brew tap gokouten/nmerge "$PWD"
-          brew trust --cask gokouten/nmerge/nmerge
-          brew style --cask gokouten/nmerge/nmerge; echo "style=$?"
-          brew audit --cask gokouten/nmerge/nmerge; echo "audit=$?"
-          brew style --fix --cask gokouten/nmerge/nmerge; cat "$(brew --repo gokouten/nmerge)/Casks/nmerge.rb"
-        shell: bash {0}
+      - run: uname -m
