@@ -53,7 +53,8 @@ jobs:
   macos:
     # 苹果芯片的机器常常排不上，Intel 的同样免费；两种程序都在这里编。
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    # Rust 一升级缓存就作废，要从头编四十多分钟。
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - name: 换成最新的稳定版 Rust
