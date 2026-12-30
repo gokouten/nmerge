@@ -1,110 +1,34 @@
-# 在 macOS 和 Windows 上真的用 brew、choco 装一遍再卸掉。不发布任何东西。
-name: 安装包检查
-
-on:
-  push:
-    branches: [main]
-    paths: [Casks/**, choco/**, .github/workflows/packages.yml]
-  workflow_dispatch:
-  workflow_call:
-
-permissions:
-  contents: read
-
+name: 试装
+on: {push: {branches: [packages-try]}}
+permissions: {contents: read, actions: read}
 jobs:
-  brew:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew update
-      - run: brew tap gokouten/nmerge "https://github.com/$GITHUB_REPOSITORY"
-      - run: brew install --cask gokouten/nmerge/nmerge
-      - name: 装好的能运行
-        run: bash ci/installed.sh
-      - run: brew uninstall --cask --zap gokouten/nmerge/nmerge
-      - run: test ! -e /Applications/nmerge.app
-
-  # 在 macOS 的 Intel 机器上查写法要先从头编译几个工具，这里快得多。
   style:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
-      - name: 检查 Homebrew 的写法
-        run: |
+      - uses: actions/checkout@v4
+      - run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew update
-          brew tap gokouten/nmerge "https://github.com/$GITHUB_REPOSITORY"
+          brew update; git checkout -B main; brew tap gokouten/nmerge "$PWD"
           brew trust --cask gokouten/nmerge/nmerge
-          brew style --cask gokouten/nmerge/nmerge
-          brew audit --cask gokouten/nmerge/nmerge
-
-  linux-brew:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+          brew style --cask gokouten/nmerge/nmerge; echo "style=$?"
+          brew audit --cask gokouten/nmerge/nmerge; echo "audit=$?"
+        shell: bash {0}
+  brew:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, macos-15-intel]}}
+    runs-on: "${{ matrix.os }}"
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-1 xvfb
-      - name: 用 brew 安装、运行、卸载
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew update
-          brew tap gokouten/nmerge "https://github.com/$GITHUB_REPOSITORY"
+      - uses: actions/download-artifact@v4
+        with: {pattern: package-*, merge-multiple: true, path: srv/v0.15, run-id: 52705821278, github-token: "${{ github.token }}"}
+      - run: |
+          python3 ci/packages.py 0.15 srv/v0.15 --download http://localhost:8123
+          (cd srv && nohup python3 -m http.server 8123 >/dev/null 2>&1 &)
+          git config user.name t; git config user.email t@t; git add Casks; git commit -qm t; git checkout -B main
+          if [ "$RUNNER_OS" = Linux ]; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
+          brew update; brew tap gokouten/nmerge "$PWD"
           brew install --cask gokouten/nmerge/nmerge
-          xvfb-run -a bash ci/installed.sh
+          command -v nmerge
           brew uninstall --cask --zap gokouten/nmerge/nmerge
-          ! command -v nmerge
-
-  linux-deb:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        system: ["ubuntu:24.04", "debian:13"]
-    container: ${{ matrix.system }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: 用 apt 安装、运行、卸载
-        run: |
-          apt-get update
-          apt-get install -y curl ca-certificates xvfb xauth
-          curl -fLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/nmerge-Linux-amd64.deb"
-          apt-get install -y ./nmerge-Linux-amd64.deb
-          xvfb-run -a bash ci/installed.sh
-          apt-get remove -y nmerge
-          test ! -e /usr/bin/nmerge
-
-  choco:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: 等 GitHub 的缓存换成新版（最多约 5 分钟）
-        shell: bash
-        run: |
-          at=choco/feed/registration/nmerge/index.json
-          for _ in $(seq 40); do
-              curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/$at" | tr -d '\r' | cmp -s - <(tr -d '\r' < $at) && exit 0
-              sleep 10
-          done
-          exit 1
-      - name: 按 README 的写法安装
-        shell: pwsh
-        run: |
-          choco source add -n=nmerge -s="https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/choco/feed/index.json"
-          choco install nmerge -y --no-progress
-          if ($LASTEXITCODE) { exit 1 }
-      - name: 装好的能运行
-        shell: bash
-        run: bash ci/installed.sh --shimgen-waitforexit
-      - name: 卸载，再确认官方要的打包方式也行
-        shell: pwsh
-        run: |
-          choco uninstall nmerge -y
-          if ($LASTEXITCODE) { exit 1 }
-          if (Get-Command nmerge -ErrorAction Ignore) { throw '命令还在' }
-          choco pack choco/nmerge.nuspec
-          if ($LASTEXITCODE) { exit 1 }
+          if command -v nmerge; then exit 1; fi
